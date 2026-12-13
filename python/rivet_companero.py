@@ -15,22 +15,43 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 VERSION = "1"
 PUERTO = 34873
 MAX_CUERPO = 64 * 1024 * 1024
-# cuántas copias se quedan por toma, según el tipo
-CUANTOS = {"guardado": 30, "automatica": 2, "critica": 10}
-
-
-def tipo_de(nombre):
-    for t in CUANTOS:
-        if nombre.endswith(" " + t + ".json"):
-            return t
-    return "guardado"  # las de antes no traían tipo  # respaldos que se guardan por toma (los más viejos se borran)
-
 CARPETA = os.path.join(os.path.expanduser("~"), "Documents", "rivet")
 if len(sys.argv) > 1 and sys.argv[1].startswith("--carpeta="):
     CARPETA = os.path.abspath(sys.argv[1].split("=", 1)[1])
 RESPALDOS = os.path.join(CARPETA, "respaldos")
 EXPORTADOS = os.path.join(CARPETA, "exportados")
 AJUSTES = os.path.join(CARPETA, ".companero.json")
+
+
+# cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
+TIPOS = {
+    "guardado":   ("Guardados", 30),     # los que guardaste tú
+    "automatica": ("Automáticos", 10),   # cada pocos minutos; se van reemplazando
+    "critica":    ("Críticos", 10),      # sobrecarga, congelón, cerrar sin guardar
+}
+CARPETA_TIPO = {v[0]: k for k, v in TIPOS.items()}
+
+
+def tipo_viejo(nombre):
+    # los respaldos de antes vivían sueltos en la carpeta de la toma, a veces con el tipo al final del nombre
+    for t in TIPOS:
+        if nombre.endswith(" " + t + ".json"):
+            return t
+    return "guardado"
+
+
+def acomodar(carpeta):
+    # mueve los respaldos sueltos de antes a su subcarpeta
+    for x in os.listdir(carpeta):
+        p = os.path.join(carpeta, x)
+        if x.endswith(".json") and os.path.isfile(p):
+            t = tipo_viejo(x)
+            sub = os.path.join(carpeta, TIPOS[t][0])
+            os.makedirs(sub, exist_ok=True)
+            try:
+                os.replace(p, os.path.join(sub, x[:23] + ".json"))
+            except Exception:
+                pass
 
 
 def limpio(nombre, maximo=80):
@@ -137,31 +158,31 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(500, {"ok": False, "error": str(e)[:200]})
         return self.responder(404, {"ok": False, "error": "no existe"})
 
-    # respaldo de una toma: respaldos/<lugar>/<toma>/<fecha> <tipo>.json
-    # tipo: guardado (lo guardaste tú), automatica (cada pocos minutos), critica (sobrecarga, congelón, cierre)
+    # respaldo de una toma: respaldos/<lugar>/<toma>/<Guardados|Automáticos|Críticos>/<fecha>.json
     def respaldo(self, d):
         lugar, toma = limpio(d.get("lugar", "lugar")), limpio(d.get("toma", "toma"))
-        carpeta = os.path.join(RESPALDOS, lugar, toma)
+        tipo = d.get("tipo") if d.get("tipo") in TIPOS else "guardado"
+        base = os.path.join(RESPALDOS, lugar, toma)
+        carpeta = os.path.join(base, TIPOS[tipo][0])
         if not dentro(RESPALDOS, carpeta):
             return self.responder(400, {"ok": False, "error": "ruta"})
         os.makedirs(carpeta, exist_ok=True)
+        acomodar(base)
         ahora = time.time()
-        tipo = d.get("tipo") if d.get("tipo") in CUANTOS else "guardado"
-        nombre = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(ahora)) + (".%03d" % int((ahora % 1) * 1000)) + " " + tipo + ".json"
+        nombre = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(ahora)) + (".%03d" % int((ahora % 1) * 1000)) + ".json"
         final = os.path.join(carpeta, nombre)
         tmp = final + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"v": 1, "lugar": d.get("lugar"), "toma": d.get("toma"), "motivo": d.get("motivo"), "tipo": tipo,
                        "cuando": time.time(), "datos": d.get("datos")}, f, ensure_ascii=False)
         os.replace(tmp, final)  # se escribe completo o no se escribe
-        # cada tipo se guarda aparte: las automáticas se van reemplazando, las tuyas duran más
-        viejos = sorted(x for x in os.listdir(carpeta) if x.endswith(".json") and tipo_de(x) == tipo)
-        for x in viejos[:-CUANTOS[tipo]]:
+        viejos = sorted(x for x in os.listdir(carpeta) if x.endswith(".json"))
+        for x in viejos[:-TIPOS[tipo][1]]:
             try:
                 os.remove(os.path.join(carpeta, x))
             except Exception:
                 pass
-        return self.responder(200, {"ok": True, "archivo": os.path.relpath(final, RESPALDOS)})
+        return self.responder(200, {"ok": True, "archivo": "/".join([lugar, toma, TIPOS[tipo][0], nombre])})
 
     def lista(self, d):
         lugar = limpio(d.get("lugar", "lugar"))
@@ -172,15 +193,27 @@ class Manejador(BaseHTTPRequestHandler):
                 c = os.path.join(base, toma)
                 if not os.path.isdir(c):
                     continue
-                for x in sorted(os.listdir(c), reverse=True):
-                    if x.endswith(".json"):
-                        p = os.path.join(c, x)
-                        out.append({"ruta": os.path.relpath(p, RESPALDOS), "toma": toma, "fecha": x[:19], "tipo": tipo_de(x), "kb": os.path.getsize(p) // 1024})
+                acomodar(c)
+                for tipo, (sub, _) in TIPOS.items():
+                    cs = os.path.join(c, sub)
+                    if not os.path.isdir(cs):
+                        continue
+                    for x in sorted(os.listdir(cs), reverse=True):
+                        if x.endswith(".json"):
+                            p = os.path.join(cs, x)
+                            out.append({"ruta": "/".join([lugar, toma, sub, x]), "toma": toma, "fecha": x[:19],
+                                        "tipo": tipo, "kb": os.path.getsize(p) // 1024})
+        out.sort(key=lambda r: r["ruta"].rsplit("/", 1)[-1], reverse=True)
         return self.responder(200, {"ok": True, "respaldos": out[:300]})
 
     def traer(self, d):
-        p = os.path.join(RESPALDOS, str(d.get("ruta", "")))
-        if not dentro(RESPALDOS, p) or not p.endswith(".json") or not os.path.isfile(p):
+        # exactamente "lugar/toma/<subcarpeta de tipo>/archivo.json", cada parte ya limpia
+        partes = str(d.get("ruta", "")).split("/")
+        if (len(partes) != 4 or any(not x or ".." in x or x != limpio(x, 200) for x in partes)
+                or partes[2] not in CARPETA_TIPO or not partes[3].endswith(".json")):
+            return self.responder(404, {"ok": False, "error": "no existe"})
+        p = os.path.join(RESPALDOS, *partes)
+        if not dentro(RESPALDOS, p) or not os.path.isfile(p):
             return self.responder(404, {"ok": False, "error": "no existe"})
         with open(p, "r", encoding="utf-8") as f:
             return self.responder(200, {"ok": True, "respaldo": json.load(f)})

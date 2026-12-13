@@ -15,11 +15,17 @@ import ServiceManagement
 let VERSION = "1"
 let PUERTO: UInt16 = 34873
 let MAX_CUERPO = 64 * 1024 * 1024
-// cuántas copias se quedan por toma, según el tipo
-let CUANTOS: [String: Int] = ["guardado": 30, "automatica": 2, "critica": 10]
-func tipoDe(_ n: String) -> String {
-    for t in CUANTOS.keys where n.hasSuffix(" \(t).json") { return t }
-    return "guardado" // las de antes no traían tipo
+// cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
+let TIPOS: [(clave: String, carpeta: String, cuantos: Int)] = [
+    ("guardado", "Guardados", 30),     // los que guardaste tú
+    ("automatica", "Automáticos", 10), // cada pocos minutos; se van reemplazando
+    ("critica", "Críticos", 10),       // sobrecarga, congelón, cerrar sin guardar
+]
+func tipoInfo(_ clave: String) -> (clave: String, carpeta: String, cuantos: Int)? { TIPOS.first { $0.clave == clave } }
+// los respaldos de antes vivían sueltos en la carpeta de la toma, a veces con el tipo al final del nombre
+func tipoViejo(_ n: String) -> String {
+    for t in TIPOS where n.hasSuffix(" \(t.clave).json") { return t.clave }
+    return "guardado"
 }
 
 let fm = FileManager.default
@@ -38,13 +44,24 @@ func limpio(_ s: String, _ maximo: Int = 80) -> String {
     if n.isEmpty { n = "sin_nombre" }
     return String(n.prefix(maximo))
 }
-// una ruta de respaldo que manda rivet: exactamente "lugar/toma/archivo.json", cada parte ya limpia (sin "/" ni "..")
+// una ruta de respaldo que manda rivet: exactamente "lugar/toma/<subcarpeta de tipo>/archivo.json", cada parte ya limpia
 func rutaSegura(_ ruta: String) -> URL? {
     let partes = ruta.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-    guard partes.count == 3 else { return nil }
+    guard partes.count == 4 else { return nil }
     for p in partes { if p.isEmpty || p.contains("..") || p != limpio(p, 200) { return nil } }
-    guard partes[2].hasSuffix(".json") else { return nil }
-    return RESPALDOS.appendingPathComponent(partes[0]).appendingPathComponent(partes[1]).appendingPathComponent(partes[2])
+    guard TIPOS.contains(where: { $0.carpeta == partes[2] }), partes[3].hasSuffix(".json") else { return nil }
+    return partes.reduce(RESPALDOS) { $0.appendingPathComponent($1) }
+}
+// mueve los respaldos sueltos de antes a su subcarpeta
+func acomodar(_ carpeta: URL) {
+    for x in (try? fm.contentsOfDirectory(atPath: carpeta.path)) ?? [] where x.hasSuffix(".json") {
+        let p = carpeta.appendingPathComponent(x)
+        var esDir: ObjCBool = false
+        guard fm.fileExists(atPath: p.path, isDirectory: &esDir), !esDir.boolValue, let t = tipoInfo(tipoViejo(x)) else { continue }
+        let sub = carpeta.appendingPathComponent(t.carpeta)
+        try? fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        try? fm.moveItem(at: p, to: sub.appendingPathComponent(String(x.prefix(23)) + ".json"))
+    }
 }
 func cargarCodigo() -> String {
     try? fm.createDirectory(at: CARPETA, withIntermediateDirectories: true)
@@ -127,25 +144,25 @@ func atender(_ p: Peticion, _ c: NWConnection) {
         switch p.ruta {
         case "/respaldo":
             let lugar = limpio(d["lugar"] as? String ?? "lugar"), toma = limpio(d["toma"] as? String ?? "toma")
-            let carpeta = RESPALDOS.appendingPathComponent(lugar).appendingPathComponent(toma)
+            let tipo = tipoInfo(d["tipo"] as? String ?? "") ?? TIPOS[0]
+            let base = RESPALDOS.appendingPathComponent(lugar).appendingPathComponent(toma)
+            let carpeta = base.appendingPathComponent(tipo.carpeta)
             try fm.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            acomodar(base)
             let ahora = Date()
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss.SSS"; f.locale = Locale(identifier: "en_US_POSIX")
-            let tipo = (d["tipo"] as? String).flatMap { CUANTOS[$0] != nil ? $0 : nil } ?? "guardado"
-            let nombre = f.string(from: ahora) + " " + tipo + ".json"
+            let nombre = f.string(from: ahora) + ".json"
             let final = carpeta.appendingPathComponent(nombre)
-            var todo: [String: Any] = ["v": 1, "cuando": ahora.timeIntervalSince1970, "tipo": tipo]
+            var todo: [String: Any] = ["v": 1, "cuando": ahora.timeIntervalSince1970, "tipo": tipo.clave]
             for k in ["lugar", "toma", "motivo", "datos"] { if let x = d[k] { todo[k] = x } }
             let datos = try JSONSerialization.data(withJSONObject: todo)
             try datos.write(to: final, options: .atomic) // completo o nada
-            // cada tipo aparte: las automáticas se van reemplazando, las tuyas duran más
-            let viejos = (try fm.contentsOfDirectory(atPath: carpeta.path)).filter { $0.hasSuffix(".json") && tipoDe($0) == tipo }.sorted()
-            let max = CUANTOS[tipo]!
-            if viejos.count > max {
-                for x in viejos.prefix(viejos.count - max) { try? fm.removeItem(at: carpeta.appendingPathComponent(x)) }
+            let viejos = (try fm.contentsOfDirectory(atPath: carpeta.path)).filter { $0.hasSuffix(".json") }.sorted()
+            if viejos.count > tipo.cuantos {
+                for x in viejos.prefix(viejos.count - tipo.cuantos) { try? fm.removeItem(at: carpeta.appendingPathComponent(x)) }
             }
             Estado.anotar()
-            return responder(c, 200, ["ok": true, "archivo": "\(lugar)/\(toma)/\(nombre)"])
+            return responder(c, 200, ["ok": true, "archivo": "\(lugar)/\(toma)/\(tipo.carpeta)/\(nombre)"])
         case "/lista":
             let lugar = limpio(d["lugar"] as? String ?? "lugar")
             let base = RESPALDOS.appendingPathComponent(lugar)
@@ -155,12 +172,17 @@ func atender(_ p: Peticion, _ c: NWConnection) {
                     let cp = base.appendingPathComponent(toma)
                     var esDir: ObjCBool = false
                     guard fm.fileExists(atPath: cp.path, isDirectory: &esDir), esDir.boolValue else { continue }
-                    for x in ((try? fm.contentsOfDirectory(atPath: cp.path)) ?? []).filter({ $0.hasSuffix(".json") }).sorted(by: >) {
-                        let tam = ((try? fm.attributesOfItem(atPath: cp.appendingPathComponent(x).path))?[.size] as? Int) ?? 0
-                        out.append(["ruta": "\(lugar)/\(toma)/\(x)", "toma": toma, "fecha": String(x.prefix(19)), "tipo": tipoDe(x), "kb": tam / 1024])
+                    acomodar(cp)
+                    for t in TIPOS {
+                        let cs = cp.appendingPathComponent(t.carpeta)
+                        for x in ((try? fm.contentsOfDirectory(atPath: cs.path)) ?? []).filter({ $0.hasSuffix(".json") }) {
+                            let tam = ((try? fm.attributesOfItem(atPath: cs.appendingPathComponent(x).path))?[.size] as? Int) ?? 0
+                            out.append(["ruta": "\(lugar)/\(toma)/\(t.carpeta)/\(x)", "toma": toma, "fecha": String(x.prefix(19)), "tipo": t.clave, "kb": tam / 1024])
+                        }
                     }
                 }
             }
+            out.sort { (($0["ruta"] as! String) as NSString).lastPathComponent > (($1["ruta"] as! String) as NSString).lastPathComponent }
             return responder(c, 200, ["ok": true, "respaldos": Array(out.prefix(300))])
         case "/traer":
             guard let p2 = rutaSegura(d["ruta"] as? String ?? ""), fm.fileExists(atPath: p2.path),

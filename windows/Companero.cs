@@ -32,12 +32,36 @@ static class Companero
     const string VERSION = "1";
     const int PUERTO = 34873;
     const int MAX_CUERPO = 64 * 1024 * 1024;
-    // cuántas copias se quedan por toma, según el tipo
-    static readonly Dictionary<string, int> CUANTOS = new Dictionary<string, int> { { "guardado", 30 }, { "automatica", 2 }, { "critica", 10 } };
-    static string TipoDe(string n)
+    // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
+    static readonly string[] TIPO_CLAVE = { "guardado", "automatica", "critica" };
+    static readonly string[] TIPO_CARPETA = { "Guardados", "Automáticos", "Críticos" };
+    static readonly int[] TIPO_CUANTOS = { 30, 10, 10 }; // tuyos · cada pocos minutos (se reemplazan) · sobrecarga, congelón, cerrar sin guardar
+    static int TipoIndice(string clave)
     {
-        foreach (var t in CUANTOS.Keys) if (n.EndsWith(" " + t + ".json", StringComparison.Ordinal)) return t;
-        return "guardado"; // las de antes no traían tipo
+        int i = clave == null ? -1 : Array.IndexOf(TIPO_CLAVE, clave);
+        return i < 0 ? 0 : i;
+    }
+    // los respaldos de antes vivían sueltos en la carpeta de la toma, a veces con el tipo al final del nombre
+    static int TipoViejo(string n)
+    {
+        for (int i = 0; i < TIPO_CLAVE.Length; i++) if (n.EndsWith(" " + TIPO_CLAVE[i] + ".json", StringComparison.Ordinal)) return i;
+        return 0;
+    }
+    // mueve los respaldos sueltos de antes a su subcarpeta
+    static void Acomodar(string carpeta)
+    {
+        foreach (var f in Directory.GetFiles(carpeta, "*.json"))
+        {
+            try
+            {
+                string x = Path.GetFileName(f);
+                string sub = Path.Combine(carpeta, TIPO_CARPETA[TipoViejo(x)]);
+                Directory.CreateDirectory(sub);
+                string destino = Path.Combine(sub, (x.Length > 23 ? x.Substring(0, 23) : Path.GetFileNameWithoutExtension(x)) + ".json");
+                if (!File.Exists(destino)) File.Move(f, destino);
+            }
+            catch { }
+        }
     }
 
     static string CARPETA, RESPALDOS, EXPORTADOS, AJUSTES;
@@ -71,17 +95,17 @@ static class Companero
         return n;
     }
 
-    // una ruta de respaldo que manda rivet: exactamente "lugar/toma/archivo.json", cada parte ya limpia
+    // una ruta de respaldo que manda rivet: exactamente "lugar/toma/<subcarpeta de tipo>/archivo.json", cada parte ya limpia
     static string RutaSegura(object o)
     {
         string ruta = o as string;
         if (ruta == null) return null;
         string[] partes = ruta.Split('/');
-        if (partes.Length != 3) return null;
+        if (partes.Length != 4) return null;
         foreach (var p in partes)
             if (p.Length == 0 || p.Contains("..") || p != Limpio(p, 200)) return null;
-        if (!partes[2].EndsWith(".json", StringComparison.Ordinal)) return null;
-        return Path.Combine(RESPALDOS, partes[0], partes[1], partes[2]);
+        if (Array.IndexOf(TIPO_CARPETA, partes[2]) < 0 || !partes[3].EndsWith(".json", StringComparison.Ordinal)) return null;
+        return Path.Combine(Path.Combine(RESPALDOS, partes[0], partes[1]), partes[2], partes[3]);
     }
 
     static string CargarCodigo()
@@ -190,47 +214,53 @@ static class Companero
                 case "/respaldo":
                     {
                         string lugar = Limpio(v("lugar") ?? "lugar"), toma = Limpio(v("toma") ?? "toma");
-                        string carpeta = Path.Combine(RESPALDOS, lugar, toma);
+                        int ti = TipoIndice(v("tipo") as string);
+                        string base_ = Path.Combine(RESPALDOS, lugar, toma);
+                        string carpeta = Path.Combine(base_, TIPO_CARPETA[ti]);
                         Directory.CreateDirectory(carpeta);
+                        Acomodar(base_);
                         DateTime ahora = DateTime.Now;
-                        string tipo = v("tipo") as string;
-                        if (tipo == null || !CUANTOS.ContainsKey(tipo)) tipo = "guardado";
-                        string nombre = ahora.ToString("yyyy-MM-dd HH.mm.ss.fff", CultureInfo.InvariantCulture) + " " + tipo + ".json";
+                        string nombre = ahora.ToString("yyyy-MM-dd HH.mm.ss.fff", CultureInfo.InvariantCulture) + ".json";
                         var todo = new Dictionary<string, object>();
                         todo["v"] = 1;
-                        todo["tipo"] = tipo;
+                        todo["tipo"] = TIPO_CLAVE[ti];
                         todo["cuando"] = (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds;
                         foreach (var k in new[] { "lugar", "toma", "motivo", "datos" }) if (d.ContainsKey(k)) todo[k] = d[k];
                         EscribirSeguro(Path.Combine(carpeta, nombre), Encoding.UTF8.GetBytes(Json().Serialize(todo)));
-                        // cada tipo aparte: las automáticas se van reemplazando, las tuyas duran más
-                        string esteTipo = tipo;
-                        var viejos = Directory.GetFiles(carpeta, "*.json").Select(Path.GetFileName).Where(x => TipoDe(x) == esteTipo).OrderBy(x => x, StringComparer.Ordinal).ToList();
-                        for (int i = 0; i < viejos.Count - CUANTOS[tipo]; i++)
+                        var viejos = Directory.GetFiles(carpeta, "*.json").Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                        for (int i = 0; i < viejos.Count - TIPO_CUANTOS[ti]; i++)
                         {
                             try { File.Delete(Path.Combine(carpeta, viejos[i])); } catch { }
                         }
                         Anotar();
-                        Responder(s, 200, R("ok", true, "archivo", lugar + "/" + toma + "/" + nombre));
+                        Responder(s, 200, R("ok", true, "archivo", lugar + "/" + toma + "/" + TIPO_CARPETA[ti] + "/" + nombre));
                         return;
                     }
                 case "/lista":
                     {
                         string lugar = Limpio(v("lugar") ?? "lugar");
                         string base_ = Path.Combine(RESPALDOS, lugar);
-                        var lista = new List<object>();
+                        var lista = new List<Dictionary<string, object>>();
                         if (Directory.Exists(base_))
                         {
                             foreach (var cp in Directory.GetDirectories(base_).OrderBy(x => x, StringComparer.Ordinal))
                             {
                                 string toma = Path.GetFileName(cp);
-                                foreach (var f in Directory.GetFiles(cp, "*.json").OrderByDescending(x => x, StringComparer.Ordinal))
+                                Acomodar(cp);
+                                for (int ti = 0; ti < TIPO_CLAVE.Length; ti++)
                                 {
-                                    string x = Path.GetFileName(f);
-                                    lista.Add(R("ruta", lugar + "/" + toma + "/" + x, "toma", toma, "fecha", x.Length >= 19 ? x.Substring(0, 19) : x, "tipo", TipoDe(x), "kb", (int)(new FileInfo(f).Length / 1024)));
+                                    string cs = Path.Combine(cp, TIPO_CARPETA[ti]);
+                                    if (!Directory.Exists(cs)) continue;
+                                    foreach (var f in Directory.GetFiles(cs, "*.json"))
+                                    {
+                                        string x = Path.GetFileName(f);
+                                        lista.Add(R("ruta", lugar + "/" + toma + "/" + TIPO_CARPETA[ti] + "/" + x, "toma", toma, "fecha", x.Length >= 19 ? x.Substring(0, 19) : x, "tipo", TIPO_CLAVE[ti], "kb", (int)(new FileInfo(f).Length / 1024)));
+                                    }
                                 }
                             }
                         }
-                        Responder(s, 200, R("ok", true, "respaldos", lista.Take(300).ToList()));
+                        var orden = lista.OrderByDescending(r => ((string)r["ruta"]).Substring(((string)r["ruta"]).LastIndexOf('/') + 1), StringComparer.Ordinal).Take(300).Cast<object>().ToList();
+                        Responder(s, 200, R("ok", true, "respaldos", orden));
                         return;
                     }
                 case "/traer":

@@ -50,16 +50,25 @@ espera "respaldo de 5 MB"             '"ok": *true'   "$(pide -H "$K" --data-bin
 "$PY" -c "import sys;sys.stdout.write('{\"lugar\":\"x\",\"datos\":\"'+'a'*70000000+'\"}')" > "$TMP/g2.json"
 espera "70 MB se rechaza"             'grande\|413\|^$\|"ok": *false' "$(pide -H "$K" --data-binary @"$TMP/g2.json" $U/respaldo)"
 
+# respaldos de antes (sueltos en la carpeta de la toma): se acomodan solos en su subcarpeta
+mkdir -p "$CARPETA/respaldos/x/vieja"
+echo '{"toma":"vieja","datos":{}}' > "$CARPETA/respaldos/x/vieja/2020-01-01 10.00.00.000 automatica.json"
+echo '{"toma":"vieja","datos":{}}' > "$CARPETA/respaldos/x/vieja/2020-01-01 09.00.00.000.json"
 for i in $(seq 1 33); do pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"guardado","datos":{}}' $U/respaldo; done
-for i in $(seq 1 5); do pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"automatica","datos":{}}' $U/respaldo; done
+for i in $(seq 1 13); do pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"automatica","datos":{}}' $U/respaldo; done
 for i in $(seq 1 12); do pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"critica","datos":{}}' $U/respaldo; done
 pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"../../raro","datos":{}}' $U/respaldo
 M="$CARPETA/respaldos/x/muchas"
-espera "guardados: quedan 30"         '^30$'        "$(ls "$M" | grep -c ' guardado.json$')"
-espera "automáticas: quedan 2"        '^2$'         "$(ls "$M" | grep -c ' automatica.json$')"
-espera "críticas: quedan 10"          '^10$'        "$(ls "$M" | grep -c ' critica.json$')"
-espera "tipo raro cuenta como guardado" '^42$'      "$(ls "$M" | wc -l | tr -d ' ')"
-espera "la lista dice el tipo"        '"tipo": *"automatica"' "$(pide -H "$K" -d '{"lugar":"x"}' $U/lista)"
+espera "guardados: quedan 30"         '^30$'        "$(ls "$M/Guardados" | wc -l | tr -d ' ')"
+espera "automáticos: quedan 10"       '^10$'        "$(ls "$M/Automáticos" | wc -l | tr -d ' ')"
+espera "críticos: quedan 10"          '^10$'        "$(ls "$M/Críticos" | wc -l | tr -d ' ')"
+espera "nada suelto en la toma"       '^0$'         "$(ls "$M" | grep -c '\.json$')"
+LX=$(pide -H "$K" -d '{"lugar":"x"}' $U/lista | sed 's#\\/#/#g')
+espera "la lista dice el tipo"        '"tipo": *"automatica"' "$LX"
+espera "los viejos se acomodaron"     'vieja/Automáticos/2020-01-01 10.00.00.000.json' "$LX"
+espera "viejo sin tipo = guardado"    'vieja/Guardados/2020-01-01 09.00.00.000.json' "$LX"
+espera "traer sin subcarpeta: no"     '"ok": *false' "$(pide -H "$K" -d '{"ruta":"x/muchas/2020.json"}' $U/traer)"
+espera "traer subcarpeta inventada"   '"ok": *false' "$(pide -H "$K" -d '{"ruta":"x/muchas/Otra/a.json"}' $U/traer)"
 
 rm -rf "$TMP"
 echo
