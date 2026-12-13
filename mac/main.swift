@@ -243,8 +243,10 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let b = item.button {
-            b.image = NSImage(systemSymbolName: "film.stack", accessibilityDescription: "rivet")
-            b.image?.isTemplate = true
+            // el monito de rivet (plantilla: macOS lo pinta claro u oscuro según la barra)
+            let img = NSImage(named: "barra") ?? NSImage(systemSymbolName: "film.stack", accessibilityDescription: "rivet")
+            img?.isTemplate = true
+            b.image = img
             b.toolTip = "rivet · compañero"
         }
         let menu = NSMenu()
