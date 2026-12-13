@@ -15,7 +15,12 @@ import ServiceManagement
 let VERSION = "1"
 let PUERTO: UInt16 = 34873
 let MAX_CUERPO = 64 * 1024 * 1024
-let POR_TOMA = 30
+// cuántas copias se quedan por toma, según el tipo
+let CUANTOS: [String: Int] = ["guardado": 30, "automatica": 2, "critica": 10]
+func tipoDe(_ n: String) -> String {
+    for t in CUANTOS.keys where n.hasSuffix(" \(t).json") { return t }
+    return "guardado" // las de antes no traían tipo
+}
 
 let fm = FileManager.default
 // RIVET_PRUEBA=<carpeta>: solo el servidor, sin iconito, en otra carpeta (para las pruebas)
@@ -126,15 +131,18 @@ func atender(_ p: Peticion, _ c: NWConnection) {
             try fm.createDirectory(at: carpeta, withIntermediateDirectories: true)
             let ahora = Date()
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss.SSS"; f.locale = Locale(identifier: "en_US_POSIX")
-            let nombre = f.string(from: ahora) + ".json"
+            let tipo = (d["tipo"] as? String).flatMap { CUANTOS[$0] != nil ? $0 : nil } ?? "guardado"
+            let nombre = f.string(from: ahora) + " " + tipo + ".json"
             let final = carpeta.appendingPathComponent(nombre)
-            var todo: [String: Any] = ["v": 1, "cuando": ahora.timeIntervalSince1970]
+            var todo: [String: Any] = ["v": 1, "cuando": ahora.timeIntervalSince1970, "tipo": tipo]
             for k in ["lugar", "toma", "motivo", "datos"] { if let x = d[k] { todo[k] = x } }
             let datos = try JSONSerialization.data(withJSONObject: todo)
             try datos.write(to: final, options: .atomic) // completo o nada
-            let viejos = (try fm.contentsOfDirectory(atPath: carpeta.path)).filter { $0.hasSuffix(".json") }.sorted()
-            if viejos.count > POR_TOMA {
-                for x in viejos.prefix(viejos.count - POR_TOMA) { try? fm.removeItem(at: carpeta.appendingPathComponent(x)) }
+            // cada tipo aparte: las automáticas se van reemplazando, las tuyas duran más
+            let viejos = (try fm.contentsOfDirectory(atPath: carpeta.path)).filter { $0.hasSuffix(".json") && tipoDe($0) == tipo }.sorted()
+            let max = CUANTOS[tipo]!
+            if viejos.count > max {
+                for x in viejos.prefix(viejos.count - max) { try? fm.removeItem(at: carpeta.appendingPathComponent(x)) }
             }
             Estado.anotar()
             return responder(c, 200, ["ok": true, "archivo": "\(lugar)/\(toma)/\(nombre)"])
@@ -149,7 +157,7 @@ func atender(_ p: Peticion, _ c: NWConnection) {
                     guard fm.fileExists(atPath: cp.path, isDirectory: &esDir), esDir.boolValue else { continue }
                     for x in ((try? fm.contentsOfDirectory(atPath: cp.path)) ?? []).filter({ $0.hasSuffix(".json") }).sorted(by: >) {
                         let tam = ((try? fm.attributesOfItem(atPath: cp.appendingPathComponent(x).path))?[.size] as? Int) ?? 0
-                        out.append(["ruta": "\(lugar)/\(toma)/\(x)", "toma": toma, "fecha": String(x.prefix(19)), "kb": tam / 1024])
+                        out.append(["ruta": "\(lugar)/\(toma)/\(x)", "toma": toma, "fecha": String(x.prefix(19)), "tipo": tipoDe(x), "kb": tam / 1024])
                     }
                 }
             }

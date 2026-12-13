@@ -15,7 +15,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 VERSION = "1"
 PUERTO = 34873
 MAX_CUERPO = 64 * 1024 * 1024
-POR_TOMA = 30  # respaldos que se guardan por toma (los más viejos se borran)
+# cuántas copias se quedan por toma, según el tipo
+CUANTOS = {"guardado": 30, "automatica": 2, "critica": 10}
+
+
+def tipo_de(nombre):
+    for t in CUANTOS:
+        if nombre.endswith(" " + t + ".json"):
+            return t
+    return "guardado"  # las de antes no traían tipo  # respaldos que se guardan por toma (los más viejos se borran)
 
 CARPETA = os.path.join(os.path.expanduser("~"), "Documents", "rivet")
 if len(sys.argv) > 1 and sys.argv[1].startswith("--carpeta="):
@@ -129,7 +137,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(500, {"ok": False, "error": str(e)[:200]})
         return self.responder(404, {"ok": False, "error": "no existe"})
 
-    # respaldo de una toma: respaldos/<lugar>/<toma>/<fecha>.json
+    # respaldo de una toma: respaldos/<lugar>/<toma>/<fecha> <tipo>.json
+    # tipo: guardado (lo guardaste tú), automatica (cada pocos minutos), critica (sobrecarga, congelón, cierre)
     def respaldo(self, d):
         lugar, toma = limpio(d.get("lugar", "lugar")), limpio(d.get("toma", "toma"))
         carpeta = os.path.join(RESPALDOS, lugar, toma)
@@ -137,15 +146,17 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(400, {"ok": False, "error": "ruta"})
         os.makedirs(carpeta, exist_ok=True)
         ahora = time.time()
-        nombre = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(ahora)) + (".%03d" % int((ahora % 1) * 1000)) + ".json"
+        tipo = d.get("tipo") if d.get("tipo") in CUANTOS else "guardado"
+        nombre = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(ahora)) + (".%03d" % int((ahora % 1) * 1000)) + " " + tipo + ".json"
         final = os.path.join(carpeta, nombre)
         tmp = final + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"v": 1, "lugar": d.get("lugar"), "toma": d.get("toma"), "motivo": d.get("motivo"),
+            json.dump({"v": 1, "lugar": d.get("lugar"), "toma": d.get("toma"), "motivo": d.get("motivo"), "tipo": tipo,
                        "cuando": time.time(), "datos": d.get("datos")}, f, ensure_ascii=False)
         os.replace(tmp, final)  # se escribe completo o no se escribe
-        viejos = sorted(x for x in os.listdir(carpeta) if x.endswith(".json"))
-        for x in viejos[:-POR_TOMA]:
+        # cada tipo se guarda aparte: las automáticas se van reemplazando, las tuyas duran más
+        viejos = sorted(x for x in os.listdir(carpeta) if x.endswith(".json") and tipo_de(x) == tipo)
+        for x in viejos[:-CUANTOS[tipo]]:
             try:
                 os.remove(os.path.join(carpeta, x))
             except Exception:
@@ -164,7 +175,7 @@ class Manejador(BaseHTTPRequestHandler):
                 for x in sorted(os.listdir(c), reverse=True):
                     if x.endswith(".json"):
                         p = os.path.join(c, x)
-                        out.append({"ruta": os.path.relpath(p, RESPALDOS), "toma": toma, "fecha": x[:19], "kb": os.path.getsize(p) // 1024})
+                        out.append({"ruta": os.path.relpath(p, RESPALDOS), "toma": toma, "fecha": x[:19], "tipo": tipo_de(x), "kb": os.path.getsize(p) // 1024})
         return self.responder(200, {"ok": True, "respaldos": out[:300]})
 
     def traer(self, d):

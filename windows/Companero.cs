@@ -32,7 +32,13 @@ static class Companero
     const string VERSION = "1";
     const int PUERTO = 34873;
     const int MAX_CUERPO = 64 * 1024 * 1024;
-    const int POR_TOMA = 30;
+    // cuántas copias se quedan por toma, según el tipo
+    static readonly Dictionary<string, int> CUANTOS = new Dictionary<string, int> { { "guardado", 30 }, { "automatica", 2 }, { "critica", 10 } };
+    static string TipoDe(string n)
+    {
+        foreach (var t in CUANTOS.Keys) if (n.EndsWith(" " + t + ".json", StringComparison.Ordinal)) return t;
+        return "guardado"; // las de antes no traían tipo
+    }
 
     static string CARPETA, RESPALDOS, EXPORTADOS, AJUSTES;
     static string CODIGO;
@@ -187,14 +193,19 @@ static class Companero
                         string carpeta = Path.Combine(RESPALDOS, lugar, toma);
                         Directory.CreateDirectory(carpeta);
                         DateTime ahora = DateTime.Now;
-                        string nombre = ahora.ToString("yyyy-MM-dd HH.mm.ss.fff", CultureInfo.InvariantCulture) + ".json";
+                        string tipo = v("tipo") as string;
+                        if (tipo == null || !CUANTOS.ContainsKey(tipo)) tipo = "guardado";
+                        string nombre = ahora.ToString("yyyy-MM-dd HH.mm.ss.fff", CultureInfo.InvariantCulture) + " " + tipo + ".json";
                         var todo = new Dictionary<string, object>();
                         todo["v"] = 1;
+                        todo["tipo"] = tipo;
                         todo["cuando"] = (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds;
                         foreach (var k in new[] { "lugar", "toma", "motivo", "datos" }) if (d.ContainsKey(k)) todo[k] = d[k];
                         EscribirSeguro(Path.Combine(carpeta, nombre), Encoding.UTF8.GetBytes(Json().Serialize(todo)));
-                        var viejos = Directory.GetFiles(carpeta, "*.json").Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList();
-                        for (int i = 0; i < viejos.Count - POR_TOMA; i++)
+                        // cada tipo aparte: las automáticas se van reemplazando, las tuyas duran más
+                        string esteTipo = tipo;
+                        var viejos = Directory.GetFiles(carpeta, "*.json").Select(Path.GetFileName).Where(x => TipoDe(x) == esteTipo).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                        for (int i = 0; i < viejos.Count - CUANTOS[tipo]; i++)
                         {
                             try { File.Delete(Path.Combine(carpeta, viejos[i])); } catch { }
                         }
@@ -215,7 +226,7 @@ static class Companero
                                 foreach (var f in Directory.GetFiles(cp, "*.json").OrderByDescending(x => x, StringComparer.Ordinal))
                                 {
                                     string x = Path.GetFileName(f);
-                                    lista.Add(R("ruta", lugar + "/" + toma + "/" + x, "toma", toma, "fecha", x.Length >= 19 ? x.Substring(0, 19) : x, "kb", (int)(new FileInfo(f).Length / 1024)));
+                                    lista.Add(R("ruta", lugar + "/" + toma + "/" + x, "toma", toma, "fecha", x.Length >= 19 ? x.Substring(0, 19) : x, "tipo", TipoDe(x), "kb", (int)(new FileInfo(f).Length / 1024)));
                                 }
                             }
                         }

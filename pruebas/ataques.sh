@@ -50,8 +50,16 @@ espera "respaldo de 5 MB"             '"ok": *true'   "$(pide -H "$K" --data-bin
 "$PY" -c "import sys;sys.stdout.write('{\"lugar\":\"x\",\"datos\":\"'+'a'*70000000+'\"}')" > "$TMP/g2.json"
 espera "70 MB se rechaza"             'grande\|413\|^$\|"ok": *false' "$(pide -H "$K" --data-binary @"$TMP/g2.json" $U/respaldo)"
 
-for i in $(seq 1 33); do pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","datos":{}}' $U/respaldo; done
-espera "máximo 30 por toma"           '^30$'        "$(ls "$CARPETA/respaldos/x/muchas" | wc -l | tr -d ' ')"
+for i in $(seq 1 33); do pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"guardado","datos":{}}' $U/respaldo; done
+for i in $(seq 1 5); do pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"automatica","datos":{}}' $U/respaldo; done
+for i in $(seq 1 12); do pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"critica","datos":{}}' $U/respaldo; done
+pide -o /dev/null -H "$K" -d '{"lugar":"x","toma":"muchas","tipo":"../../raro","datos":{}}' $U/respaldo
+M="$CARPETA/respaldos/x/muchas"
+espera "guardados: quedan 30"         '^30$'        "$(ls "$M" | grep -c ' guardado.json$')"
+espera "automáticas: quedan 2"        '^2$'         "$(ls "$M" | grep -c ' automatica.json$')"
+espera "críticas: quedan 10"          '^10$'        "$(ls "$M" | grep -c ' critica.json$')"
+espera "tipo raro cuenta como guardado" '^42$'      "$(ls "$M" | wc -l | tr -d ' ')"
+espera "la lista dice el tipo"        '"tipo": *"automatica"' "$(pide -H "$K" -d '{"lugar":"x"}' $U/lista)"
 
 rm -rf "$TMP"
 echo
