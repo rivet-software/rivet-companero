@@ -1,0 +1,79 @@
+# Cada vez que se sube un cambio: compila las apps de Mac y Windows y las ataca con pruebas/ataques.sh.
+# Cuando se sube una etiqueta tipo v1.0: además publica las descargas (las publica github-actions, no una persona).
+name: Compilar y probar
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        run: bash mac/compilar.sh
+      - name: Probar (incluye ataques)
+        run: |
+          C="$RUNNER_TEMP/c"
+          RIVET_PRUEBA="$C" compilado/rivet-companero.app/Contents/MacOS/rivet-companero &
+          bash pruebas/ataques.sh "$C"
+      - name: Empacar
+        run: ditto -c -k --keepParent compilado/rivet-companero.app compilado/rivet-companero-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: compilado/rivet-companero-mac.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        shell: pwsh
+        run: ./windows/compilar.ps1
+      - name: Probar (incluye ataques)
+        shell: bash
+        run: |
+          C="$(cygpath -m "$RUNNER_TEMP")/c"
+          RIVET_PRUEBA="$C" ./compilado/rivet-companero.exe &
+          bash pruebas/ataques.sh "$C"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: compilado/rivet-companero.exe
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probar (incluye ataques)
+        run: |
+          C="$RUNNER_TEMP/c"
+          python3 python/rivet_companero.py --carpeta="$C" &
+          bash pruebas/ataques.sh "$C"
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows, python]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: descargas
+      - name: Publicar la versión
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            descargas/mac/rivet-companero-mac.zip \
+            descargas/windows/rivet-companero.exe \
+            python/rivet_companero.py \
+            --title "rivet · compañero $GITHUB_REF_NAME" \
+            --notes-file LEEME.md

@@ -1,0 +1,454 @@
+// rivet · compañero (Windows)
+// Una app chiquita que vive como iconito junto al reloj. Deja que rivet (el plugin de Roblox Studio)
+// guarde respaldos y archivos en Documentos\rivet. Un plugin de Roblox no puede escribir en tu disco; esto sí.
+//
+// Seguridad (lo mismo que promete rivet):
+//   · Solo escucha en 127.0.0.1 (tu propia compu). Nadie de internet ni de tu red puede entrar.
+//   · Solo hace caso a quien tenga tu código de emparejamiento.
+//   · Rechaza a las páginas web (navegadores) aunque traigan el código.
+//   · Solo lee y escribe dentro de Documentos\rivet. No corre comandos ni abre nada que le pidan.
+//
+// Escrito para el compilador que ya trae Windows (.NET Framework 4, C# 5): no hace falta instalar nada.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+static class Companero
+{
+    const string VERSION = "1";
+    const int PUERTO = 34873;
+    const int MAX_CUERPO = 64 * 1024 * 1024;
+    const int POR_TOMA = 30;
+
+    static string CARPETA, RESPALDOS, EXPORTADOS, AJUSTES;
+    static string CODIGO;
+    static bool PRUEBA;
+
+    static string ultimo = "todavía no";
+    static int hoy = 0;
+    static Action alCambiar;
+
+    static JavaScriptSerializer Json()
+    {
+        var j = new JavaScriptSerializer();
+        j.MaxJsonLength = int.MaxValue;
+        j.RecursionLimit = 512;
+        return j;
+    }
+
+    // ------------------------------------------------------------ utilidades
+    static readonly Regex NoPermitido = new Regex(@"[^\w\- .()]");
+    static readonly string[] Reservados = { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+
+    static string Limpio(object o, int maximo = 80)
+    {
+        string s = o as string ?? "";
+        string n = NoPermitido.Replace(s, "_").Replace("..", "_").Trim(' ', '.');
+        if (n.Length == 0) n = "sin_nombre";
+        if (n.Length > maximo) n = n.Substring(0, maximo).Trim(' ', '.');
+        string raiz = n.Split('.')[0].Trim().ToUpperInvariant();
+        if (Reservados.Contains(raiz)) n = "_" + n;
+        return n;
+    }
+
+    // una ruta de respaldo que manda rivet: exactamente "lugar/toma/archivo.json", cada parte ya limpia
+    static string RutaSegura(object o)
+    {
+        string ruta = o as string;
+        if (ruta == null) return null;
+        string[] partes = ruta.Split('/');
+        if (partes.Length != 3) return null;
+        foreach (var p in partes)
+            if (p.Length == 0 || p.Contains("..") || p != Limpio(p, 200)) return null;
+        if (!partes[2].EndsWith(".json", StringComparison.Ordinal)) return null;
+        return Path.Combine(RESPALDOS, partes[0], partes[1], partes[2]);
+    }
+
+    static string CargarCodigo()
+    {
+        Directory.CreateDirectory(CARPETA);
+        try
+        {
+            var d = Json().Deserialize<Dictionary<string, object>>(File.ReadAllText(AJUSTES));
+            var c = d["codigo"] as string;
+            if (c != null && c.Length == 6) return c;
+        }
+        catch { }
+        var b = new byte[4];
+        using (var r = RandomNumberGenerator.Create()) r.GetBytes(b);
+        string nuevo = (BitConverter.ToUInt32(b, 0) % 1000000).ToString("D6");
+        File.WriteAllText(AJUSTES, Json().Serialize(new Dictionary<string, object> { { "codigo", nuevo } }));
+        return nuevo;
+    }
+
+    static bool IgualesSeguro(string a, string b)
+    {
+        if (a == null || b == null || a.Length != b.Length) return false;
+        int r = 0;
+        for (int i = 0; i < a.Length; i++) r |= a[i] ^ b[i];
+        return r == 0;
+    }
+
+    // escribir completo o nada
+    static void EscribirSeguro(string ruta, byte[] datos)
+    {
+        string tmp = ruta + ".tmp" + Guid.NewGuid().ToString("N").Substring(0, 8);
+        File.WriteAllBytes(tmp, datos);
+        if (File.Exists(ruta)) File.Replace(tmp, ruta, null);
+        else File.Move(tmp, ruta);
+    }
+
+    static void Anotar()
+    {
+        ultimo = DateTime.Now.ToString("HH:mm");
+        hoy++;
+        var a = alCambiar;
+        if (a != null) a();
+    }
+
+    // ------------------------------------------------------------ HTTP mínimo (solo lo que rivet usa)
+    class Peticion
+    {
+        public string Metodo = "", Ruta = "";
+        public Dictionary<string, string> Cabeceras = new Dictionary<string, string>(); // en minúsculas
+        public byte[] Cuerpo = new byte[0];
+    }
+
+    static void Responder(Stream s, int codigo, Dictionary<string, object> datos)
+    {
+        byte[] cuerpo = Encoding.UTF8.GetBytes(Json().Serialize(datos));
+        string texto = codigo == 200 ? "OK" : codigo == 403 ? "Forbidden" : codigo == 404 ? "Not Found" : "Error";
+        string h = "HTTP/1.1 " + codigo + " " + texto + "\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " + cuerpo.Length + "\r\nConnection: close\r\n\r\n";
+        byte[] cab = Encoding.ASCII.GetBytes(h);
+        s.Write(cab, 0, cab.Length);
+        s.Write(cuerpo, 0, cuerpo.Length);
+        s.Flush();
+    }
+
+    static Dictionary<string, object> R(params object[] kv)
+    {
+        var d = new Dictionary<string, object>();
+        for (int i = 0; i + 1 < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
+        return d;
+    }
+
+    static string Permitido(Peticion p)
+    {
+        string host;
+        p.Cabeceras.TryGetValue("host", out host);
+        host = (host ?? "").ToLowerInvariant();
+        if (host != "127.0.0.1:" + PUERTO && host != "localhost:" + PUERTO) return "host";
+        if (p.Cabeceras.ContainsKey("origin") || p.Cabeceras.ContainsKey("sec-fetch-mode") || p.Cabeceras.ContainsKey("sec-fetch-site")) return "navegador";
+        string cod;
+        p.Cabeceras.TryGetValue("x-rivet-codigo", out cod);
+        if (!IgualesSeguro(cod ?? "", CODIGO)) return "codigo";
+        return null;
+    }
+
+    static void Atender(Peticion p, Stream s)
+    {
+        if (p.Metodo == "OPTIONS") { Responder(s, 403, R("ok", false)); return; }
+        string por = Permitido(p);
+        if (por != null) { Responder(s, 403, R("ok", false, "error", por)); return; }
+        if (p.Metodo == "GET")
+        {
+            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows"));
+            else Responder(s, 404, R("ok", false, "error", "no existe"));
+            return;
+        }
+        Dictionary<string, object> d = null;
+        if (p.Metodo == "POST")
+        {
+            try { d = Json().Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(p.Cuerpo)); } catch { }
+        }
+        if (d == null) { Responder(s, 400, R("ok", false, "error", "datos")); return; }
+        Func<string, object> v = k => d.ContainsKey(k) ? d[k] : null;
+        try
+        {
+            switch (p.Ruta)
+            {
+                case "/respaldo":
+                    {
+                        string lugar = Limpio(v("lugar") ?? "lugar"), toma = Limpio(v("toma") ?? "toma");
+                        string carpeta = Path.Combine(RESPALDOS, lugar, toma);
+                        Directory.CreateDirectory(carpeta);
+                        DateTime ahora = DateTime.Now;
+                        string nombre = ahora.ToString("yyyy-MM-dd HH.mm.ss.fff", CultureInfo.InvariantCulture) + ".json";
+                        var todo = new Dictionary<string, object>();
+                        todo["v"] = 1;
+                        todo["cuando"] = (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds;
+                        foreach (var k in new[] { "lugar", "toma", "motivo", "datos" }) if (d.ContainsKey(k)) todo[k] = d[k];
+                        EscribirSeguro(Path.Combine(carpeta, nombre), Encoding.UTF8.GetBytes(Json().Serialize(todo)));
+                        var viejos = Directory.GetFiles(carpeta, "*.json").Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                        for (int i = 0; i < viejos.Count - POR_TOMA; i++)
+                        {
+                            try { File.Delete(Path.Combine(carpeta, viejos[i])); } catch { }
+                        }
+                        Anotar();
+                        Responder(s, 200, R("ok", true, "archivo", lugar + "/" + toma + "/" + nombre));
+                        return;
+                    }
+                case "/lista":
+                    {
+                        string lugar = Limpio(v("lugar") ?? "lugar");
+                        string base_ = Path.Combine(RESPALDOS, lugar);
+                        var lista = new List<object>();
+                        if (Directory.Exists(base_))
+                        {
+                            foreach (var cp in Directory.GetDirectories(base_).OrderBy(x => x, StringComparer.Ordinal))
+                            {
+                                string toma = Path.GetFileName(cp);
+                                foreach (var f in Directory.GetFiles(cp, "*.json").OrderByDescending(x => x, StringComparer.Ordinal))
+                                {
+                                    string x = Path.GetFileName(f);
+                                    lista.Add(R("ruta", lugar + "/" + toma + "/" + x, "toma", toma, "fecha", x.Length >= 19 ? x.Substring(0, 19) : x, "kb", (int)(new FileInfo(f).Length / 1024)));
+                                }
+                            }
+                        }
+                        Responder(s, 200, R("ok", true, "respaldos", lista.Take(300).ToList()));
+                        return;
+                    }
+                case "/traer":
+                    {
+                        string ruta = RutaSegura(v("ruta"));
+                        if (ruta == null || !File.Exists(ruta)) { Responder(s, 404, R("ok", false, "error", "no existe")); return; }
+                        object j;
+                        try { j = Json().DeserializeObject(File.ReadAllText(ruta, Encoding.UTF8)); }
+                        catch { Responder(s, 404, R("ok", false, "error", "no existe")); return; }
+                        Responder(s, 200, R("ok", true, "respaldo", j));
+                        return;
+                    }
+                case "/archivo":
+                    {
+                        string nombre = Limpio(v("nombre") ?? "archivo", 120);
+                        string ext = Path.GetExtension(nombre).TrimStart('.').ToLowerInvariant();
+                        if (!new[] { "py", "bvh", "txt", "json", "csv" }.Contains(ext)) { Responder(s, 400, R("ok", false, "error", "tipo")); return; }
+                        Directory.CreateDirectory(EXPORTADOS);
+                        string ruta = Path.Combine(EXPORTADOS, nombre);
+                        EscribirSeguro(ruta, Encoding.UTF8.GetBytes(v("contenido") as string ?? ""));
+                        Responder(s, 200, R("ok", true, "ruta", ruta));
+                        return;
+                    }
+                default:
+                    Responder(s, 404, R("ok", false, "error", "no existe"));
+                    return;
+            }
+        }
+        catch (Exception e)
+        {
+            string m = e.Message;
+            Responder(s, 500, R("ok", false, "error", m.Length > 200 ? m.Substring(0, 200) : m));
+        }
+    }
+
+    static int Buscar(byte[] b, int n, byte[] patron)
+    {
+        for (int i = 0; i + patron.Length <= n; i++)
+        {
+            bool ok = true;
+            for (int j = 0; j < patron.Length; j++) if (b[i + j] != patron[j]) { ok = false; break; }
+            if (ok) return i;
+        }
+        return -1;
+    }
+
+    static void Conexion(TcpClient c)
+    {
+        using (c)
+        {
+            try
+            {
+                var ep = c.Client.RemoteEndPoint as IPEndPoint;
+                if (ep == null || !IPAddress.IsLoopback(ep.Address)) return; // solo esta misma compu
+                c.ReceiveTimeout = 30000;
+                c.SendTimeout = 30000;
+                var s = c.GetStream();
+                var buf = new MemoryStream();
+                var tmp = new byte[65536];
+                byte[] fin = Encoding.ASCII.GetBytes("\r\n\r\n");
+                int corte = -1;
+                while (corte < 0)
+                {
+                    int n = s.Read(tmp, 0, tmp.Length);
+                    if (n <= 0) return;
+                    buf.Write(tmp, 0, n);
+                    if (buf.Length > 65536 && Buscar(buf.GetBuffer(), (int)buf.Length, fin) < 0) return;
+                    corte = Buscar(buf.GetBuffer(), (int)buf.Length, fin);
+                }
+                byte[] todo = buf.ToArray();
+                string cabeza = Encoding.UTF8.GetString(todo, 0, corte);
+                string[] lineas = cabeza.Split(new[] { "\r\n" }, StringSplitOptions.None);
+                string[] primera = lineas[0].Split(' ');
+                if (primera.Length < 2) return;
+                var p = new Peticion();
+                p.Metodo = primera[0];
+                p.Ruta = primera[1].Split('?')[0];
+                for (int i = 1; i < lineas.Length; i++)
+                {
+                    int k = lineas[i].IndexOf(':');
+                    if (k > 0) p.Cabeceras[lineas[i].Substring(0, k).Trim().ToLowerInvariant()] = lineas[i].Substring(k + 1).Trim();
+                }
+                string cl;
+                long largo = 0;
+                if (p.Cabeceras.TryGetValue("content-length", out cl) && !long.TryParse(cl, out largo)) largo = -1;
+                if (largo < 0 || largo > MAX_CUERPO) { Responder(s, 400, R("ok", false, "error", "grande")); return; }
+                int inicio = corte + 4;
+                var cuerpo = new MemoryStream();
+                cuerpo.Write(todo, inicio, todo.Length - inicio);
+                while (cuerpo.Length < largo)
+                {
+                    int n = s.Read(tmp, 0, tmp.Length);
+                    if (n <= 0) return;
+                    cuerpo.Write(tmp, 0, n);
+                }
+                byte[] cb = cuerpo.ToArray();
+                if (cb.Length > largo) Array.Resize(ref cb, (int)largo);
+                p.Cuerpo = cb;
+                Atender(p, s);
+            }
+            catch { }
+        }
+    }
+
+    static TcpListener escucha;
+    static string EmpezarServidor()
+    {
+        try
+        {
+            escucha = new TcpListener(IPAddress.Loopback, PUERTO);
+            escucha.Server.ExclusiveAddressUse = true;
+            escucha.Start();
+            var t = new Thread(() =>
+            {
+                while (true)
+                {
+                    TcpClient c;
+                    try { c = escucha.AcceptTcpClient(); } catch { return; }
+                    ThreadPool.QueueUserWorkItem(_ => Conexion(c));
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+            return null;
+        }
+        catch (Exception e) { return e.Message; }
+    }
+
+    // ------------------------------------------------------------ inicio con Windows
+    const string CLAVE_INICIO = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    static bool AbreAlPrender()
+    {
+        using (var k = Registry.CurrentUser.OpenSubKey(CLAVE_INICIO))
+            return k != null && k.GetValue("rivet-companero") != null;
+    }
+    static void CambiarInicio(bool si)
+    {
+        using (var k = Registry.CurrentUser.CreateSubKey(CLAVE_INICIO))
+        {
+            if (si) k.SetValue("rivet-companero", "\"" + Application.ExecutablePath + "\"");
+            else k.DeleteValue("rivet-companero", false);
+        }
+    }
+
+    // ------------------------------------------------------------ el iconito y su menú
+    [STAThread]
+    static void Main()
+    {
+        string prueba = Environment.GetEnvironmentVariable("RIVET_PRUEBA");
+        PRUEBA = !string.IsNullOrEmpty(prueba);
+        CARPETA = PRUEBA ? Path.GetFullPath(prueba) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "rivet");
+        RESPALDOS = Path.Combine(CARPETA, "respaldos");
+        EXPORTADOS = Path.Combine(CARPETA, "exportados");
+        AJUSTES = Path.Combine(CARPETA, ".companero.json");
+        CODIGO = CargarCodigo();
+
+        if (PRUEBA)
+        {
+            string e = EmpezarServidor();
+            if (e != null) { File.WriteAllText(Path.Combine(CARPETA, "error.txt"), e); Environment.Exit(1); }
+            Thread.Sleep(Timeout.Infinite);
+            return;
+        }
+
+        bool nuevo;
+        using (var unico = new Mutex(true, @"Local\rivet-companero", out nuevo))
+        {
+            if (!nuevo)
+            {
+                MessageBox.Show("El compañero de rivet ya está abierto. Búscalo junto al reloj.", "rivet · compañero");
+                return;
+            }
+            Application.EnableVisualStyles();
+            string error = EmpezarServidor();
+            if (error != null)
+            {
+                MessageBox.Show("No pude abrir el compañero. Puede que el puerto " + PUERTO + " esté ocupado.\n\n" + error, "rivet · compañero");
+                return;
+            }
+
+            var icono = new NotifyIcon();
+            icono.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
+            icono.Text = "rivet · compañero";
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("rivet · compañero").Enabled = false;
+            menu.Items.Add("Tu código: " + CODIGO + "   (clic para copiar)", null, (a, b) => Clipboard.SetText(CODIGO));
+            var lineaUltimo = new ToolStripMenuItem("Último respaldo: todavía no");
+            lineaUltimo.Enabled = false;
+            menu.Items.Add(lineaUltimo);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Abrir la carpeta de respaldos", null, (a, b) =>
+            {
+                Directory.CreateDirectory(RESPALDOS);
+                Process.Start("explorer.exe", "\"" + RESPALDOS + "\"");
+            });
+            var inicio = new ToolStripMenuItem("Abrir al prender la compu");
+            inicio.Checked = AbreAlPrender();
+            inicio.Click += (a, b) =>
+            {
+                try { CambiarInicio(!AbreAlPrender()); } catch (Exception e) { MessageBox.Show("Windows no dejó cambiarlo: " + e.Message, "rivet · compañero"); }
+                inicio.Checked = AbreAlPrender();
+            };
+            menu.Items.Add(inicio);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Cerrar el compañero", null, (a, b) => { icono.Visible = false; Application.Exit(); });
+            icono.ContextMenuStrip = menu;
+            icono.MouseClick += (a, b) =>
+            {
+                if (b.Button == MouseButtons.Left)
+                {
+                    var mostrar = typeof(NotifyIcon).GetMethod("ShowContextMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    if (mostrar != null) mostrar.Invoke(icono, null);
+                }
+            };
+            var ctx = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+            alCambiar = () => ctx.Post(_ =>
+            {
+                lineaUltimo.Text = "Último respaldo: " + ultimo + "  ·  " + hoy + " en esta sesión";
+            }, null);
+            icono.Visible = true;
+
+            string marca = Path.Combine(CARPETA, ".bienvenida");
+            if (!File.Exists(marca))
+            {
+                File.WriteAllText(marca, "");
+                MessageBox.Show("Tu código de emparejamiento es:\n\n" + CODIGO + "\n\nEscríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.\n\nEl compañero vive en el iconito junto al reloj. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos\\rivet.", "rivet · compañero está listo");
+            }
+            Application.Run();
+            icono.Visible = false;
+        }
+    }
+}

@@ -1,0 +1,329 @@
+// rivet · compañero (Mac)
+// Una app chiquita que vive como iconito en la barra de arriba. Deja que rivet (el plugin de Roblox Studio)
+// guarde respaldos y archivos en Documentos/rivet. Un plugin de Roblox no puede escribir en tu disco; esto sí.
+//
+// Seguridad (lo mismo que promete rivet):
+//   · Solo escucha en 127.0.0.1 (tu propia compu). Nadie de internet ni de tu red puede entrar.
+//   · Solo hace caso a quien tenga tu código de emparejamiento.
+//   · Rechaza a las páginas web (navegadores) aunque traigan el código.
+//   · Solo lee y escribe dentro de Documentos/rivet. No corre comandos ni abre nada que le pidan.
+import AppKit
+import Foundation
+import Network
+import ServiceManagement
+
+let VERSION = "1"
+let PUERTO: UInt16 = 34873
+let MAX_CUERPO = 64 * 1024 * 1024
+let POR_TOMA = 30
+
+let fm = FileManager.default
+// RIVET_PRUEBA=<carpeta>: solo el servidor, sin iconito, en otra carpeta (para las pruebas)
+let PRUEBA = ProcessInfo.processInfo.environment["RIVET_PRUEBA"]
+let CARPETA = PRUEBA.map { URL(fileURLWithPath: $0) } ?? fm.homeDirectoryForCurrentUser.appendingPathComponent("Documents").appendingPathComponent("rivet")
+let RESPALDOS = CARPETA.appendingPathComponent("respaldos")
+let EXPORTADOS = CARPETA.appendingPathComponent("exportados")
+let AJUSTES = CARPETA.appendingPathComponent(".companero.json")
+
+// ---------------------------------------------------------------- utilidades
+func limpio(_ s: String, _ maximo: Int = 80) -> String {
+    let re = try! NSRegularExpression(pattern: "[^\\w\\- .()]")
+    var n = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "_")
+    n = n.replacingOccurrences(of: "..", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+    if n.isEmpty { n = "sin_nombre" }
+    return String(n.prefix(maximo))
+}
+// una ruta de respaldo que manda rivet: exactamente "lugar/toma/archivo.json", cada parte ya limpia (sin "/" ni "..")
+func rutaSegura(_ ruta: String) -> URL? {
+    let partes = ruta.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    guard partes.count == 3 else { return nil }
+    for p in partes { if p.isEmpty || p.contains("..") || p != limpio(p, 200) { return nil } }
+    guard partes[2].hasSuffix(".json") else { return nil }
+    return RESPALDOS.appendingPathComponent(partes[0]).appendingPathComponent(partes[1]).appendingPathComponent(partes[2])
+}
+func cargarCodigo() -> String {
+    try? fm.createDirectory(at: CARPETA, withIntermediateDirectories: true)
+    if let d = try? Data(contentsOf: AJUSTES),
+       let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+       let c = j["codigo"] as? String, c.count == 6 {
+        return c
+    }
+    var n: UInt32 = 0
+    _ = SecRandomCopyBytes(kSecRandomDefault, 4, &n)
+    let c = String(format: "%06d", Int(n % 1_000_000))
+    if let d = try? JSONSerialization.data(withJSONObject: ["codigo": c]) {
+        try? d.write(to: AJUSTES, options: .atomic)
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: AJUSTES.path)
+    }
+    return c
+}
+func igualesSeguro(_ a: String, _ b: String) -> Bool {
+    let x = Array(a.utf8), y = Array(b.utf8)
+    if x.count != y.count { return false }
+    var r: UInt8 = 0
+    for i in 0..<x.count { r |= x[i] ^ y[i] }
+    return r == 0
+}
+
+let CODIGO = cargarCodigo()
+
+// lo que se ve en el menú
+final class Estado {
+    static var ultimo: String = "todavía no"
+    static var hoy = 0
+    static var alCambiar: (() -> Void)?
+    static func anotar() {
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        ultimo = f.string(from: Date())
+        hoy += 1
+        DispatchQueue.main.async { alCambiar?() }
+    }
+}
+
+// ---------------------------------------------------------------- HTTP mínimo (solo lo que rivet usa)
+struct Peticion {
+    var metodo = ""
+    var ruta = ""
+    var cabeceras: [String: String] = [:] // en minúsculas
+    var cuerpo = Data()
+}
+
+func responder(_ c: NWConnection, _ codigo: Int, _ datos: [String: Any]) {
+    let cuerpo = (try? JSONSerialization.data(withJSONObject: datos)) ?? Data("{}".utf8)
+    let texto = codigo == 200 ? "OK" : (codigo == 403 ? "Forbidden" : (codigo == 404 ? "Not Found" : "Error"))
+    let h = "HTTP/1.1 \(codigo) \(texto)\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: \(cuerpo.count)\r\nConnection: close\r\n\r\n"
+    var todo = Data(h.utf8)
+    todo.append(cuerpo)
+    c.send(content: todo, completion: .contentProcessed { _ in c.cancel() })
+}
+
+func permitido(_ p: Peticion) -> String? {
+    let host = (p.cabeceras["host"] ?? "").lowercased()
+    if host != "127.0.0.1:\(PUERTO)" && host != "localhost:\(PUERTO)" { return "host" }
+    if p.cabeceras["origin"] != nil || p.cabeceras["sec-fetch-mode"] != nil || p.cabeceras["sec-fetch-site"] != nil { return "navegador" }
+    if !igualesSeguro(p.cabeceras["x-rivet-codigo"] ?? "", CODIGO) { return "codigo" }
+    return nil
+}
+
+func atender(_ p: Peticion, _ c: NWConnection) {
+    if p.metodo == "OPTIONS" { return responder(c, 403, ["ok": false]) }
+    if let por = permitido(p) { return responder(c, 403, ["ok": false, "error": por]) }
+    if p.metodo == "GET" {
+        if p.ruta == "/hola" {
+            return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac"])
+        }
+        return responder(c, 404, ["ok": false, "error": "no existe"])
+    }
+    guard p.metodo == "POST",
+          let d = (try? JSONSerialization.jsonObject(with: p.cuerpo)) as? [String: Any] else {
+        return responder(c, 400, ["ok": false, "error": "datos"])
+    }
+    do {
+        switch p.ruta {
+        case "/respaldo":
+            let lugar = limpio(d["lugar"] as? String ?? "lugar"), toma = limpio(d["toma"] as? String ?? "toma")
+            let carpeta = RESPALDOS.appendingPathComponent(lugar).appendingPathComponent(toma)
+            try fm.createDirectory(at: carpeta, withIntermediateDirectories: true)
+            let ahora = Date()
+            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss.SSS"; f.locale = Locale(identifier: "en_US_POSIX")
+            let nombre = f.string(from: ahora) + ".json"
+            let final = carpeta.appendingPathComponent(nombre)
+            var todo: [String: Any] = ["v": 1, "cuando": ahora.timeIntervalSince1970]
+            for k in ["lugar", "toma", "motivo", "datos"] { if let x = d[k] { todo[k] = x } }
+            let datos = try JSONSerialization.data(withJSONObject: todo)
+            try datos.write(to: final, options: .atomic) // completo o nada
+            let viejos = (try fm.contentsOfDirectory(atPath: carpeta.path)).filter { $0.hasSuffix(".json") }.sorted()
+            if viejos.count > POR_TOMA {
+                for x in viejos.prefix(viejos.count - POR_TOMA) { try? fm.removeItem(at: carpeta.appendingPathComponent(x)) }
+            }
+            Estado.anotar()
+            return responder(c, 200, ["ok": true, "archivo": "\(lugar)/\(toma)/\(nombre)"])
+        case "/lista":
+            let lugar = limpio(d["lugar"] as? String ?? "lugar")
+            let base = RESPALDOS.appendingPathComponent(lugar)
+            var out: [[String: Any]] = []
+            if let tomas = try? fm.contentsOfDirectory(atPath: base.path) {
+                for toma in tomas.sorted() {
+                    let cp = base.appendingPathComponent(toma)
+                    var esDir: ObjCBool = false
+                    guard fm.fileExists(atPath: cp.path, isDirectory: &esDir), esDir.boolValue else { continue }
+                    for x in ((try? fm.contentsOfDirectory(atPath: cp.path)) ?? []).filter({ $0.hasSuffix(".json") }).sorted(by: >) {
+                        let tam = ((try? fm.attributesOfItem(atPath: cp.appendingPathComponent(x).path))?[.size] as? Int) ?? 0
+                        out.append(["ruta": "\(lugar)/\(toma)/\(x)", "toma": toma, "fecha": String(x.prefix(19)), "kb": tam / 1024])
+                    }
+                }
+            }
+            return responder(c, 200, ["ok": true, "respaldos": Array(out.prefix(300))])
+        case "/traer":
+            guard let p2 = rutaSegura(d["ruta"] as? String ?? ""), fm.fileExists(atPath: p2.path),
+                  let j = try? JSONSerialization.jsonObject(with: Data(contentsOf: p2)) else {
+                return responder(c, 404, ["ok": false, "error": "no existe"])
+            }
+            return responder(c, 200, ["ok": true, "respaldo": j])
+        case "/archivo":
+            let nombre = limpio(d["nombre"] as? String ?? "archivo", 120)
+            let ext = (nombre as NSString).pathExtension.lowercased()
+            guard ["py", "bvh", "txt", "json", "csv"].contains(ext) else { return responder(c, 400, ["ok": false, "error": "tipo"]) }
+            try fm.createDirectory(at: EXPORTADOS, withIntermediateDirectories: true)
+            let p3 = EXPORTADOS.appendingPathComponent(nombre)
+            try Data((d["contenido"] as? String ?? "").utf8).write(to: p3, options: .atomic)
+            return responder(c, 200, ["ok": true, "ruta": p3.path])
+        default:
+            return responder(c, 404, ["ok": false, "error": "no existe"])
+        }
+    } catch {
+        return responder(c, 500, ["ok": false, "error": String(String(describing: error).prefix(200))])
+    }
+}
+
+let cola = DispatchQueue(label: "rivet.companero")
+
+func leer(_ c: NWConnection, _ acumulado: Data) {
+    c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { datos, _, fin, error in
+        var buf = acumulado
+        if let datos = datos { buf.append(datos) }
+        if error != nil || buf.count > MAX_CUERPO + 65536 { c.cancel(); return }
+        guard let corte = buf.range(of: Data("\r\n\r\n".utf8)) else {
+            if fin { c.cancel() } else { leer(c, buf) }
+            return
+        }
+        let cabeza = String(decoding: buf[..<corte.lowerBound], as: UTF8.self)
+        var lineas = cabeza.components(separatedBy: "\r\n")
+        let primera = lineas.removeFirst().split(separator: " ")
+        guard primera.count >= 2 else { c.cancel(); return }
+        var p = Peticion()
+        p.metodo = String(primera[0])
+        p.ruta = String(primera[1].split(separator: "?").first ?? "")
+        for l in lineas {
+            if let i = l.firstIndex(of: ":") {
+                p.cabeceras[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        let largo = Int(p.cabeceras["content-length"] ?? "0") ?? 0
+        if largo < 0 || largo > MAX_CUERPO { return responder(c, 400, ["ok": false, "error": "grande"]) }
+        let inicio = corte.upperBound
+        if buf.count - inicio < largo {
+            if fin { c.cancel() } else { leer(c, buf) }
+            return
+        }
+        p.cuerpo = buf.subdata(in: inicio..<(inicio + largo))
+        atender(p, c)
+    }
+}
+
+var escucha: NWListener?
+func empezarServidor() -> String? {
+    do {
+        let params = NWParameters.tcp
+        params.acceptLocalOnly = true
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: PUERTO)!)
+        let l = try NWListener(using: params)
+        l.newConnectionHandler = { c in
+            // solo conexiones de esta misma compu
+            if case let .hostPort(host, _) = c.endpoint, "\(host)" != "127.0.0.1" && "\(host)" != "::1" && !"\(host)".hasPrefix("127.") {
+                c.cancel(); return
+            }
+            c.start(queue: cola)
+            leer(c, Data())
+        }
+        l.start(queue: cola)
+        escucha = l
+        return nil
+    } catch {
+        return String(describing: error)
+    }
+}
+
+// ---------------------------------------------------------------- el iconito y su menú
+final class App: NSObject, NSApplicationDelegate {
+    var item: NSStatusItem!
+    var lineaUltimo: NSMenuItem!
+    var lineaInicio: NSMenuItem!
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let b = item.button {
+            b.image = NSImage(systemSymbolName: "film.stack", accessibilityDescription: "rivet")
+            b.image?.isTemplate = true
+            b.toolTip = "rivet · compañero"
+        }
+        let menu = NSMenu()
+        menu.addItem(withTitle: "rivet · compañero", action: nil, keyEquivalent: "")
+        let cod = NSMenuItem(title: "Tu código: \(CODIGO)   (clic para copiar)", action: #selector(copiarCodigo), keyEquivalent: "")
+        cod.target = self
+        menu.addItem(cod)
+        lineaUltimo = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        menu.addItem(lineaUltimo)
+        menu.addItem(.separator())
+        let abrir = NSMenuItem(title: "Abrir la carpeta de respaldos", action: #selector(abrirCarpeta), keyEquivalent: "")
+        abrir.target = self
+        menu.addItem(abrir)
+        lineaInicio = NSMenuItem(title: "Abrir al prender la compu", action: #selector(alternarInicio), keyEquivalent: "")
+        lineaInicio.target = self
+        menu.addItem(lineaInicio)
+        menu.addItem(.separator())
+        let salir = NSMenuItem(title: "Cerrar el compañero", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(salir)
+        item.menu = menu
+        Estado.alCambiar = { [weak self] in self?.pintar() }
+        pintar()
+
+        if let error = empezarServidor() {
+            aviso("No pude abrir el compañero", "Puede que ya tengas otro abierto (el puerto \(PUERTO) está ocupado).\n\n\(error)")
+            NSApp.terminate(nil)
+            return
+        }
+        // la primera vez: explicar y mostrar el código
+        let marca = CARPETA.appendingPathComponent(".bienvenida")
+        if !fm.fileExists(atPath: marca.path) {
+            try? Data().write(to: marca)
+            aviso("rivet · compañero está listo",
+                  "Tu código de emparejamiento es:\n\n\(CODIGO)\n\nEscríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.\n\nEl compañero vive en el iconito de arriba. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos/rivet.")
+        }
+    }
+
+    func pintar() {
+        lineaUltimo?.title = Estado.hoy == 0 ? "Último respaldo: todavía no" : "Último respaldo: \(Estado.ultimo)  ·  \(Estado.hoy) en esta sesión"
+        if #available(macOS 13.0, *) {
+            lineaInicio?.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        } else {
+            lineaInicio?.isEnabled = false
+        }
+    }
+    func aviso(_ t: String, _ m: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = t
+        a.informativeText = m
+        a.runModal()
+    }
+    @objc func copiarCodigo() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(CODIGO, forType: .string)
+    }
+    @objc func abrirCarpeta() {
+        try? fm.createDirectory(at: RESPALDOS, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(RESPALDOS)
+    }
+    @objc func alternarInicio() {
+        if #available(macOS 13.0, *) {
+            do {
+                if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+            } catch {
+                aviso("No se pudo cambiar", "macOS no dejó cambiar el inicio automático: \(error.localizedDescription)\n\nPuedes hacerlo en Ajustes del Sistema › General › Ítems de inicio.")
+            }
+        }
+        pintar()
+    }
+}
+
+if PRUEBA != nil {
+    if let e = empezarServidor() { print("error: \(e)"); exit(1) }
+    print("prueba lista \(CODIGO)")
+    dispatchMain()
+}
+let app = NSApplication.shared
+let delegado = App()
+app.delegate = delegado
+app.setActivationPolicy(.accessory)
+app.run()
