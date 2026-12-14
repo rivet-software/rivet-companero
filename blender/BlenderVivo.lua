@@ -936,6 +936,15 @@ BV.WS_URL = "ws://127.0.0.1:" .. BV.PUERTO .. "/ws"
 BV._wsListo = false
 BV._wsCambio = false
 function BV.wsListo() return BV._wsListo == true and BV._ws ~= nil end
+-- por qué no hay conexión directa (sale en Entregar › Blender en vivo; en el Output solo una vez por motivo)
+function BV.wsMotivo(txt)
+	BV._wsNo = txt
+	BV._wsAvisados = BV._wsAvisados or {}
+	if not BV._wsAvisados[txt] then
+		BV._wsAvisados[txt] = true
+		warn("[rivet] conexión directa con Blender: " .. txt)
+	end
+end
 local function wsCerrar()
 	local c = BV._ws
 	BV._ws, BV._wsListo, BV._wsMandado = nil, false, nil
@@ -958,6 +967,7 @@ local function wsMensaje(txt)
 	if not ok or type(m) ~= "table" then return end
 	if m.tipo == "listo" then
 		BV._wsListo = true
+		BV._wsNo = nil
 		BV._wsMandado = nil
 	elseif m.tipo == "cambio" then
 		BV._wsCambio = true
@@ -986,7 +996,7 @@ function BV.wsConectar(sigue)
 					end)
 					if not okC then
 						proximo = os.clock() + 120 -- Studio no lo deja: se sigue como antes, preguntando
-						BV._wsNo = tostring(c)
+						BV.wsMotivo("Studio no la dejó abrir: " .. tostring(c))
 					else
 						BV._ws = c
 						c.Opened:Connect(function()
@@ -996,10 +1006,20 @@ function BV.wsConectar(sigue)
 							end)
 						end)
 						c.MessageReceived:Connect(function(txt) if BV._ws == c then wsMensaje(txt) end end)
-						c.Error:Connect(function() if BV._ws == c then wsCerrar() end end)
+						c.Error:Connect(function(codigo, msg)
+							if BV._ws == c then
+								BV.wsMotivo(("error %s: %s"):format(tostring(codigo), tostring(msg)))
+								wsCerrar()
+							end
+						end)
 						c.Closed:Connect(function() if BV._ws == c then BV._ws, BV._wsListo = nil, false end end)
 						-- si no se abre en 5 s, se cierra y se vuelve a intentar
-						task.delay(5, function() if BV._ws == c and not BV._wsListo then wsCerrar() end end)
+						task.delay(5, function()
+							if BV._ws == c and not BV._wsListo then
+								BV.wsMotivo("no contestó (estado " .. tostring(c.ConnectionState) .. ")")
+								wsCerrar()
+							end
+						end)
 					end
 				end
 			elseif BV.wsListo() then

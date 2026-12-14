@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 9, 0),
+    "version": (1, 9, 1),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -212,9 +212,14 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
         name="Rig R6", subtype="FILE_PATH",
         description=("Tu rig R6 IK (R6IKFIX.blend). Los personajes R6 que mande rivet llegan con este rig. "
                      "Si lo dejas vacío, se busca en Descargas, Documentos y Escritorio"))
+    vivo_auto: bpy.props.BoolProperty(
+        name="En vivo solo", default=True,
+        description=("Con rivet y Blender abiertos, Blender abre el .blend de la toma que tienes en rivet y entran en vivo "
+                     "sin darle a ningún botón (si los dos tienen cambios distintos, rivet te pregunta quién manda)"))
 
     def draw(self, context):
         self.layout.prop(self, "rig_r6")
+        self.layout.prop(self, "vivo_auto")
         r = r6ik.ruta_rig()
         self.layout.label(text=("Se usa: " + r) if r else "No encontré R6IKFIX.blend: los R6 llegan con el rig de rivet",
                           icon="CHECKMARK" if r else "INFO")
@@ -260,6 +265,9 @@ class RIVET_PT_panel(bpy.types.Panel):
                 caja.label(text="En vivo", icon="REC")
             else:
                 caja.operator("rivet.en_vivo", icon="PLAY")
+            p = _prefs()
+            if p is not None:
+                caja.prop(p, "vivo_auto")
         L.separator()
         L.label(text="Sin internet o sin Studio:")
         L.operator("rivet.abrir_toma", icon="FILE_FOLDER")
@@ -583,6 +591,43 @@ def _ws_tick():
     return 0.03
 
 
+def _prefs():
+    try:
+        return bpy.context.preferences.addons[__package__].preferences
+    except (KeyError, AttributeError):
+        return None
+
+
+_auto = {"pedida": None}
+
+
+def _auto_vivo():
+    """En vivo solo: rivet tiene una toma abierta y no está en vivo -> Blender abre su .blend y pide entrar en vivo
+    (una vez por toma: si apagas en vivo en rivet, no se vuelve a prender hasta que cambies de toma)."""
+    rv = ws.estado.get("rivet") or {}
+    toma = rv.get("toma")
+    clave = (str(rv.get("lugar") or ""), str(toma or ""))
+    if not toma:
+        _auto["pedida"] = None
+        return
+    p = _prefs()
+    if p is not None and not p.vivo_auto:
+        return
+    if rv.get("vivo"):
+        _auto["pedida"] = clave
+        return
+    if _auto["pedida"] == clave or not ws.conectado():
+        return
+    _auto["pedida"] = clave
+    try:
+        blends.asegurar(clave[0], clave[1])
+    except Exception as e:  # noqa: BLE001
+        servidor.anotar("no pude abrir el .blend de %s: %s" % (toma, e))
+        return
+    pedir_vivo()
+    servidor.anotar("entrando en vivo con %s" % toma)
+
+
 def _redibujar():
     for w in bpy.context.window_manager.windows:
         for a in w.screen.areas:
@@ -591,7 +636,9 @@ def _redibujar():
 
 
 ws._al_rivet.append(_redibujar)
+ws._al_rivet.append(_auto_vivo)
 ws._al_cerrar.append(_redibujar)
+ws._al_cerrar.append(lambda: _auto.update(pedida=None))
 
 
 @bpy.app.handlers.persistent

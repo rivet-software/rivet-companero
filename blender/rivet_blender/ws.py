@@ -27,6 +27,14 @@ _al_cerrar = []  # funciones a llamar (en el hilo de Blender) cuando rivet se de
 _pendientes = []  # trabajos para el hilo principal (lo atiende el temporizador de __init__)
 
 
+def _anotar(t):
+    try:
+        from . import servidor
+        servidor.anotar(t)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def conectado():
     return estado["cliente"] is not None
 
@@ -103,6 +111,7 @@ def aceptar(manejador):
         manejador.send_header("Content-Length", "0")
         manejador.end_headers()
         return
+    _anotar("rivet pidió la conexión directa")
     acepta = base64.b64encode(hashlib.sha1((clave + GUID).encode()).digest()).decode()
     manejador.close_connection = True
     s, f = manejador.connection, manejador.rfile
@@ -123,6 +132,7 @@ def _atender(s, f):
             m = {}
         c = str(m.get("codigo") or "")
         if m.get("tipo") != "hola" or not estado["codigo"] or not hmac.compare_digest(c.encode(), estado["codigo"].encode()):
+            _anotar("conexión directa: el código no coincide")
             s.sendall(_marco(8, struct.pack("!H", 1008)))
             return
         s.settimeout(None)
@@ -139,6 +149,9 @@ def _atender(s, f):
             except OSError:
                 pass
         enviar({"tipo": "listo"})
+        _anotar("conexión directa con rivet lista")
+        for fn in _al_rivet:
+            _pendientes.append(fn)
         while True:
             op, d = _recibir(f)
             if op == 8:
