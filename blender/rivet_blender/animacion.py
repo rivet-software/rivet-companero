@@ -234,7 +234,7 @@ def armar(a, col):
         poner_formas(ob)
     except Exception as e:  # noqa: BLE001 — si algo falla, se queda con los palitos de siempre
         print("rivet: formas", e)
-    return ob
+    return ob  # el IK lo pone recibir (también a los rigs que ya estaban)
 
 
 # ---------------------------------------------------------------- controles bonitos
@@ -396,6 +396,179 @@ def claves_objeto(o, ks, camara=False):
     return len(ks)
 
 
+# ---------------------------------------------------------------- IK de piernas y control maestro
+MAESTRO = "rivet maestro"
+PIERNAS = ("Left Leg", "Right Leg")  # R6
+
+
+def es_control(nombre):
+    """Huesos que pone el addon (controles y ayudantes): no son de rivet, no se mandan como huesos."""
+    return nombre.startswith("rivet ")
+
+
+def _pie(n):
+    return "rivet pie · " + n
+
+
+def _punta(n):
+    return "rivet punta · " + n
+
+
+def tiene_ik(ob):
+    return ob.type == "ARMATURE" and MAESTRO in ob.data.bones
+
+
+def _forma_ctrl(ob, nombre, verts, aristas):
+    nm = "rivet forma · %s · %s" % (ob.name, nombre)
+    me = bpy.data.meshes.get(nm) or bpy.data.meshes.new(nm)
+    me.clear_geometry()
+    me.from_pydata(verts, aristas, [])
+    me.update()
+    fo = bpy.data.objects.get(nm) or bpy.data.objects.new(nm, me)
+    fo.data = me
+    pb = ob.pose.bones[nombre]
+    pb.custom_shape = fo
+    pb.use_custom_shape_bone_size = False
+    try:
+        pb.custom_shape_wire_width = 2.5
+        pb.color.palette = _lado(nombre)
+    except AttributeError:
+        pass
+
+
+def poner_ik(ob):
+    """Como en los rigs hechos a mano: un círculo maestro bajo los pies que mueve todo, y una placa en cada pie.
+    Mueves o giras el torso y los pies se quedan en el piso (las piernas se doblan solas en la cadera).
+    Solo R6 por ahora. Regresa True si lo puso."""
+    if tiene_ik(ob) or not all(n in ob.data.bones for n in PIERNAS):
+        return False
+    try:
+        cajas = json.loads(ob.get("rivet_cajas") or "[]")
+        r0 = de_roblox(json.loads(ob["rivet_raiz0"])) if ob.get("rivet_raiz0") else ob.matrix_world.copy()
+    except (ValueError, KeyError):
+        return False
+    inv0 = r0.inverted()
+    # el fondo de cada pierna (en el espacio del Armature)
+    fondo = {}
+    for n in PIERNAS:
+        mejor = None
+        for c in cajas:
+            if c["hueso"] == n and (mejor is None or c["t"][1] > mejor["t"][1]):
+                mejor = c
+        if mejor is None:
+            return False
+        fondo[n] = inv0 @ (de_roblox(mejor["cf"]) @ Vector((0, 0, -mejor["t"][1] / 2)))
+    piso = (fondo[PIERNAS[0]] + fondo[PIERNAS[1]]) / 2
+    activo = bpy.context.view_layer.objects.active
+    modo = ob.mode
+    if bpy.context.object and bpy.context.object.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    oculto = ob.hide_get()
+    ob.hide_set(False)
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = ob.data.edit_bones
+    m = eb.new(MAESTRO)
+    m.head = piso
+    m.tail = piso + Vector((0, 0, 1))
+    m.use_deform = False
+    for b in list(eb):
+        if b.parent is None and b.name != MAESTRO:
+            b.parent = m
+            b.use_connect = False
+    for n in PIERNAS:
+        t = eb.new(_pie(n))
+        t.head = fondo[n]
+        t.tail = fondo[n] + Vector((0, 0, 0.5))
+        t.parent = m
+        t.use_deform = False
+        h = eb.new(_punta(n))
+        h.head = eb[n].head
+        h.tail = fondo[n]
+        h.parent = eb[n]
+        h.use_connect = False
+        h.use_deform = False
+    bpy.ops.object.mode_set(mode="POSE")
+    for n in PIERNAS:
+        ph = ob.pose.bones[_punta(n)]
+        ph.lock_ik_x = ph.lock_ik_y = ph.lock_ik_z = True
+        k = ph.constraints.new("IK")
+        k.name = "rivet IK"
+        k.target = ob
+        k.subtarget = _pie(n)
+        k.chain_count = 2
+        k.use_stretch = False
+        ob.pose.bones[n].ik_stretch = 0
+        ob.data.bones[_punta(n)].hide = True
+        ob.data.bones[n].hide = True  # la pierna se mueve con la placa del pie
+        ob.pose.bones[_pie(n)].rotation_mode = "QUATERNION"
+        _forma_ctrl(ob, _pie(n), [(-0.7, 0, -0.75), (0.7, 0, -0.75), (0.7, 0, 0.75), (-0.7, 0, 0.75),
+                                  (-0.7, 0.25, -0.75), (0.7, 0.25, -0.75), (0.7, 0.25, 0.75), (-0.7, 0.25, 0.75)], list(_ARISTAS))
+    ob.pose.bones[MAESTRO].rotation_mode = "QUATERNION"
+    r = 2.6
+    _forma_ctrl(ob, MAESTRO, [(r * math.cos(k / 32 * math.tau), 0, r * math.sin(k / 32 * math.tau)) for k in range(32)],
+                [(k, (k + 1) % 32) for k in range(32)])
+    bpy.ops.object.mode_set(mode="OBJECT")
+    ob.hide_set(oculto)
+    if modo != "OBJECT":
+        bpy.ops.object.mode_set(mode=modo)
+    elif activo is not None and activo != ob:
+        ob.select_set(False)
+        bpy.context.view_layer.objects.active = activo
+        activo.select_set(True)
+    return True
+
+
+def matriz_raiz(ob):
+    """La raíz de verdad: el Armature y, encima, lo que se movió el círculo maestro."""
+    if MAESTRO in ob.pose.bones:
+        pm = ob.pose.bones[MAESTRO]
+        return ob.matrix_world @ pm.matrix @ pm.bone.matrix_local.inverted()
+    return ob.matrix_world
+
+
+def matriz_hueso(ob, pb):
+    """Lo que el hueso tiene de verdad en pantalla (con el IK encima), como matrix_basis."""
+    return ob.convert_space(pose_bone=pb, matrix=pb.matrix, from_space="POSE", to_space="LOCAL")
+
+
+def pies_a_claves(ob, frames, tabla):
+    """Con las claves de rivet ya puestas en las piernas: la placa de cada pie va a donde quedó el pie, en esos
+    frames, para que el IK dé la misma pose que en rivet."""
+    if not tiene_ik(ob) or not frames:
+        return 0
+    sc = bpy.context.scene
+    ks = [ob.pose.bones[_punta(n)].constraints.get("rivet IK") for n in PIERNAS]
+    for k in ks:
+        if k:
+            k.influence = 0.0
+    pos = {}
+    for f in frames:
+        sc.frame_set(f)
+        for n in PIERNAS:
+            ph = ob.pose.bones[_punta(n)]
+            pos[(n, f)] = ph.tail.copy()
+    for k in ks:
+        if k:
+            k.influence = 1.0
+    n_ = 0
+    tabla2 = {}
+    for n in PIERNAS:
+        pt = ob.pose.bones[_pie(n)]
+        for f in frames:
+            M = Matrix.Translation(pos[(n, f)]) @ pt.bone.matrix_local.to_3x3().to_4x4()
+            pt.location = ob.convert_space(pose_bone=pt, matrix=M, from_space="POSE", to_space="LOCAL").translation
+            pt.rotation_quaternion = (1, 0, 0, 0)
+            pt.keyframe_insert("location", frame=f, group=pt.name)
+            tabla2[('pose.bones["%s"].location' % pt.name, f)] = tabla.get(f, ("LINEAR", "AUTO"))
+            n_ += 1
+    poner_curvas(ob, tabla2)
+    return n_
+
+
 def limpiar_claves(ob):
     """Quita todas las claves de la acción actual (en vivo: la misma acción se reescribe, no se junta basura)."""
     for fc in curvas_de(ob):
@@ -473,10 +646,26 @@ def recibir(d):
             pb.matrix_basis = Matrix.Identity(4)
         if a.get("raiz0") and not a.get("raiz"):
             ob.matrix_world = de_roblox(a["raiz0"])
+        try:
+            poner_ik(ob)
+        except Exception as e:  # noqa: BLE001 — sin IK, se queda como antes
+            print("rivet: ik", e)
         res["claves"] += claves_huesos(ob, a)
         asegurar_curvas(ob)
         if a.get("raiz"):
             res["claves"] += claves_objeto(ob, a["raiz"])
+        if tiene_ik(ob):
+            fr, curv = set(), {}
+            for h in a["huesos"]:
+                for (f, c, ip, ea) in h["k"]:
+                    fr.add(f)
+                    curv.setdefault(f, (ip, ea))
+            for (f, *_r) in (a.get("raiz") or []):
+                fr.add(f)
+            try:
+                pies_a_claves(ob, sorted(fr), curv)
+            except Exception as e:  # noqa: BLE001
+                print("rivet: pies", e)
     for s in d.get("sueltos", []):
         nombre = "rivet " + s["n"]
         o = bpy.data.objects.get(nombre)
@@ -538,6 +727,8 @@ def traer(nombre=None, hornear=False):
         h = _hueso_de(fc.data_path)
         if h is None and fc.data_path in ("location", "rotation_quaternion", "rotation_euler"):
             h = RAIZ
+        if h == MAESTRO:
+            h = RAIZ  # el círculo maestro mueve la raíz
         if not h or (h != RAIZ and h not in ob.pose.bones):
             continue
         if not len(fc.keyframe_points):
@@ -571,12 +762,24 @@ def traer(nombre=None, hornear=False):
                     curva[(h, g)] = ("Linear", "In")
         fr.update(extra)
     todos = sorted(set().union(*porHueso.values()))
+    if tiene_ik(ob):
+        # las piernas se mueven con el IK (sin claves propias): se hornean en cada frame con clave de lo que sea
+        for n in PIERNAS:
+            porHueso[n] = set(todos)
+        for f in todos:
+            if any((n, f) not in curva for n in PIERNAS):
+                c = next((curva[(h, f)] for h in list(porHueso) if (h, f) in curva and h not in PIERNAS), ("Linear", "In"))
+                for n in PIERNAS:
+                    curva[(n, f)] = c
+    # los controles del addon no van a rivet
+    for h in [h for h in porHueso if h != RAIZ and es_control(h)]:
+        porHueso.pop(h)
     salida = {h: [] for h in porHueso}
     for f in todos:
         sc.frame_set(f)
         for h, fr in porHueso.items():
             if f in fr:
-                m = ob.matrix_world if h == RAIZ else ob.pose.bones[h].matrix_basis
+                m = matriz_raiz(ob) if h == RAIZ else matriz_hueso(ob, ob.pose.bones[h])
                 t, d = curva.get((h, f), ("Linear", "In"))
                 salida[h].append([f, a_roblox(m), t or "Linear", d or "In"])
     sc.frame_set(f0)
@@ -594,8 +797,8 @@ def pose_ahora():
     for ob in bpy.data.objects:
         if ob.type != "ARMATURE" or not ob.get("rivet_actor"):
             continue
-        actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(ob.matrix_world),
-                        "huesos": {pb.name: a_roblox(pb.matrix_basis) for pb in ob.pose.bones},
+        actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)),
+                        "huesos": {pb.name: a_roblox(matriz_hueso(ob, pb)) for pb in ob.pose.bones if not es_control(pb.name)},
                         "c1": c1_guardados(ob)})
     return {"frame": sc.frame_current, "fps": sc.render.fps, "actores": actores}
 
