@@ -4,7 +4,7 @@
 #  traer(nombre, hornear): lee la acción del Armature y la regresa con los mismos huesos y curvas.
 import bpy
 import json
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 import math
 from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf
 
@@ -195,7 +195,77 @@ def armar(a, col):
         cj.parent_bone = c["hueso"]
         bpy.context.view_layer.update()
         cj.matrix_world = de_roblox(c["cf"])
+    # que el cuerpo no se pueda elegir por error: en la vista solo se agarran los controles
+    for o in col.objects:
+        if o.get("rivet_pieza") and o.parent == ob:
+            o.hide_select = True
+    try:
+        poner_formas(ob)
+    except Exception as e:  # noqa: BLE001 — si algo falla, se queda con los palitos de siempre
+        print("rivet: formas", e)
     return ob
+
+
+# ---------------------------------------------------------------- controles bonitos
+_ARISTAS = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
+
+
+def _lado(nombre):
+    n = nombre.lower()
+    if "left" in n or n.endswith(".l") or n.endswith("_l") or "izq" in n:
+        return "THEME04"  # azul
+    if "right" in n or n.endswith(".r") or n.endswith("_r") or "der" in n:
+        return "THEME01"  # rojo
+    return "THEME09"  # amarillo: el centro (torso, cabeza)
+
+
+def poner_formas(ob):
+    """Cada hueso se ve como una caja de alambre que abraza su parte (como los rigs hechos a mano), de color
+    según el lado, en vez del palito. Se agarra dando clic en sus orillas. Solo cambia cómo se ve."""
+    try:
+        cajas = json.loads(ob.get("rivet_cajas") or "[]")
+    except ValueError:
+        cajas = []
+    try:
+        r0 = de_roblox(json.loads(ob["rivet_raiz0"])) if ob.get("rivet_raiz0") else ob.matrix_world.copy()
+    except (ValueError, KeyError):
+        r0 = ob.matrix_world.copy()
+    # la caja más grande de cada hueso es su parte
+    mejor = {}
+    for c in cajas:
+        v = c["t"][0] * c["t"][1] * c["t"][2]
+        if c["hueso"] not in mejor or v > mejor[c["hueso"]][0]:
+            mejor[c["hueso"]] = (v, c)
+    hechas = 0
+    for pb in ob.pose.bones:
+        try:
+            pb.color.palette = _lado(pb.name)
+        except AttributeError:
+            pass
+        if pb.name not in mejor:
+            continue
+        c = mejor[pb.name][1]
+        x, y, z = c["t"][0] / 2 * 1.12 + 0.03, c["t"][2] / 2 * 1.12 + 0.03, c["t"][1] / 2 * 1.12 + 0.03
+        esquinas = [(-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z), (-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)]
+        # de la caja (en el mundo de descanso) al espacio del hueso en descanso
+        m = (r0 @ pb.bone.matrix_local).inverted() @ de_roblox(c["cf"])
+        nombre = "rivet forma · %s · %s" % (ob.name, pb.name)
+        me = bpy.data.meshes.get(nombre) or bpy.data.meshes.new(nombre)
+        me.clear_geometry()
+        me.from_pydata([tuple(m @ Vector(e)) for e in esquinas], _ARISTAS, [])
+        me.update()
+        fo = bpy.data.objects.get(nombre) or bpy.data.objects.new(nombre, me)
+        fo.data = me
+        pb.custom_shape = fo
+        pb.use_custom_shape_bone_size = False
+        try:
+            pb.custom_shape_wire_width = 2.5
+        except AttributeError:
+            pass
+        hechas += 1
+    ob.data.show_names = False
+    ob["rivet_formas"] = 1
+    return hechas
 
 
 def c1_guardados(ob):
@@ -321,6 +391,14 @@ def recibir(d):
             res["nuevos"].append(ob.name)
         else:
             res["emparejados"].append(ob.name)
+            if not ob.get("rivet_formas"):
+                try:
+                    poner_formas(ob)
+                    for o in ob.children:
+                        if o.get("rivet_pieza"):
+                            o.hide_select = True
+                except Exception as e:  # noqa: BLE001
+                    print("rivet: formas", e)
         ob["rivet_toma"] = toma
         ad = ob.animation_data
         if vivo and ad and ad.action:
