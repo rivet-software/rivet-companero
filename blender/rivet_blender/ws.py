@@ -17,7 +17,7 @@ import struct
 import threading
 import time
 
-GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC11B65"
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX = 8 * 1024 * 1024
 
 estado = {"codigo": "", "cliente": None, "rivet": {}, "conectado_en": 0.0}
