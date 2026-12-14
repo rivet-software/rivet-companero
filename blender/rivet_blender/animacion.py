@@ -271,6 +271,26 @@ def limpiar_claves(ob):
         fc.keyframe_points.clear()
 
 
+def asegurar_curvas(ob):
+    """Curvas vacías de lugar y giro para cada hueso. Blender 5 trae prendido "Only Insert Available": la
+    clave automática solo pone claves en curvas que ya existen, y una toma sin claves no tiene ninguna."""
+    ad = ob.animation_data
+    act = ad.action if ad else None
+    if act is None or not hasattr(act, "fcurve_ensure_for_datablock"):
+        return 0
+    n = 0
+    for pb in ob.pose.bones:
+        base = 'pose.bones["%s"].' % pb.name.replace('"', '\\"')
+        for prop, k in (("location", 3), ("rotation_quaternion", 4)):
+            for i in range(k):
+                try:
+                    act.fcurve_ensure_for_datablock(ob, base + prop, index=i, group_name=pb.name)
+                    n += 1
+                except Exception:
+                    pass
+    return n
+
+
 def recibir(d):
     """Una toma de rivet (ver rivet: Blender.datos). Regresa un resumen.
     d["vivo"]: viene sola de rivet en vivo; reescribe la acción que ya tiene cada Armature (no hace una nueva)
@@ -313,6 +333,7 @@ def recibir(d):
         if a.get("raiz0") and not a.get("raiz"):
             ob.matrix_world = de_roblox(a["raiz0"])
         res["claves"] += claves_huesos(ob, a)
+        asegurar_curvas(ob)
         if a.get("raiz"):
             res["claves"] += claves_objeto(ob, a["raiz"])
     for s in d.get("sueltos", []):
@@ -378,6 +399,8 @@ def traer(nombre=None, hornear=False):
             h = RAIZ
         if not h or (h != RAIZ and h not in ob.pose.bones):
             continue
+        if not len(fc.keyframe_points):
+            continue  # curva vacía (las que se ponen para la clave automática)
         fr = porHueso.setdefault(h, set())
         for kp in fc.keyframe_points:
             f = int(round(kp.co.x))
