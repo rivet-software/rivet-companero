@@ -294,7 +294,7 @@ def poner_formas(ob):
             pass
         hechas += 1
     ob.data.show_names = False
-    ob["rivet_formas"] = 1
+    ob["rivet_formas"] = 2  # sube este número si cambian las formas: los rigs viejos se ponen al día
     return hechas
 
 
@@ -421,7 +421,7 @@ def recibir(d):
             res["nuevos"].append(ob.name)
         else:
             res["emparejados"].append(ob.name)
-            if not ob.get("rivet_formas"):
+            if ob.get("rivet_formas") != 2:
                 try:
                     poner_formas(ob)
                     for o in ob.children:
