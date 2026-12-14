@@ -66,6 +66,10 @@ final class Video {
             p.allowedContentTypes = [.movie]
             p.allowsMultipleSelection = false
             p.canChooseDirectories = false
+            // que salga encima de Studio (si no, se queda escondida detrás)
+            p.level = .floating
+            if #available(macOS 14.0, *) { NSApp.activate() }
+            p.orderFrontRegardless()
             if p.runModal() == .OK, let url = p.url {
                 DispatchQueue.global(qos: .userInitiated).async { procesar(url) }
             } else {
