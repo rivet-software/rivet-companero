@@ -12,7 +12,7 @@ from . import servidor, animacion, rig, vestir, malla
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 1, 0),
+    "version": (1, 2, 0),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",

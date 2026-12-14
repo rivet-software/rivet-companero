@@ -2,7 +2,8 @@
   · BV.mandar(toma)            la toma va a Blender: un Armature por personaje (o el que ya estaba emparejado),
                                en una acción nueva (la de antes se queda guardada en Blender).
   · BV.traer(toma, actor)      lo que animaste en Blender regresa a la toma (un solo Ctrl+Z).
-  · BV.vivo(true)              cada que cambias una clave en Blender, rivet la trae sola.
+  · BV.vivo(true)              cada que cambias una clave en Blender, rivet la trae sola, y lo que
+                                cambias en rivet (también Ctrl+Z) se va solo a Blender.
   · BV.rig(armadura)           arma en Studio tu rig de Blender: partes, Motor6D, controles con su forma,
                                IK (también de cadena larga) / mirar / copiar giro / límites / drivers sencillos
                                como restricciones de rivet.
@@ -342,9 +343,12 @@ function BV.mandar(t, op)
 	if not t then return false, "Primero abre una toma" end
 	local d, res = BV.datos(t, op)
 	if #d.actores == 0 and #d.sueltos == 0 then return false, "La toma no tiene personajes ni cosas animadas" end
+	if op and op.vivo then d.vivo = true end
 	local ok, r = BV.pedir("/toma", d)
 	if not ok then return false, r end
 	BV._rev = r.rev
+	BV._mandada = t
+	BV._firma = BV.firma(t)
 	return true, res, r.resumen
 end
 
@@ -427,6 +431,7 @@ function BV.aplicar(t, d, op)
 	if op.sinDeshacer or not Li.conDeshacer then hacer() else Li.conDeshacer("Traer de Blender", pistas, hacer) end
 	t.sucia = true
 	BV._rev = d.rev
+	BV._mandada = t
 	if E.emit then pcall(E.emit, "claves") end
 	if Li.irA and Li.frame then pcall(Li.irA, Li.frame() or 0) end
 	return true, n, sinHueso
@@ -464,29 +469,78 @@ function BV.traerTodo(t, op)
 	return true, total, nombres, sinHueso
 end
 
----------------------------------------------------------------- en vivo
--- pregunta cada medio segundo si cambió algo en Blender; si sí, lo trae (cada vez es un Ctrl+Z)
-function BV.vivo(si, alTraer)
+---------------------------------------------------------------- en vivo (para los dos lados)
+-- Una "firma" de todas las claves de la toma: cambia con cualquier clave nueva, movida, borrada o deshecha.
+function BV.firma(t)
+	local partes = {}
+	local n = 0
+	for _, p in ipairs(t and t.pistas or {}) do
+		local ks = p.k or {}
+		table.insert(partes, tostring(p.prop) .. "#" .. #ks)
+		for _, k in ipairs(ks) do
+			table.insert(partes, tostring(k.f))
+			table.insert(partes, tostring(k.v))
+			if type(k.e) == "table" then table.insert(partes, tostring(k.e.t) .. tostring(k.e.d)) end
+			n += 1
+			if n % 400 == 0 then task.wait() end
+		end
+	end
+	return table.concat(partes, "|")
+end
+
+-- Cada medio segundo:
+--  · si cambió algo en Blender, lo trae (cada vez es un Ctrl+Z en rivet);
+--  · si cambió algo en rivet (una clave, Ctrl+Z, Ctrl+Y…), lo manda a Blender, a la misma acción.
+-- Lo que llega de un lado no se regresa al otro: después de traer se anota la firma de rivet, y después de
+-- mandar se anota la huella de Blender. Si los dos cambian a la vez, gana Blender (lo de rivet se deshace con Ctrl+Z).
+-- alTraer(ok, total|motivo, nombres) avisa lo que llegó; alMandar(ok, res|motivo) lo que se fue.
+function BV.vivo(si, alTraer, alMandar)
 	BV._vivoId = (BV._vivoId or 0) + 1
 	BV._vivo = si and true or false
 	if not si then return end
 	local id = BV._vivoId
+	BV._firma, BV._firmaToma, BV._firmaPend = nil, nil, nil
 	task.spawn(function()
 		local fallos = 0
+		local dosLados = nil
 		while BV._vivo and BV._vivoId == id do
 			task.wait(0.5)
 			if not (BV._vivo and BV._vivoId == id) then break end
 			local Li = E and E.Linea
 			local t = Li and Li.toma and Li.toma()
 			if t and not (Li.reproduciendo and Li.reproduciendo()) then
+				if dosLados == nil then
+					local okH, info = BV.pedir("/hola")
+					dosLados = okH and tonumber(info.version) and tonumber(info.version) >= 2 or false
+				end
+				if BV._firmaToma ~= t then
+					BV._firmaToma, BV._firma, BV._firmaPend = t, BV.firma(t), nil
+				end
 				local ok, r = BV.pedir("/rev")
 				if ok then
 					fallos = 0
 					if BV._rev ~= nil and r.rev ~= BV._rev then
+						local antes = BV._rev
 						local okT, a, b = BV.traerTodo(t)
+						-- si no se pudo traer, no lo vuelve a intentar cada medio segundo con lo mismo
+						if BV._rev == antes then BV._rev = r.rev end
+						BV._firma, BV._firmaPend = BV.firma(t), nil
 						if alTraer then pcall(alTraer, okT, a, b) end
 					elseif BV._rev == nil then
 						BV._rev = r.rev
+					elseif dosLados and BV._mandada == t then
+						local f = BV.firma(t)
+						if f ~= BV._firma then
+							-- espera a que dejes de mover (medio segundo igual) para no mandar a medias
+							if BV._firmaPend == f then
+								local okM, res = BV.mandar(t, { vivo = true })
+								BV._firmaPend = nil
+								if not okM then BV._firma = f end
+								if alMandar then pcall(alMandar, okM, res) end
+							else
+								BV._firmaPend = f
+							end
+						end
 					end
 				else
 					fallos += 1
@@ -498,6 +552,10 @@ function BV.vivo(si, alTraer)
 			end
 		end
 	end)
+end
+function BV.dosLados()
+	local ok, info = BV.pedir("/hola")
+	return ok and tonumber(info.version) and tonumber(info.version) >= 2 or false
 end
 function BV.enVivo() return BV._vivo == true end
 

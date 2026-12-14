@@ -265,9 +265,23 @@ def claves_objeto(o, ks, camara=False):
     return len(ks)
 
 
+def limpiar_claves(ob):
+    """Quita todas las claves de la acción actual (en vivo: la misma acción se reescribe, no se junta basura)."""
+    for fc in curvas_de(ob):
+        fc.keyframe_points.clear()
+
+
 def recibir(d):
-    """Una toma de rivet (ver rivet: Blender.datos). Regresa un resumen."""
-    modo_objeto()
+    """Una toma de rivet (ver rivet: Blender.datos). Regresa un resumen.
+    d["vivo"]: viene sola de rivet en vivo; reescribe la acción que ya tiene cada Armature (no hace una nueva)
+    y no te saca del modo en que estás si no hace falta armar uno nuevo."""
+    vivo = bool(d.get("vivo"))
+    hay_que_armar = any(
+        armadura_de(a["nombre"]) is None
+        or any(h["n"] not in armadura_de(a["nombre"]).data.bones for h in a["huesos"])
+        for a in d.get("actores", []))
+    if not vivo or hay_que_armar:
+        modo_objeto()
     sc = bpy.context.scene
     sc.render.fps = int(d.get("fps") or 60)
     sc.frame_start = 0
@@ -288,7 +302,11 @@ def recibir(d):
         else:
             res["emparejados"].append(ob.name)
         ob["rivet_toma"] = toma
-        accion_nueva(ob, "%s · %s" % (toma, a["nombre"]))
+        ad = ob.animation_data
+        if vivo and ad and ad.action:
+            limpiar_claves(ob)
+        else:
+            accion_nueva(ob, "%s · %s" % (toma, a["nombre"]))
         # las claves van en la pose de descanso de cada hueso: se limpia la pose antes
         for pb in ob.pose.bones:
             pb.matrix_basis = Matrix.Identity(4)
@@ -309,7 +327,10 @@ def recibir(d):
                 o = caja(nombre, s["t"], (0.8, 0.8, 0.8))
             col.objects.link(o)
         o["rivet_suelto"] = s["n"]
-        accion_nueva(o, "%s · %s" % (toma, s["n"]))
+        if vivo and o.animation_data and o.animation_data.action:
+            limpiar_claves(o)
+        else:
+            accion_nueva(o, "%s · %s" % (toma, s["n"]))
         claves_objeto(o, s["k"], bool(s.get("cam")))
         if s.get("cam") and o.type == "CAMERA":
             for (f, v, ip, ea) in s.get("fov", []):
@@ -317,6 +338,12 @@ def recibir(d):
                 o.data.keyframe_insert("lens", frame=f)
         res["sueltos"] += 1
     sc.frame_set(f0)
+    if vivo:
+        # que tu Cmd+Z en Blender no se salte lo que llegó de rivet
+        try:
+            bpy.ops.ed.undo_push(message="rivet en vivo")
+        except Exception:
+            pass
     return res
 
 

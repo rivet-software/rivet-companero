@@ -37,7 +37,8 @@ the Documents/rivet folder. Download it only from this repository's Releases.
 Instálalo en Blender 4.2 o más nuevo: Edit › Preferences › Get Extensions › flechita de arriba › Install from Disk.
 El panel sale en la vista 3D › barra lateral (N) › pestaña rivet. En rivet: Entregar › Blender en vivo.
 
-- Mandar tu toma a Blender, traerla de regreso, o "En vivo" (llega sola cada vez que cambias una clave).
+- Mandar tu toma a Blender, traerla de regreso, o "En vivo" para los dos lados: lo que cambias en Blender
+  llega solo a rivet, y lo que cambias en rivet (también Ctrl+Z) llega solo a Blender.
 - Armar en Studio tu rig de Blender (+ › Rig de Blender): huesos, controles con su forma, IK (también de cadena larga),
   límites y drivers sencillos (giran igual que en Blender).
 - Tu malla de verdad: en Blender, rivet › Exportar malla para Studio (.fbx); en Studio, Import 3D y
