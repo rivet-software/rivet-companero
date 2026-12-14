@@ -465,6 +465,12 @@ static class Companero
             };
             menu.Items.Add(inicio);
             menu.Items.Add(new ToolStripSeparator());
+            // video a animación: por ahora solo en Mac (usa el detector de cuerpo de macOS). Se ve, pero apagado.
+            var video = new ToolStripMenuItem("Video a animación (solo en Mac por ahora)");
+            video.Enabled = false;
+            video.ToolTipText = "Convierte un video tuyo en animación. Por ahora solo está disponible en Mac.";
+            menu.Items.Add(video);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Cerrar el compañero", null, (a, b) => { icono.Visible = false; Application.Exit(); });
             icono.ContextMenuStrip = menu;
             icono.MouseClick += (a, b) =>

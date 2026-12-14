@@ -12,7 +12,7 @@ import Foundation
 import Network
 import ServiceManagement
 
-let VERSION = "1"
+let VERSION = "2"
 let PUERTO: UInt16 = 34873
 let MAX_CUERPO = 64 * 1024 * 1024
 // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
@@ -132,7 +132,8 @@ func atender(_ p: Peticion, _ c: NWConnection) {
     if let por = permitido(p) { return responder(c, 403, ["ok": false, "error": por]) }
     if p.metodo == "GET" {
         if p.ruta == "/hola" {
-            return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac"])
+            return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac",
+                                       "funciones": Video.disponible ? ["video"] : [String]()])
         }
         return responder(c, 404, ["ok": false, "error": "no existe"])
     }
@@ -190,6 +191,13 @@ func atender(_ p: Peticion, _ c: NWConnection) {
                 return responder(c, 404, ["ok": false, "error": "no existe"])
             }
             return responder(c, 200, ["ok": true, "respaldo": j])
+        case "/video":
+            // tú eliges el video en una ventana de macOS; rivet no puede decir qué archivo abrir
+            guard Video.disponible else { return responder(c, 400, ["ok": false, "error": "macos14"]) }
+            if !Video.ocupado { Video.empezar(rutaPrueba: PRUEBA != nil ? d["ruta"] as? String : nil) }
+            return responder(c, 200, Video.foto())
+        case "/videoEstado":
+            return responder(c, 200, Video.foto())
         case "/archivo":
             let nombre = limpio(d["nombre"] as? String ?? "archivo", 120)
             let ext = (nombre as NSString).pathExtension.lowercased()
@@ -294,6 +302,10 @@ final class App: NSObject, NSApplicationDelegate {
         lineaInicio.target = self
         menu.addItem(lineaInicio)
         menu.addItem(.separator())
+        let vid = NSMenuItem(title: Video.disponible ? "Video a animación: ábrelo desde rivet (Importar)" : "Video a animación: necesita macOS 14", action: nil, keyEquivalent: "")
+        vid.isEnabled = false
+        menu.addItem(vid)
+        menu.addItem(.separator())
         let salir = NSMenuItem(title: "Cerrar el compañero", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(salir)
         item.menu = menu
@@ -349,6 +361,16 @@ final class App: NSObject, NSApplicationDelegate {
     }
 }
 
+// prueba de la conversión: RIVET_BVH_PRUEBA=<json con cuadros de puntos> imprime el BVH
+if let j = ProcessInfo.processInfo.environment["RIVET_BVH_PRUEBA"] {
+    let d = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: j))) as! [String: Any]
+    let cs = (d["cuadros"] as! [Any]).map { x -> [String: V3]? in
+        guard let m = x as? [String: [Double]] else { return nil }
+        return m.mapValues { V3(Float($0[0]), Float($0[1]), Float($0[2])) }
+    }
+    if let r = bvhDesdePuntos(cs, fps: d["fps"] as? Double ?? 30) { print(r.texto, terminator: "") } else { print("sin persona") }
+    exit(0)
+}
 if PRUEBA != nil {
     if let e = empezarServidor() { print("error: \(e)"); exit(1) }
     print("prueba lista \(CODIGO)")
