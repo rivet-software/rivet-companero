@@ -1,0 +1,161 @@
+# rivet · servidor chiquito para que rivet (en Roblox Studio) hable con Blender.
+# Seguridad:
+#   · Solo escucha en 127.0.0.1 (tu propia compu). Nadie de internet ni de tu red puede entrar.
+#   · Solo hace caso a quien traiga el código de emparejamiento que sale en el panel de rivet en Blender.
+#   · No acepta peticiones de páginas web (traen "Origin"): las rechaza aunque traigan el código.
+#   · No corre código que le manden: solo recibe datos (claves, huesos) y los pone en la escena.
+# Blender no deja tocar la escena desde otro hilo: cada pedido se forma en una cola y lo atiende el
+# hilo principal con un temporizador (bpy.app.timers), y la respuesta regresa cuando termina.
+import json
+import queue
+import secrets
+import threading
+import time
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PUERTO = 34875
+MAX_CUERPO = 64 * 1024 * 1024
+VERSION = "1"
+
+estado = {"servidor": None, "hilo": None, "codigo": "", "error": "", "ultimo": "", "rev": 0, "aplicando": False}
+_cola = queue.Queue()
+_rutas = {}
+
+
+def ruta(nombre):
+    def poner(fn):
+        _rutas[nombre] = fn
+        return fn
+    return poner
+
+
+def anotar(texto):
+    estado["ultimo"] = time.strftime("%H:%M:%S ") + texto
+
+
+def atender_cola():
+    """Lo llama Blender en su hilo principal (temporizador). Regresa en cuántos segundos volver."""
+    for _ in range(4):
+        try:
+            trabajo = _cola.get_nowait()
+        except queue.Empty:
+            break
+        fn, args, listo, caja = trabajo
+        try:
+            estado["aplicando"] = True
+            caja["r"] = fn(*args)
+        except Exception as e:  # noqa: BLE001 — el error se le manda a rivet tal cual
+            caja["e"] = str(e) or e.__class__.__name__
+        finally:
+            estado["aplicando"] = False
+            listo.set()
+    return 0.1
+
+
+def en_blender(fn, *args, espera=120):
+    listo = threading.Event()
+    caja = {}
+    _cola.put((fn, args, listo, caja))
+    if not listo.wait(espera):
+        raise TimeoutError("Blender está ocupado")
+    if "e" in caja:
+        raise RuntimeError(caja["e"])
+    return caja.get("r")
+
+
+class Manejador(BaseHTTPRequestHandler):
+    server_version = "rivet-blender"
+
+    def log_message(self, *a):
+        pass
+
+    def responder(self, codigo, datos):
+        cuerpo = json.dumps(datos).encode("utf-8")
+        self.send_response(codigo)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+    def permitido(self):
+        if self.headers.get("Origin"):
+            return "navegador"
+        c = self.headers.get("X-Rivet-Codigo") or ""
+        if not estado["codigo"] or not hmac.compare_digest(c.encode(), estado["codigo"].encode()):
+            return "codigo"
+        return None
+
+    def atender(self, cuerpo):
+        motivo = self.permitido()
+        if motivo:
+            return self.responder(403, {"ok": False, "error": motivo})
+        camino, _, consulta = self.path.partition("?")
+        args = {}
+        for par in consulta.split("&"):
+            if "=" in par:
+                k, v = par.split("=", 1)
+                from urllib.parse import unquote
+                args[unquote(k)] = unquote(v)
+        fn = _rutas.get(camino)
+        if not fn:
+            return self.responder(404, {"ok": False, "error": "no_existe"})
+        try:
+            r = fn(args, cuerpo)
+            r = r if isinstance(r, dict) else {}
+            r.setdefault("ok", True)
+            return self.responder(200, r)
+        except Exception as e:  # noqa: BLE001
+            anotar("error: " + str(e))
+            return self.responder(500, {"ok": False, "error": str(e)})
+
+    def do_GET(self):
+        self.atender(None)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_CUERPO:
+            return self.responder(413, {"ok": False, "error": "muy_grande"})
+        crudo = self.rfile.read(n) if n > 0 else b""
+        try:
+            cuerpo = json.loads(crudo.decode("utf-8")) if crudo else {}
+        except ValueError:
+            return self.responder(400, {"ok": False, "error": "json"})
+        # Roblox manda una tabla vacía como []
+        if cuerpo == []:
+            cuerpo = {}
+        self.atender(cuerpo)
+
+
+def codigo_nuevo():
+    # 6 letras y números fáciles de leer (sin 0/O ni 1/I)
+    abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "".join(secrets.choice(abc) for _ in range(6))
+
+
+def prender(codigo):
+    if estado["servidor"]:
+        return True
+    estado["codigo"] = codigo
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
+    except OSError as e:
+        estado["error"] = "El puerto %d está ocupado (¿otro Blender abierto con rivet?): %s" % (PUERTO, e)
+        return False
+    srv.daemon_threads = True
+    h = threading.Thread(target=srv.serve_forever, name="rivet-blender", daemon=True)
+    h.start()
+    estado.update(servidor=srv, hilo=h, error="")
+    anotar("esperando a rivet")
+    return True
+
+
+def apagar():
+    srv = estado["servidor"]
+    if srv:
+        try:
+            srv.shutdown()
+            srv.server_close()
+        except Exception:
+            pass
+    estado.update(servidor=None, hilo=None)

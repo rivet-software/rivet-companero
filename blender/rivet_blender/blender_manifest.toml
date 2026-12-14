@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+
+id = "rivet_blender"
+version = "1.0.0"
+name = "rivet para Blender"
+tagline = "Conecta Blender con rivet, el animador de Roblox Studio"
+maintainer = "rivet"
+type = "add-on"
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+tags = ["Animation", "Import-Export", "Rigging"]
+
+[permissions]
+network = "Solo habla con rivet en tu compu (127.0.0.1), nunca internet"

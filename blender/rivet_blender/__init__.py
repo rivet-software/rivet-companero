@@ -1,0 +1,258 @@
+# rivet para Blender: conecta Blender con rivet (el animador de Roblox Studio) en tu propia compu.
+#   · rivet manda una toma -> aquí sale como Armature (o se pone en el que ya estaba emparejado) en una acción nueva.
+#   · Animas en Blender -> rivet la trae de regreso (con un botón o "en vivo": cada vez que cambias una clave).
+#   · Exportar un rig tuyo (huesos, controles, IK y restricciones) para armarlo en Roblox Studio.
+# El panel está en la vista 3D: barra lateral (N) › pestaña "rivet".
+import os
+import bpy
+
+from . import servidor, animacion, rig, vestir
+
+bl_info = {
+    "name": "rivet para Blender",
+    "author": "rivet",
+    "version": (1, 0, 0),
+    "blender": (4, 2, 0),
+    "location": "Vista 3D › barra lateral (N) › rivet",
+    "description": "Conecta Blender con rivet, el animador de Roblox Studio",
+    "category": "Animation",
+}
+
+S = servidor.estado
+
+
+# ---------------------------------------------------------------- dónde se guarda el código de emparejamiento
+def _carpeta():
+    try:
+        return bpy.utils.extension_path_user(__package__, create=True)
+    except Exception:
+        p = os.path.join(bpy.utils.user_resource("CONFIG"), "rivet")
+        os.makedirs(p, exist_ok=True)
+        return p
+
+
+def leer_codigo():
+    try:
+        with open(os.path.join(_carpeta(), "codigo.txt"), encoding="utf-8") as f:
+            c = f.read().strip()
+            if 4 <= len(c) <= 32:
+                return c
+    except OSError:
+        pass
+    c = servidor.codigo_nuevo()
+    guardar_codigo(c)
+    return c
+
+
+def guardar_codigo(c):
+    try:
+        with open(os.path.join(_carpeta(), "codigo.txt"), "w", encoding="utf-8") as f:
+            f.write(c)
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- lo que rivet puede pedir
+def _armaduras():
+    l = []
+    for ob in bpy.data.objects:
+        if ob.type == "ARMATURE":
+            ad = ob.animation_data
+            l.append({"nombre": ob.name, "actor": ob.get("rivet_actor") or "", "huesos": len(ob.data.bones),
+                      "accion": ad.action.name if ad and ad.action else ""})
+    return l
+
+
+@servidor.ruta("/hola")
+def _hola(args, cuerpo):
+    datos = servidor.en_blender(lambda: {"armaduras": _armaduras(), "escena": bpy.context.scene.name,
+                                         "fps": bpy.context.scene.render.fps})
+    servidor.anotar("rivet se conectó")
+    datos.update(nombre="rivet-blender", version=servidor.VERSION, blender=bpy.app.version_string)
+    return datos
+
+
+def huella(actor=None):
+    """Un número que cambia cuando cambia cualquier clave de los Armatures emparejados (o del pedido)."""
+    h = 0
+    for ob in bpy.data.objects:
+        if ob.type != "ARMATURE" or not ob.get("rivet_actor"):
+            continue
+        if actor and ob.get("rivet_actor") != actor:
+            continue
+        ad = ob.animation_data
+        h = (h * 31 + hash(ad.action.name if ad and ad.action else "")) & 0xFFFFFFFF
+        for fc in animacion.curvas_de(ob):
+            for kp in fc.keyframe_points:
+                h = (h * 1000003 + hash((round(kp.co.x, 3), round(kp.co.y, 5), kp.interpolation, kp.easing))) & 0xFFFFFFFF
+    return h
+
+
+@servidor.ruta("/rev")
+def _rev(args, cuerpo):
+    return {"rev": servidor.en_blender(huella, None, espera=10)}
+
+
+@servidor.ruta("/toma")
+def _toma(args, cuerpo):
+    if not isinstance(cuerpo, dict) or not isinstance(cuerpo.get("actores"), list):
+        raise ValueError("toma_rara")
+    r = servidor.en_blender(animacion.recibir, cuerpo)
+    servidor.anotar("llegó la toma %s" % cuerpo.get("nombre", ""))
+    return {"resumen": r, "rev": servidor.en_blender(huella, None)}
+
+
+@servidor.ruta("/traer")
+def _traer(args, cuerpo):
+    r = servidor.en_blender(animacion.traer, args.get("actor") or None, args.get("hornear") == "1")
+    servidor.anotar("rivet trajo %s" % r.get("armadura", ""))
+    r["rev"] = servidor.en_blender(huella, None)
+    return r
+
+
+@servidor.ruta("/rig")
+def _rig(args, cuerpo):
+    r = servidor.en_blender(rig.exportar, args.get("armadura") or None, args.get("actor") or None)
+    servidor.anotar("rivet trajo el rig %s" % r.get("nombre", ""))
+    return r
+
+
+# ---------------------------------------------------------------- panel
+class RIVET_PT_panel(bpy.types.Panel):
+    bl_label = "rivet"
+    bl_idname = "RIVET_PT_panel"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "rivet"
+
+    def draw(self, context):
+        L = self.layout
+        if S["servidor"]:
+            L.label(text="Esperando a rivet", icon="LINKED")
+            caja = L.box()
+            caja.label(text="Código para rivet:")
+            fila = caja.row()
+            fila.scale_y = 1.6
+            fila.label(text=S["codigo"])
+            fila = caja.row(align=True)
+            fila.operator("rivet.copiar_codigo", icon="COPYDOWN")
+            fila.operator("rivet.codigo_nuevo", icon="FILE_REFRESH")
+            L.label(text="En rivet: Entregar › Blender en vivo")
+            if S.get("ultimo"):
+                L.label(text=S["ultimo"], icon="INFO")
+            L.operator("rivet.apagar", icon="PAUSE")
+        else:
+            if S.get("error"):
+                L.label(text=S["error"], icon="ERROR")
+            L.operator("rivet.prender", icon="PLAY")
+        L.separator()
+        L.label(text="Ropa y texturas de tu personaje:")
+        L.operator("rivet.vestir", icon="MATCLOTH")
+        L.separator()
+        L.label(text="Tu rig para Roblox Studio:")
+        L.operator("rivet.exportar_rig", icon="ARMATURE_DATA")
+        L.label(text="Elige el Armature y en rivet: + › Rig de Blender")
+
+
+class RIVET_OT_copiar(bpy.types.Operator):
+    bl_idname = "rivet.copiar_codigo"
+    bl_label = "Copiar"
+    bl_description = "Copia el código para pegarlo en rivet"
+
+    def execute(self, context):
+        context.window_manager.clipboard = S["codigo"]
+        self.report({"INFO"}, "Código copiado")
+        return {"FINISHED"}
+
+
+class RIVET_OT_nuevo(bpy.types.Operator):
+    bl_idname = "rivet.codigo_nuevo"
+    bl_label = "Otro código"
+    bl_description = "Cambia el código: rivet tendrá que escribir el nuevo"
+
+    def execute(self, context):
+        c = servidor.codigo_nuevo()
+        guardar_codigo(c)
+        S["codigo"] = c
+        return {"FINISHED"}
+
+
+class RIVET_OT_prender(bpy.types.Operator):
+    bl_idname = "rivet.prender"
+    bl_label = "Conectar con rivet"
+
+    def execute(self, context):
+        servidor.prender(leer_codigo())
+        return {"FINISHED"}
+
+
+class RIVET_OT_apagar(bpy.types.Operator):
+    bl_idname = "rivet.apagar"
+    bl_label = "Desconectar"
+
+    def execute(self, context):
+        servidor.apagar()
+        return {"FINISHED"}
+
+
+class RIVET_OT_exportar_rig(bpy.types.Operator):
+    bl_idname = "rivet.exportar_rig"
+    bl_label = "Revisar mi rig"
+    bl_description = "Revisa el Armature elegido y te dice qué se podrá pasar a Roblox Studio"
+
+    def execute(self, context):
+        try:
+            r = rig.exportar(None)
+        except Exception as e:  # noqa: BLE001
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        self.report({"INFO"}, "%s: %d huesos, %d controles, %d restricciones. Ahora en rivet: + › Rig de Blender" % (
+            r["nombre"], len(r["huesos"]), sum(1 for h in r["huesos"] if h.get("forma")), len(r["restricciones"])))
+        return {"FINISHED"}
+
+
+class RIVET_OT_vestir(bpy.types.Operator):
+    bl_idname = "rivet.vestir"
+    bl_label = "Vestir con lo de Studio…"
+    bl_description = ("Elige el archivo que exportaste en Studio (clic derecho en tu personaje › Save / Export › Export as glTF). "
+                      "Las mallas y texturas se pegan a los huesos del Armature elegido")
+    filepath: bpy.props.StringProperty(subtype="FILE_PATH")
+    filter_glob: bpy.props.StringProperty(default="*.glb;*.gltf;*.obj;*.fbx", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        arm = context.view_layer.objects.active
+        if arm is None or arm.type != "ARMATURE":
+            arms = [o for o in bpy.data.objects if o.type == "ARMATURE" and o.get("rivet_cajas")]
+            arm = arms[0] if len(arms) == 1 else None
+        try:
+            r = vestir.vestir(arm, self.filepath)
+        except Exception as e:  # noqa: BLE001
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Listo: %d mallas, %d pegadas a sus huesos" % (r["mallas"], r["pegadas"]))
+        return {"FINISHED"}
+
+
+CLASES = (RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+
+
+def register():
+    for c in CLASES:
+        bpy.utils.register_class(c)
+    if not bpy.app.timers.is_registered(servidor.atender_cola):
+        bpy.app.timers.register(servidor.atender_cola, persistent=True)
+    # se conecta solo al abrir Blender (sin internet: solo 127.0.0.1)
+    if not bpy.app.background or os.environ.get("RIVET_PRUEBA"):
+        servidor.prender(leer_codigo())
+
+
+def unregister():
+    servidor.apagar()
+    if bpy.app.timers.is_registered(servidor.atender_cola):
+        bpy.app.timers.unregister(servidor.atender_cola)
+    for c in reversed(CLASES):
+        bpy.utils.unregister_class(c)

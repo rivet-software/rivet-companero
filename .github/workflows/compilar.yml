@@ -75,5 +75,6 @@ jobs:
             descargas/mac/rivet-companero-mac.zip \
             descargas/windows/rivet-companero.exe \
             python/rivet_companero.py \
+            blender/rivet_blender.zip \
             --title "rivet compañero $GITHUB_REF_NAME" \
             --notes-file LEEME.md

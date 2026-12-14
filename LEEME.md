@@ -30,3 +30,15 @@ Cada versión se compila y se ataca a propósito en las máquinas de GitHub ante
 **English:** rivet's companion app saves dated backups of your Roblox Studio animations on your own computer.
 It only listens on 127.0.0.1, requires a 6-digit pairing code, rejects browser requests, and only touches
 the Documents/rivet folder. Download it only from this repository's Releases.
+
+## rivet para Blender (addon)
+
+`blender/rivet_blender.zip` es el addon que conecta Blender con rivet en tu propia compu (127.0.0.1, puerto 34875).
+Instálalo en Blender 4.2 o más nuevo: Edit › Preferences › Get Extensions › flechita de arriba › Install from Disk.
+El panel sale en la vista 3D › barra lateral (N) › pestaña rivet. En rivet: Entregar › Blender en vivo.
+
+- Mandar tu toma a Blender, traerla de regreso, o "En vivo" (llega sola cada vez que cambias una clave).
+- Armar en Studio tu rig de Blender (+ › Rig de Blender): huesos, controles con su forma, IK y límites.
+- Vestir con lo de Studio: el glTF/OBJ que exportas de Studio se pega a los huesos (solo lo que Roblox deja exportar).
+
+`blender/BlenderVivo.lua` es la copia del módulo del plugin que habla con el addon.

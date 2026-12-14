@@ -1,0 +1,395 @@
+# rivet · animación: recibir una toma de rivet y regresarla.
+#  recibir(datos): arma (o reusa) un Armature por personaje y le pone las claves como una acción NUEVA
+#                  (la acción de antes se queda guardada). Las cámaras y partes sueltas van como objetos.
+#  traer(nombre, hornear): lee la acción del Armature y la regresa con los mismos huesos y curvas.
+import bpy
+import json
+from mathutils import Matrix
+import math
+from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf
+
+INTERP_OK = {"LINEAR", "CONSTANT", "SINE", "QUAD", "CUBIC", "QUART", "QUINT", "EXPO", "CIRC", "BACK", "BOUNCE"}
+
+
+# ---------------------------------------------------------------- curvas de una acción (Blender 4.4+ y anteriores)
+def curvas_de(ob):
+    ad = ob.animation_data
+    if not ad or not ad.action:
+        return []
+    act = ad.action
+    try:
+        from bpy_extras import anim_utils
+        cb = anim_utils.action_get_channelbag_for_slot(act, ad.action_slot)
+        if cb:
+            return list(cb.fcurves)
+    except Exception:
+        pass
+    try:
+        return list(act.fcurves)
+    except Exception:
+        return []
+
+
+def poner_curvas(ob, tabla):
+    for fc in curvas_de(ob):
+        for kp in fc.keyframe_points:
+            x = tabla.get((fc.data_path, int(round(kp.co.x))))
+            if x:
+                kp.interpolation = x[0]
+                if x[0] == "BEZIER":
+                    kp.handle_left_type = "AUTO_CLAMPED"
+                    kp.handle_right_type = "AUTO_CLAMPED"
+                elif x[1] != "AUTO":
+                    kp.easing = x[1]
+        fc.update()
+
+
+def accion_nueva(ob, nombre):
+    """Una acción nueva para el objeto; la de antes se queda guardada (con usuario falso)."""
+    ad = ob.animation_data or ob.animation_data_create()
+    vieja = ad.action
+    if vieja:
+        vieja.use_fake_user = True
+    act = bpy.data.actions.new(nombre)
+    ad.action = act
+    return act
+
+
+# ---------------------------------------------------------------- piezas
+def material(nombre, c):
+    mt = bpy.data.materials.get(nombre) or bpy.data.materials.new(nombre)
+    mt.diffuse_color = (c[0], c[1], c[2], 1)
+    return mt
+
+
+def _cilindro(rx, ry, h, eje, lados=20):
+    """Cilindro con su eje en 'eje' ('Z' arriba en Blender = Y de Roblox, 'X' = X de Roblox)."""
+    import math as _m
+    v, f = [], []
+    for i in range(lados):
+        a = 2 * _m.pi * i / lados
+        c, s_ = _m.cos(a) * rx, _m.sin(a) * ry
+        for zz in (-h / 2, h / 2):
+            v.append((zz, c, s_) if eje == "X" else (c, s_, zz))
+    for i in range(lados):
+        j = (i + 1) % lados
+        f.append((2 * i, 2 * j, 2 * j + 1, 2 * i + 1))
+    f.append(tuple(2 * i for i in range(lados))[::-1])
+    f.append(tuple(2 * i + 1 for i in range(lados)))
+    return v, f
+
+
+def _esfera(rx, ry, rz, n=12):
+    import math as _m
+    v, f = [], []
+    for i in range(n + 1):
+        th = _m.pi * i / n
+        for j in range(2 * n):
+            ph = 2 * _m.pi * j / (2 * n)
+            v.append((rx * _m.sin(th) * _m.cos(ph), ry * _m.sin(th) * _m.sin(ph), rz * _m.cos(th)))
+    for i in range(n):
+        for j in range(2 * n):
+            a, b = i * 2 * n + j, i * 2 * n + (j + 1) % (2 * n)
+            f.append((a, b, b + 2 * n, a + 2 * n))
+    return v, f
+
+
+def caja(nombre, t, color, forma=None):
+    """Una pieza de Roblox: caja, o la forma que tenga (Head, Ball/Sphere, Cylinder, Wedge). t en studs (X, Y, Z de Roblox)."""
+    me = bpy.data.meshes.new(nombre)
+    x, y, z = t[0] / 2, t[2] / 2, t[1] / 2
+    if forma == "Head":
+        v, f = _cilindro(x, y, t[1], "Z")
+    elif forma in ("Ball", "Sphere"):
+        v, f = _esfera(x, y, z)
+    elif forma == "Cylinder":
+        v, f = _cilindro(y, z, t[0], "X")
+    elif forma == "Wedge":
+        # cuña de Roblox: alta atrás (+Z de Roblox = -Y aquí... frente de Roblox es -Z) y baja al frente
+        v = [(-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z), (-x, y, z), (x, y, z)]
+        f = [(0, 3, 2, 1), (3, 4, 5, 2), (0, 1, 5, 4), (0, 4, 3), (1, 2, 5)]
+    else:
+        v = [(-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z), (-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)]
+        f = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    me.from_pydata(v, [], f)
+    me.update()
+    ob = bpy.data.objects.new(nombre, me)
+    ob.color = (color[0], color[1], color[2], 1)
+    me.materials.append(material("rivet " + nombre, color))
+    return ob
+
+
+def coleccion(nombre):
+    sc = bpy.context.scene
+    col = bpy.data.collections.get(nombre)
+    if not col:
+        col = bpy.data.collections.new(nombre)
+    if col.name not in sc.collection.children:
+        try:
+            sc.collection.children.link(col)
+        except RuntimeError:
+            pass
+    return col
+
+
+def modo_objeto():
+    ob = bpy.context.view_layer.objects.active
+    if ob and ob.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def armadura_de(nombre_actor):
+    """El Armature emparejado con un personaje de rivet (o None)."""
+    for ob in bpy.data.objects:
+        if ob.type == "ARMATURE" and ob.get("rivet_actor") == nombre_actor:
+            return ob
+    return None
+
+
+def armar(a, col):
+    arm = bpy.data.armatures.new(a["nombre"])
+    ob = bpy.data.objects.new(a["nombre"], arm)
+    col.objects.link(ob)
+    ob.show_in_front = True
+    ob["rivet_actor"] = a["nombre"]
+    if a.get("raiz0"):
+        ob.matrix_world = de_roblox(a["raiz0"])
+        ob["rivet_raiz0"] = json.dumps(a["raiz0"])
+    inv = ob.matrix_world.inverted()
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    largo = {h["n"]: 0.4 for h in a["huesos"]}
+    for c in a.get("cajas", []):
+        if c["hueso"] in largo:
+            largo[c["hueso"]] = max(0.2, max(c["t"]) * 0.5)
+    for h in a["huesos"]:
+        eb = arm.edit_bones.new(h["n"])
+        eb.head = (0, 0, 0)
+        eb.tail = (0, largo[h["n"]], 0)
+        eb.matrix = inv @ de_roblox(h["B"])
+    for h in a["huesos"]:
+        if h.get("papa"):
+            eb = arm.edit_bones[h["n"]]
+            eb.parent = arm.edit_bones[h["papa"]]
+            eb.use_connect = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.update()
+    ob["rivet_cajas"] = json.dumps([{"n": c["n"], "hueso": c["hueso"], "cf": c["cf"], "t": c["t"]} for c in a.get("cajas", [])])
+    for c in a.get("cajas", []):
+        cj = caja(c["n"], c["t"], c["c"], c.get("f"))
+        cj["rivet_pieza"] = True
+        if c.get("tr"):
+            cj.color[3] = 1 - c["tr"]
+            for mt in cj.data.materials:
+                mt.diffuse_color[3] = 1 - c["tr"]
+                try:
+                    mt.surface_render_method = "BLENDED"
+                except AttributeError:
+                    mt.blend_method = "BLEND"
+        col.objects.link(cj)
+        cj.parent = ob
+        cj.parent_type = "BONE"
+        cj.parent_bone = c["hueso"]
+        bpy.context.view_layer.update()
+        cj.matrix_world = de_roblox(c["cf"])
+    return ob
+
+
+def c1_guardados(ob):
+    try:
+        return json.loads(ob.get("rivet_c1") or "{}")
+    except ValueError:
+        return {}
+
+
+def claves_huesos(ob, a):
+    """Las claves de rivet vienen como C1clave^-1 * C1descanso (el descanso que rivet usó al mandar).
+    Si este Armature se armó con otro descanso, se pasan al suyo: así una toma nueva cae bien en un rig viejo."""
+    tabla = {}
+    n = 0
+    c1s = c1_guardados(ob)
+    for h in a["huesos"]:
+        pb = ob.pose.bones.get(h["n"])
+        if not pb:
+            continue
+        ajuste = None
+        if h.get("c1"):
+            if h["n"] not in c1s:
+                c1s[h["n"]] = h["c1"]
+            elif any(abs(x - y) > 1e-5 for x, y in zip(c1s[h["n"]], h["c1"])):
+                ajuste = cf(h["c1"]).inverted() @ cf(c1s[h["n"]])
+        pb.rotation_mode = "QUATERNION"
+        q0 = None
+        for (f, c, ip, ea) in h["k"]:
+            if ajuste is not None:
+                c = lista_cf(cf(c) @ ajuste)
+            m = de_roblox(c)
+            q = m.to_quaternion()
+            if q0 is not None and q0.dot(q) < 0:
+                q.negate()
+            q0 = q
+            pb.location = m.translation
+            pb.rotation_quaternion = q
+            pb.keyframe_insert("location", frame=f, group=h["n"])
+            pb.keyframe_insert("rotation_quaternion", frame=f, group=h["n"])
+            for r in ("location", "rotation_quaternion"):
+                tabla[('pose.bones["%s"].%s' % (h["n"], r), f)] = (ip, ea)
+            n += 1
+    ob["rivet_c1"] = json.dumps(c1s)
+    poner_curvas(ob, tabla)
+    return n
+
+
+def claves_objeto(o, ks, camara=False):
+    o.rotation_mode = "QUATERNION"
+    tabla = {}
+    q0 = None
+    for (f, c, ip, ea) in ks:
+        m = de_roblox(c)
+        if camara:
+            m = m @ K.to_4x4()  # las dos cámaras ven hacia su -Z: se acomodan los ejes
+        q = m.to_quaternion()
+        if q0 is not None and q0.dot(q) < 0:
+            q.negate()
+        q0 = q
+        o.location = m.translation
+        o.rotation_quaternion = q
+        o.keyframe_insert("location", frame=f, group="Objeto")
+        o.keyframe_insert("rotation_quaternion", frame=f, group="Objeto")
+        tabla[("location", f)] = (ip, ea)
+        tabla[("rotation_quaternion", f)] = (ip, ea)
+    poner_curvas(o, tabla)
+    return len(ks)
+
+
+def recibir(d):
+    """Una toma de rivet (ver rivet: Blender.datos). Regresa un resumen."""
+    modo_objeto()
+    sc = bpy.context.scene
+    sc.render.fps = int(d.get("fps") or 60)
+    sc.frame_start = 0
+    sc.frame_end = max(1, int(d.get("largo") or 1))
+    f0 = sc.frame_current
+    sc.frame_set(0)
+    toma = str(d.get("nombre") or "toma")
+    col = coleccion("rivet " + toma)
+    res = {"nuevos": [], "emparejados": [], "claves": 0, "sueltos": 0}
+    for a in d.get("actores", []):
+        ob = armadura_de(a["nombre"])
+        faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
+        if ob is None or faltan:
+            if ob is not None:
+                ob["rivet_actor"] = a["nombre"] + " (viejo)"
+            ob = armar(a, col)
+            res["nuevos"].append(ob.name)
+        else:
+            res["emparejados"].append(ob.name)
+        ob["rivet_toma"] = toma
+        accion_nueva(ob, "%s · %s" % (toma, a["nombre"]))
+        # las claves van en la pose de descanso de cada hueso: se limpia la pose antes
+        for pb in ob.pose.bones:
+            pb.matrix_basis = Matrix.Identity(4)
+        if a.get("raiz0") and not a.get("raiz"):
+            ob.matrix_world = de_roblox(a["raiz0"])
+        res["claves"] += claves_huesos(ob, a)
+        if a.get("raiz"):
+            res["claves"] += claves_objeto(ob, a["raiz"])
+    for s in d.get("sueltos", []):
+        nombre = "rivet " + s["n"]
+        o = bpy.data.objects.get(nombre)
+        if o is None:
+            if s.get("cam"):
+                cd = bpy.data.cameras.new(nombre)
+                cd.sensor_fit = "VERTICAL"
+                o = bpy.data.objects.new(nombre, cd)
+            else:
+                o = caja(nombre, s["t"], (0.8, 0.8, 0.8))
+            col.objects.link(o)
+        o["rivet_suelto"] = s["n"]
+        accion_nueva(o, "%s · %s" % (toma, s["n"]))
+        claves_objeto(o, s["k"], bool(s.get("cam")))
+        if s.get("cam") and o.type == "CAMERA":
+            for (f, v, ip, ea) in s.get("fov", []):
+                o.data.angle_y = math.radians(v)
+                o.data.keyframe_insert("lens", frame=f)
+        res["sueltos"] += 1
+    sc.frame_set(f0)
+    return res
+
+
+# ---------------------------------------------------------------- de regreso a rivet
+def _hueso_de(data_path):
+    if not data_path.startswith('pose.bones["'):
+        return None
+    return data_path[len('pose.bones["'):].split('"]', 1)[0]
+
+
+def traer(nombre=None, hornear=False):
+    """La acción de un Armature como claves de rivet. nombre = el personaje de rivet (o el del objeto)."""
+    ob = armadura_de(nombre) if nombre else None
+    if ob is None and nombre:
+        x = bpy.data.objects.get(nombre)
+        ob = x if x and x.type == "ARMATURE" else None
+    if ob is None:
+        x = bpy.context.view_layer.objects.active
+        ob = x if x and x.type == "ARMATURE" else None
+    if ob is None:
+        raise ValueError("no_armadura")
+    fcs = curvas_de(ob)
+    if not fcs:
+        raise ValueError("sin_animacion")
+    # frames con clave de cada hueso, y cómo es la curva que sale de cada una
+    porHueso = {}
+    curva = {}
+    RAIZ = "\x00raiz"
+    for fc in fcs:
+        h = _hueso_de(fc.data_path)
+        if h is None and fc.data_path in ("location", "rotation_quaternion", "rotation_euler"):
+            h = RAIZ
+        if not h or (h != RAIZ and h not in ob.pose.bones):
+            continue
+        fr = porHueso.setdefault(h, set())
+        for kp in fc.keyframe_points:
+            f = int(round(kp.co.x))
+            fr.add(f)
+            c = curva_a_rivet(kp)
+            # si algún canal tiene una curva que rivet no tiene, ese tramo se hornea (gana el None)
+            if c[0] is None or (h, f) not in curva:
+                curva[(h, f)] = c
+            elif curva[(h, f)][0] is not None and (fc.data_path.endswith("rotation_quaternion") or fc.data_path.endswith("rotation_euler")):
+                curva[(h, f)] = c
+    if not porHueso:
+        raise ValueError("sin_animacion")
+    a = min(min(s) for s in porHueso.values())
+    b = max(max(s) for s in porHueso.values())
+    sc = bpy.context.scene
+    f0 = sc.frame_current
+    # lo que Blender tiene y rivet no (ELASTIC, Bezier con manijas movidas): se hornea ese tramo
+    for h, fr in porHueso.items():
+        fl = sorted(fr)
+        extra = set()
+        for i in range(len(fl) - 1):
+            t, _ = curva.get((h, fl[i]), (None, None))
+            if hornear or t is None:
+                extra.update(range(fl[i] + 1, fl[i + 1]))
+                curva[(h, fl[i])] = ("Linear", "In")
+                for g in range(fl[i] + 1, fl[i + 1]):
+                    curva[(h, g)] = ("Linear", "In")
+        fr.update(extra)
+    todos = sorted(set().union(*porHueso.values()))
+    salida = {h: [] for h in porHueso}
+    for f in todos:
+        sc.frame_set(f)
+        for h, fr in porHueso.items():
+            if f in fr:
+                m = ob.matrix_world if h == RAIZ else ob.pose.bones[h].matrix_basis
+                t, d = curva.get((h, f), ("Linear", "In"))
+                salida[h].append([f, a_roblox(m), t or "Linear", d or "In"])
+    sc.frame_set(f0)
+    raiz = salida.pop(RAIZ, None)
+    act = ob.animation_data.action
+    return {"raiz": raiz,"armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
+            "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob)}
