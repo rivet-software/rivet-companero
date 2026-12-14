@@ -155,14 +155,22 @@ def _frame(args, cuerpo):
 def _toma(args, cuerpo):
     if not isinstance(cuerpo, dict) or not isinstance(cuerpo.get("actores"), list):
         raise ValueError("toma_rara")
-    r = servidor.en_blender(animacion.recibir, cuerpo)
+    def recibir():
+        r = animacion.recibir(cuerpo)
+        tomas.anotar_rivet(huella(None))
+        return r
+    r = servidor.en_blender(recibir)
     servidor.anotar("llegó la toma %s" % cuerpo.get("nombre", ""))
     return {"resumen": r, "rev": servidor.en_blender(huella, None)}
 
 
 @servidor.ruta("/traer")
 def _traer(args, cuerpo):
-    r = servidor.en_blender(animacion.traer, args.get("actor") or None, args.get("hornear") == "1")
+    def traer():
+        r = animacion.traer(args.get("actor") or None, args.get("hornear") == "1")
+        tomas.anotar_rivet(huella(None))
+        return r
+    r = servidor.en_blender(traer)
     servidor.anotar("rivet trajo %s" % r.get("armadura", ""))
     r["rev"] = servidor.en_blender(huella, None)
     return r
@@ -421,6 +429,17 @@ class RIVET_OT_ik(bpy.types.Operator):
 CLASES = (RIVET_preferencias, RIVET_OT_abrir_toma, RIVET_OT_desbloquear, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
 
 
+@bpy.app.handlers.persistent
+def _al_guardar(*_a):
+    # Cmd+S: lo de la toma también queda para rivet (en la carpeta del compañero), aunque cierres Blender
+    try:
+        n = tomas.guardar_para_rivet(huella)
+        if n:
+            print("rivet: guardado para rivet", n)
+    except Exception as e:  # noqa: BLE001 — guardar tu .blend nunca debe fallar por esto
+        print("rivet: guardar para rivet", e)
+
+
 def _revisar():
     return sesion.revisar(huella)
 
@@ -430,6 +449,8 @@ def register():
         bpy.utils.register_class(c)
     if not bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.register(servidor.atender_cola, persistent=True)
+    if _al_guardar not in bpy.app.handlers.save_post:
+        bpy.app.handlers.save_post.append(_al_guardar)
     if not bpy.app.timers.is_registered(_revisar):
         bpy.app.timers.register(_revisar, first_interval=2.0, persistent=True)
     # se conecta solo al abrir Blender (sin internet: solo 127.0.0.1)
@@ -443,5 +464,8 @@ def unregister():
         bpy.app.timers.unregister(servidor.atender_cola)
     if bpy.app.timers.is_registered(_revisar):
         bpy.app.timers.unregister(_revisar)
+    for h in list(bpy.app.handlers.save_post):
+        if getattr(h, "__name__", "") == "_al_guardar" and getattr(h, "__module__", "") == __name__:
+            bpy.app.handlers.save_post.remove(h)
     for c in reversed(CLASES):
         bpy.utils.unregister_class(c)

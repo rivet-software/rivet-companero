@@ -12,7 +12,7 @@ import Foundation
 import Network
 import ServiceManagement
 
-let VERSION = "2"
+let VERSION = "3"
 let PUERTO: UInt16 = 34873
 let MAX_CUERPO = 64 * 1024 * 1024
 // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
@@ -192,6 +192,15 @@ func atender(_ p: Peticion, _ c: NWConnection) {
                 return responder(c, 404, ["ok": false, "error": "no existe"])
             }
             return responder(c, 200, ["ok": true, "respaldo": j])
+        case "/blender":
+            // lo último que guardaste en Blender para una toma (el addon lo deja en respaldos/<lugar>/<toma>/Blender/)
+            let cb = RESPALDOS.appendingPathComponent(limpio(d["lugar"] as? String ?? "lugar"))
+                .appendingPathComponent(limpio(d["toma"] as? String ?? "toma")).appendingPathComponent("Blender")
+            let xs = ((try? fm.contentsOfDirectory(atPath: cb.path)) ?? []).filter { $0.hasSuffix(".json") }.sorted()
+            guard let x = xs.last, let j = try? JSONSerialization.jsonObject(with: Data(contentsOf: cb.appendingPathComponent(x))) else {
+                return responder(c, 200, ["ok": true, "hay": false])
+            }
+            return responder(c, 200, ["ok": true, "hay": true, "archivo": x, "blender": j])
         case "/video":
             // tú eliges el video en una ventana de macOS; rivet no puede decir qué archivo abrir
             guard Video.disponible else { return responder(c, 400, ["ok": false, "error": "macos14"]) }

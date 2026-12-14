@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 static class Companero
 {
-    const string VERSION = "1";
+    const string VERSION = "3";
     const int PUERTO = 34873;
     const int MAX_CUERPO = 64 * 1024 * 1024;
     // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
@@ -275,6 +275,18 @@ static class Companero
                         try { j = Json().DeserializeObject(File.ReadAllText(ruta, Encoding.UTF8)); }
                         catch { Responder(s, 404, R("ok", false, "error", "no existe")); return; }
                         Responder(s, 200, R("ok", true, "respaldo", j));
+                        return;
+                    }
+                case "/blender":
+                    {
+                        // lo último que guardaste en Blender para una toma (el addon lo deja en respaldos\<lugar>\<toma>\Blender)
+                        string cb = Path.Combine(Path.Combine(RESPALDOS, Limpio(v("lugar") ?? "lugar")), Limpio(v("toma") ?? "toma"), "Blender");
+                        string[] xs = Directory.Exists(cb) ? Directory.GetFiles(cb, "*.json").Select(f => Path.GetFileName(f)).OrderBy(x => x, StringComparer.Ordinal).ToArray() : new string[0];
+                        if (xs.Length == 0) { Responder(s, 200, R("ok", true, "hay", false)); return; }
+                        object j;
+                        try { j = Json().DeserializeObject(File.ReadAllText(Path.Combine(cb, xs[xs.Length - 1]), Encoding.UTF8)); }
+                        catch { Responder(s, 200, R("ok", true, "hay", false)); return; }
+                        Responder(s, 200, R("ok", true, "hay", true, "archivo", xs[xs.Length - 1], "blender", j));
                         return;
                     }
                 case "/archivo":

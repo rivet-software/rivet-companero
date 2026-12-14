@@ -337,7 +337,10 @@ function BV.datos(t, op)
 		end
 	end
 	if t.hayCapas and t:hayCapas() then table.insert(res.fuera, "capas") end
-	return { nombre = tostring(t.nombre), fps = t.fps or 60, largo = t.largo or 0, actores = actores, sueltos = sueltos }, res
+	-- el lugar: Blender guarda lo que animes en la misma carpeta del compañero que los respaldos de esta toma
+	local lugar = nil
+	pcall(function() lugar = require(script.Parent.Companero).lugar() end)
+	return { nombre = tostring(t.nombre), lugar = lugar, fps = t.fps or 60, largo = t.largo or 0, actores = actores, sueltos = sueltos }, res
 end
 
 function BV.mandar(t, op)
@@ -471,6 +474,71 @@ function BV.traerTodo(t, op)
 	-- ya quedaron iguales: en vivo, lo que cambies aquí vuelve a irse solo a Blender
 	if BV._mandada == nil then BV._mandada = t end
 	BV._pendiente = nil
+	return true, total, nombres, sinHueso
+end
+
+---------------------------------------------------------------- lo que guardaste en Blender, con Blender cerrado
+-- Al guardar el .blend, el addon deja lo de esta toma en la carpeta del compañero (respaldos/<lugar>/<toma>/Blender).
+-- El compañero (versión 3) se lo da a rivet: no hace falta tener Blender abierto.
+local function companero()
+	local m = script.Parent:FindFirstChild("Companero")
+	if not m then return nil end
+	local ok, Co = pcall(require, m)
+	return ok and type(Co) == "table" and Co.con(E) or nil
+end
+local function vistos()
+	local p = plugin()
+	local ok, v = pcall(function() return p and p:GetSetting("rivetBlenderVistos") end)
+	return ok and type(v) == "table" and v or {}
+end
+local function claveVisto(Co, t) return Co.lugar() .. "|" .. tostring(t.nombre) end
+-- nil, o { archivo, cuando (texto), actores (lista de nombres), datos } si hay algo de Blender que rivet no ha visto
+function BV.guardadoBlender(t)
+	if not t then return nil end
+	local Co = companero()
+	if not (Co and Co.codigo()) then return nil end
+	local ok, d = Co.pedir("/blender", { lugar = Co.lugar(), toma = tostring(t.nombre) })
+	if not (ok and d.hay and type(d.blender) == "table" and type(d.blender.actores) == "table") then return nil end
+	if vistos()[claveVisto(Co, t)] == d.archivo then return nil end
+	local nombres = {}
+	for a in pairs(d.blender.actores) do table.insert(nombres, tostring(a)) end
+	table.sort(nombres)
+	if #nombres == 0 then return nil end
+	local cuando = tonumber(d.blender.cuando)
+	return { archivo = d.archivo, cuando = cuando and os.date("%d/%m %H:%M", math.floor(cuando)) or tostring(d.archivo):sub(1, 16),
+		actores = nombres, datos = d.blender }
+end
+function BV.marcarVisto(t, archivo)
+	local Co = companero()
+	local p = plugin()
+	if not (Co and p and t) then return end
+	local v = vistos()
+	v[claveVisto(Co, t)] = archivo
+	pcall(function() p:SetSetting("rivetBlenderVistos", v) end)
+end
+-- trae lo guardado en Blender a la toma. Antes saca un respaldo de cómo estaba (no se pierde ninguna de las dos)
+function BV.traerGuardado(t, g)
+	if not (t and g) then return false, "nada" end
+	local Co = companero()
+	if Co then pcall(Co.respaldar, t, "a mano", true) end
+	local total, nombres, sinHueso = 0, {}, {}
+	for _, a in ipairs(g.actores) do
+		local d = g.datos.actores[a]
+		if type(d) == "table" then
+			d.actor = d.actor or a
+			local ok, n, sh = BV.aplicar(t, d)
+			if ok then
+				total += n
+				table.insert(nombres, a)
+				for _, h in ipairs(sh or {}) do table.insert(sinHueso, h) end
+			else
+				table.insert(sinHueso, a .. " (" .. tostring(n) .. ")")
+			end
+		end
+	end
+	BV._mandada = nil -- lo de Blender abierto puede ser otra cosa: en vivo pregunta antes de mandar
+	if #nombres == 0 then return false, sinHueso[1] or "ninguno" end
+	BV.marcarVisto(t, g.archivo)
 	return true, total, nombres, sinHueso
 end
 

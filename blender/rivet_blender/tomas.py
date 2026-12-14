@@ -84,9 +84,74 @@ def abrir(ruta):
     sc = bpy.context.scene
     from . import huella  # está en __init__
     sc["rivet_toma_vivo"] = str(b.get("nombre") or r.get("toma") or "")
+    sc["rivet_lugar"] = str(b.get("lugar") or r.get("lugar") or os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(ruta)))))
     sesion.estado["vivo"] = False
     sc["rivet_cerrado"] = time.strftime("%H:%M")
     sc["rivet_sin_rivet"] = time.strftime("%H:%M")
     sc["rivet_motivo"] = "abierta sin rivet"
     sc["rivet_huella_cierre"] = str(huella(None))
+    anotar_rivet(huella(None))
     return res, b
+
+
+# ---------------------------------------------------------------- de regreso, sin Blender abierto
+# Al guardar tu .blend (Cmd+S), lo que animaste en cada personaje de la toma queda también en
+# respaldos/<lugar>/<toma>/Blender/<fecha>.json. El rivet compañero se lo da a rivet aunque Blender esté cerrado.
+GUARDAR = 10  # cuántos se quedan por toma
+_ultima = {}  # (lugar, toma) -> huella del último que se escribió
+
+
+def limpio(nombre, maximo=80):
+    """Igual que el compañero: así las dos partes llegan a la misma carpeta."""
+    import re
+    n = re.sub(r"[^\w\- .()]", "_", str(nombre), flags=re.UNICODE).replace("..", "_").strip(" .")
+    return (n or "sin_nombre")[:maximo]
+
+
+def anotar_rivet(huella_actual):
+    """Lo que hay ahora en Blender ya lo tiene rivet (llegó de rivet o rivet lo trajo)."""
+    bpy.context.scene["rivet_huella_rivet"] = str(huella_actual)
+
+
+def guardar_para_rivet(huella_fn):
+    sc = bpy.context.scene
+    toma, lugar = sc.get("rivet_toma_vivo"), sc.get("rivet_lugar")
+    if not toma or not lugar:
+        return None
+    h = str(huella_fn(None))
+    if h == str(sc.get("rivet_huella_rivet")) or _ultima.get((lugar, toma)) == h:
+        return None  # nada nuevo de Blender
+    actores = {}
+    f0 = sc.frame_current
+    try:
+        for ob in bpy.data.objects:
+            a = ob.get("rivet_actor")
+            if ob.type != "ARMATURE" or not a or str(a).endswith("(viejo)") or ob.get("rivet_toma") != toma:
+                continue
+            try:
+                actores[a] = animacion.traer(a)
+            except ValueError:
+                pass  # sin claves
+    finally:
+        if sc.frame_current != f0:
+            sc.frame_set(f0)
+    if not actores:
+        return None
+    c = os.path.join(carpeta(), limpio(lugar), limpio(toma), "Blender")
+    if not _dentro(carpeta(), c):
+        return None
+    os.makedirs(c, exist_ok=True)
+    ahora = time.time()
+    nombre = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(ahora)) + (".%03d" % int((ahora % 1) * 1000)) + ".json"
+    tmp = os.path.join(c, nombre + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"v": 1, "toma": toma, "lugar": lugar, "cuando": ahora, "huella": h, "archivo_blend": bpy.data.filepath,
+                   "actores": actores}, f, ensure_ascii=False)
+    os.replace(tmp, os.path.join(c, nombre))
+    for x in sorted(x for x in os.listdir(c) if x.endswith(".json"))[:-GUARDAR]:
+        try:
+            os.remove(os.path.join(c, x))
+        except OSError:
+            pass
+    _ultima[(lugar, toma)] = h
+    return nombre

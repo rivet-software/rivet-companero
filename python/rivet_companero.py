@@ -12,7 +12,7 @@
 import json, os, re, secrets, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1"
+VERSION = "3"
 PUERTO = 34873
 MAX_CUERPO = 64 * 1024 * 1024
 CARPETA = os.path.join(os.path.expanduser("~"), "Documents", "rivet")
@@ -154,6 +154,8 @@ class Manejador(BaseHTTPRequestHandler):
                 return self.traer(d)
             if ruta == "/archivo":
                 return self.archivo(d)
+            if ruta == "/blender":
+                return self.blender(d)
         except Exception as e:
             return self.responder(500, {"ok": False, "error": str(e)[:200]})
         return self.responder(404, {"ok": False, "error": "no existe"})
@@ -217,6 +219,17 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(404, {"ok": False, "error": "no existe"})
         with open(p, "r", encoding="utf-8") as f:
             return self.responder(200, {"ok": True, "respaldo": json.load(f)})
+
+    # lo último que guardaste en Blender para una toma (el addon lo deja en respaldos/<lugar>/<toma>/Blender/)
+    def blender(self, d):
+        c = os.path.join(RESPALDOS, limpio(d.get("lugar", "lugar")), limpio(d.get("toma", "toma")), "Blender")
+        if not dentro(RESPALDOS, c) or not os.path.isdir(c):
+            return self.responder(200, {"ok": True, "hay": False})
+        xs = sorted(x for x in os.listdir(c) if x.endswith(".json"))
+        if not xs:
+            return self.responder(200, {"ok": True, "hay": False})
+        with open(os.path.join(c, xs[-1]), "r", encoding="utf-8") as f:
+            return self.responder(200, {"ok": True, "hay": True, "archivo": xs[-1], "blender": json.load(f)})
 
     # un archivo exportado (por ejemplo el script de Blender): exportados/<nombre>
     def archivo(self, d):

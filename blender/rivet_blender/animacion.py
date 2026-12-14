@@ -790,6 +790,8 @@ def recibir(d):
     sc.frame_set(0)
     toma = str(d.get("nombre") or "toma")
     sc["rivet_toma_vivo"] = toma
+    if d.get("lugar"):
+        sc["rivet_lugar"] = str(d["lugar"])
     col = coleccion("rivet " + toma)
     res = {"nuevos": [], "emparejados": [], "claves": 0, "sueltos": 0}
     for a in d.get("actores", []):
