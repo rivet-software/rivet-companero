@@ -12,7 +12,7 @@ from . import servidor, animacion, rig, vestir, malla
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 5, 0),
+    "version": (1, 5, 1),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -164,6 +164,12 @@ class RIVET_PT_panel(bpy.types.Panel):
             if S.get("error"):
                 L.label(text=S["error"], icon="ERROR")
             L.operator("rivet.prender", icon="PLAY")
+        ob = context.active_object
+        if ob is not None and ob.type == "ARMATURE" and animacion.tiene_ik(ob):
+            L.separator()
+            si = animacion.ik_prendido(ob)
+            L.label(text="Piernas: los pies siguen a sus placas" if si else "Piernas: se mueven solas (sin IK)", icon="CON_KINEMATIC")
+            L.operator("rivet.ik", text="Apagar IK de piernas" if si else "Prender IK de piernas", icon="PAUSE" if si else "PLAY").si = not si
         L.separator()
         L.label(text="Ropa y texturas de tu personaje:")
         L.operator("rivet.vestir", icon="MATCLOTH")
@@ -287,7 +293,21 @@ class RIVET_OT_vestir(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASES = (RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+class RIVET_OT_ik(bpy.types.Operator):
+    bl_idname = "rivet.ik"
+    bl_label = "IK de piernas"
+    bl_options = {"REGISTER", "UNDO"}
+    si: bpy.props.BoolProperty(default=True)
+
+    def execute(self, context):
+        ob = context.active_object
+        if ob is None or not animacion.tiene_ik(ob):
+            return {"CANCELLED"}
+        animacion.cambiar_ik(ob, self.si)
+        return {"FINISHED"}
+
+
+CLASES = (RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
 
 
 def register():

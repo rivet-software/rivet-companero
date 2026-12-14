@@ -414,8 +414,81 @@ def _punta(n):
     return "rivet punta · " + n
 
 
+def _muslo(n):
+    return "rivet muslo · " + n
+
+
+def _espinilla(n):
+    return "rivet espinilla · " + n
+
+
+def _bloque(n):
+    return "rivet bloque · " + n
+
+
+def _rodilla(n):
+    return "rivet rodilla · " + n
+
+
+IK_VERSION = 2
+
+
 def tiene_ik(ob):
-    return ob.type == "ARMATURE" and MAESTRO in ob.data.bones
+    return ob.type == "ARMATURE" and MAESTRO in ob.data.bones and ob.get("rivet_ik") == IK_VERSION
+
+
+def ik_prendido(ob):
+    return tiene_ik(ob) and ob.get("rivet_ik_on", 1) == 1
+
+
+def _influencia(ob, v):
+    for n in PIERNAS:
+        k = ob.pose.bones[n].constraints.get("rivet sigue")
+        if k:
+            k.influence = v
+
+
+def _frames_con_clave(ob):
+    fr = set()
+    for fc in curvas_de(ob):
+        h = _hueso_de(fc.data_path)
+        if h and es_control(h):
+            continue
+        for kp in fc.keyframe_points:
+            fr.add(int(round(kp.co.x)))
+    return sorted(fr) or [bpy.context.scene.frame_current]
+
+
+def cambiar_ik(ob, si):
+    """Prende o apaga el IK de las piernas sin que cambie la pose: al prender, las placas se van a donde están los
+    pies; al apagar, lo que hacía el IK se queda como claves de las piernas."""
+    if not tiene_ik(ob) or ik_prendido(ob) == si:
+        return False
+    sc = bpy.context.scene
+    f0 = sc.frame_current
+    frames = _frames_con_clave(ob)
+    if si:
+        ob["rivet_ik_on"] = 1
+        pies_a_claves(ob, frames, {})
+    else:
+        vis = {}
+        for f in frames:
+            sc.frame_set(f)
+            for n in PIERNAS:
+                vis[(n, f)] = matriz_hueso(ob, ob.pose.bones[n]).copy()
+        _influencia(ob, 0.0)
+        ob["rivet_ik_on"] = 0
+        for n in PIERNAS:
+            pb = ob.pose.bones[n]
+            pb.rotation_mode = "QUATERNION"
+            for f in frames:
+                m = vis[(n, f)]
+                pb.location = m.translation
+                pb.rotation_quaternion = m.to_quaternion()
+                pb.keyframe_insert("location", frame=f, group=n)
+                pb.keyframe_insert("rotation_quaternion", frame=f, group=n)
+    sc.frame_set(f0)
+    return True
 
 
 def _forma_ctrl(ob, nombre, verts, aristas):
@@ -437,9 +510,10 @@ def _forma_ctrl(ob, nombre, verts, aristas):
 
 
 def poner_ik(ob):
-    """Como en los rigs hechos a mano: un círculo maestro bajo los pies que mueve todo, y una placa en cada pie.
-    Mueves o giras el torso y los pies se quedan en el piso (las piernas se doblan solas en la cadera).
-    Solo R6 por ahora. Regresa True si lo puso."""
+    """Como el rig R6 IK hecho a mano: por dentro de cada pierna hay una pierna escondida de dos pedazos (muslo y
+    espinilla, con rodilla) que sigue a la placa del pie; el bloque de la pierna de Roblox se pega a la espinilla.
+    Así, al bajar el torso los pies se quedan en el piso y la pierna se inclina desde el pie (su parte de arriba
+    se adelanta, como una rodilla). Un círculo maestro bajo los pies mueve todo. Solo R6 por ahora."""
     if tiene_ik(ob) or not all(n in ob.data.bones for n in PIERNAS):
         return False
     try:
@@ -448,8 +522,7 @@ def poner_ik(ob):
     except (ValueError, KeyError):
         return False
     inv0 = r0.inverted()
-    # el fondo de cada pierna (en el espacio del Armature)
-    fondo = {}
+    arriba, fondo = {}, {}
     for n in PIERNAS:
         mejor = None
         for c in cajas:
@@ -457,8 +530,11 @@ def poner_ik(ob):
                 mejor = c
         if mejor is None:
             return False
-        fondo[n] = inv0 @ (de_roblox(mejor["cf"]) @ Vector((0, 0, -mejor["t"][1] / 2)))
+        P = de_roblox(mejor["cf"])
+        arriba[n] = inv0 @ (P @ Vector((0, 0, mejor["t"][1] / 2)))
+        fondo[n] = inv0 @ (P @ Vector((0, 0, -mejor["t"][1] / 2)))
     piso = (fondo[PIERNAS[0]] + fondo[PIERNAS[1]]) / 2
+    frente = Vector((0, -1, 0))  # el frente de Roblox, en el espacio del Armature
     activo = bpy.context.view_layer.objects.active
     modo = ob.mode
     if bpy.context.object and bpy.context.object.mode != "OBJECT":
@@ -469,41 +545,85 @@ def poner_ik(ob):
     ob.select_set(True)
     oculto = ob.hide_get()
     ob.hide_set(False)
+    # lo del addon 1.5.0 (la pierna apuntando a la placa) se quita
+    for n in PIERNAS:
+        for k in list(ob.pose.bones[n].constraints):
+            if k.name.startswith("rivet"):
+                ob.pose.bones[n].constraints.remove(k)
     bpy.ops.object.mode_set(mode="EDIT")
     eb = ob.data.edit_bones
-    m = eb.new(MAESTRO)
-    m.head = piso
-    m.tail = piso + Vector((0, 0, 1))
+    for b in list(eb):
+        if b.name.startswith("rivet punta") or b.name.startswith("rivet muslo") or b.name.startswith("rivet espinilla") \
+                or b.name.startswith("rivet bloque") or b.name.startswith("rivet rodilla"):
+            eb.remove(b)
+    m = eb.get(MAESTRO)
+    if m is None:
+        m = eb.new(MAESTRO)
+        m.head = piso
+        m.tail = piso + Vector((0, 0, 1))
     m.use_deform = False
     for b in list(eb):
         if b.parent is None and b.name != MAESTRO:
             b.parent = m
             b.use_connect = False
     for n in PIERNAS:
-        t = eb.new(_pie(n))
+        t = eb.get(_pie(n)) or eb.new(_pie(n))
         t.head = fondo[n]
         t.tail = fondo[n] + Vector((0, 0, 0.5))
+        t.roll = 0
         t.parent = m
         t.use_deform = False
-        h = eb.new(_punta(n))
-        h.head = eb[n].head
-        h.tail = fondo[n]
-        h.parent = eb[n]
-        h.use_connect = False
-        h.use_deform = False
+        largo = (arriba[n] - fondo[n]).length
+        rod = arriba[n] + (fondo[n] - arriba[n]) * 0.37 + frente * 0.06
+        mu = eb.new(_muslo(n))
+        mu.head, mu.tail = arriba[n], rod
+        mu.parent = eb[n].parent
+        es = eb.new(_espinilla(n))
+        es.head, es.tail = rod, fondo[n]
+        es.parent = mu
+        es.use_connect = True
+        bl = eb.new(_bloque(n))
+        bl.head, bl.tail, bl.roll = eb[n].head.copy(), eb[n].tail.copy(), eb[n].roll
+        bl.parent = es
+        po = eb.new(_rodilla(n))
+        eje = (fondo[n] - arriba[n]).normalized()
+        dirr = rod - (arriba[n] + eje * (rod - arriba[n]).dot(eje))  # hacia donde dobla la rodilla (al frente)
+        po.head = rod + dirr.normalized() * max(1.5, largo * 0.8)
+        po.tail = po.head + frente * 0.3
+        po.parent = t
+        for b in (mu, es, bl, po):
+            b.use_deform = False
     bpy.ops.object.mode_set(mode="POSE")
+    sc = bpy.context.scene
     for n in PIERNAS:
-        ph = ob.pose.bones[_punta(n)]
-        ph.lock_ik_x = ph.lock_ik_y = ph.lock_ik_z = True
-        k = ph.constraints.new("IK")
+        pe = ob.pose.bones[_espinilla(n)]
+        k = pe.constraints.new("IK")
         k.name = "rivet IK"
         k.target = ob
         k.subtarget = _pie(n)
+        k.pole_target = ob
+        k.pole_subtarget = _rodilla(n)
         k.chain_count = 2
         k.use_stretch = False
-        ob.pose.bones[n].ik_stretch = 0
-        ob.data.bones[_punta(n)].hide = True
-        ob.data.bones[n].hide = True  # la pierna se mueve con la placa del pie
+        for x in (_muslo(n), _espinilla(n)):
+            ob.pose.bones[x].ik_stretch = 0
+        # el ángulo del polo que deja la pierna escondida igual que en descanso
+        def error(ang):
+            k.pole_angle = ang
+            bpy.context.view_layer.update()
+            return sum(abs(a - b) for ra, rb in zip(pe.matrix.to_3x3(), pe.bone.matrix_local.to_3x3()) for a, b in zip(ra, rb))
+        mejor = min((error(a), a) for a in [i * math.pi / 18 - math.pi for i in range(36)])
+        paso = math.pi / 36
+        while paso > 1e-4:
+            mejor = min(mejor, (error(mejor[1] - paso), mejor[1] - paso), (error(mejor[1] + paso), mejor[1] + paso))
+            paso /= 2
+        k.pole_angle = mejor[1]
+        ct = ob.pose.bones[n].constraints.new("COPY_TRANSFORMS")
+        ct.name = "rivet sigue"
+        ct.target = ob
+        ct.subtarget = _bloque(n)
+        for x in (_muslo(n), _espinilla(n), _bloque(n), _rodilla(n), n):
+            ob.data.bones[x].hide = True
         ob.pose.bones[_pie(n)].rotation_mode = "QUATERNION"
         _forma_ctrl(ob, _pie(n), [(-0.7, 0, -0.75), (0.7, 0, -0.75), (0.7, 0, 0.75), (-0.7, 0, 0.75),
                                   (-0.7, 0.25, -0.75), (0.7, 0.25, -0.75), (0.7, 0.25, 0.75), (-0.7, 0.25, 0.75)], list(_ARISTAS))
@@ -511,6 +631,8 @@ def poner_ik(ob):
     r = 2.6
     _forma_ctrl(ob, MAESTRO, [(r * math.cos(k / 32 * math.tau), 0, r * math.sin(k / 32 * math.tau)) for k in range(32)],
                 [(k, (k + 1) % 32) for k in range(32)])
+    ob["rivet_ik"] = IK_VERSION
+    ob["rivet_ik_fondo"] = json.dumps({n: list(fondo[n]) for n in PIERNAS})
     bpy.ops.object.mode_set(mode="OBJECT")
     ob.hide_set(oculto)
     if modo != "OBJECT":
@@ -536,12 +658,13 @@ def matriz_hueso(ob, pb):
 
 
 def pies_a_claves(ob, frames, tabla):
-    """Con las claves de rivet ya puestas en las piernas: la placa de cada pie va a donde quedó el pie, en esos
-    frames, para que el IK dé la misma pose que en rivet."""
-    if not tiene_ik(ob) or not frames:
+    """Con las claves de rivet ya puestas en las piernas: la placa de cada pie va a donde quedó el fondo de la
+    pierna en esos frames, para que el IK dé (casi) la misma pose que en rivet."""
+    if not ik_prendido(ob) or not frames:
         return 0
     sc = bpy.context.scene
-    ks = [ob.pose.bones[_punta(n)].constraints.get("rivet IK") for n in PIERNAS]
+    fondo = {n: Vector(v) for n, v in json.loads(ob["rivet_ik_fondo"]).items()}
+    ks = [ob.pose.bones[n].constraints.get("rivet sigue") for n in PIERNAS]
     for k in ks:
         if k:
             k.influence = 0.0
@@ -549,11 +672,9 @@ def pies_a_claves(ob, frames, tabla):
     for f in frames:
         sc.frame_set(f)
         for n in PIERNAS:
-            ph = ob.pose.bones[_punta(n)]
-            pos[(n, f)] = ph.tail.copy()
-    for k in ks:
-        if k:
-            k.influence = 1.0
+            pb = ob.pose.bones[n]
+            pos[(n, f)] = pb.matrix @ pb.bone.matrix_local.inverted() @ fondo[n]
+    _influencia(ob, 1.0 if ik_prendido(ob) else 0.0)
     n_ = 0
     tabla2 = {}
     for n in PIERNAS:
@@ -647,14 +768,20 @@ def recibir(d):
         if a.get("raiz0") and not a.get("raiz"):
             ob.matrix_world = de_roblox(a["raiz0"])
         try:
-            poner_ik(ob)
+            if poner_ik(ob):
+                # rig nuevo con IK: si las piernas ya vienen animadas desde rivet, se quedan tal cual (IK apagado,
+                # se prende en el panel de rivet); si no, IK prendido como en los rigs a mano
+                animadas = any(any(abs(x - y) > 1e-4 for x, y in zip(k[1], (0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)))
+                               for h in a["huesos"] if h["n"] in PIERNAS for k in h["k"])
+                ob["rivet_ik_on"] = 0 if animadas else 1
+                _influencia(ob, 0.0 if animadas else 1.0)
         except Exception as e:  # noqa: BLE001 — sin IK, se queda como antes
             print("rivet: ik", e)
         res["claves"] += claves_huesos(ob, a)
         asegurar_curvas(ob)
         if a.get("raiz"):
             res["claves"] += claves_objeto(ob, a["raiz"])
-        if tiene_ik(ob):
+        if ik_prendido(ob):
             fr, curv = set(), {}
             for h in a["huesos"]:
                 for (f, c, ip, ea) in h["k"]:
@@ -762,7 +889,7 @@ def traer(nombre=None, hornear=False):
                     curva[(h, g)] = ("Linear", "In")
         fr.update(extra)
     todos = sorted(set().union(*porHueso.values()))
-    if tiene_ik(ob):
+    if ik_prendido(ob):
         # las piernas se mueven con el IK (sin claves propias): se hornean en cada frame con clave de lo que sea
         for n in PIERNAS:
             porHueso[n] = set(todos)
