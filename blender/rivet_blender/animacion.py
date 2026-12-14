@@ -1247,6 +1247,10 @@ def enfocar(obs):
                     r3 = ar.spaces.active.region_3d
                     r3.view_location = c + Vector((0, 0, 1.5))
                     r3.view_distance = 9 + 3 * (len(pts) - 1)
+                    sh = ar.spaces.active.shading
+                    if any(r6ik.es_rig(o) for o in obs if o is not None) and sh.type == "SOLID":
+                        # el rig R6 trae su textura (R61Tex): que se vea sin tener que cambiar la vista
+                        sh.color_type = "TEXTURE"
                     ar.tag_redraw()
     except Exception:  # noqa: BLE001 — en segundo plano no hay vista
         pass
