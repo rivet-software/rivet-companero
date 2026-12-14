@@ -304,7 +304,7 @@ def poner_formas(ob):
                 lado = 1.0 if J[L] > 0 else -1.0
                 centro = lado * max(0.0, ext[L] - min(0.45, ext[L] * 0.35))
             h = min(0.16, ext[L] * 0.3)
-            a0, a1 = ext[otros[0]] * 1.25 + 0.06, ext[otros[1]] * 1.25 + 0.06
+            a0, a1 = ext[otros[0]] + 0.05, ext[otros[1]] + 0.05  # pegada a la parte (como el rig R6 IK)
             for (sl, s0, s1) in [(-1, -1, -1), (-1, 1, -1), (-1, 1, 1), (-1, -1, 1), (1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)]:
                 v = [0.0, 0.0, 0.0]
                 v[L] = centro + sl * h
@@ -329,7 +329,7 @@ def poner_formas(ob):
             pass
         hechas += 1
     ob.data.show_names = False
-    ob["rivet_formas"] = 3  # sube este número si cambian las formas: los rigs viejos se ponen al día
+    ob["rivet_formas"] = 4  # sube este número si cambian las formas: los rigs viejos se ponen al día
     return hechas
 
 
@@ -434,7 +434,7 @@ def _rodilla(n):
     return "rivet rodilla · " + n
 
 
-IK_VERSION = 2
+IK_VERSION = 3
 
 
 def tiene_ik(ob):
@@ -630,9 +630,9 @@ def poner_ik(ob):
         for x in (_muslo(n), _espinilla(n), _bloque(n), _rodilla(n), n):
             ob.data.bones[x].hide = True
         ob.pose.bones[_pie(n)].rotation_mode = "QUATERNION"
-        # la placa como en rivet (Studio): bajo la suela, ancho+0.3 por fondo+0.45, 0.1 de grueso
-        tx, tz = tam_pierna[n][0] / 2 + 0.15, tam_pierna[n][2] / 2 + 0.225
-        _forma_ctrl(ob, _pie(n), [(x, y, z) for y in (-0.2, -0.1) for (x, z) in ((-tx, -tz), (tx, -tz), (tx, tz), (-tx, tz))],
+        # la placa como en rivet (Studio): pegada a la suela, 0.05 más ancha por lado, 0.18 de alto
+        tx, tz = tam_pierna[n][0] / 2 + 0.05, tam_pierna[n][2] / 2 + 0.05
+        _forma_ctrl(ob, _pie(n), [(x, y, z) for y in (-0.12, 0.06) for (x, z) in ((-tx, -tz), (tx, -tz), (tx, tz), (-tx, tz))],
                     list(_ARISTAS))
     ob.pose.bones[MAESTRO].rotation_mode = "QUATERNION"
     # el aro de "todo el personaje" como en rivet (Studio): en el piso, radio max(3.4, 0.8 x lo ancho)
@@ -771,7 +771,7 @@ def recibir(d):
             res["nuevos"].append(ob.name)
         else:
             res["emparejados"].append(ob.name)
-            if ob.get("rivet_formas") != 3:
+            if ob.get("rivet_formas") != 4:
                 try:
                     poner_formas(ob)
                     for o in ob.children:
