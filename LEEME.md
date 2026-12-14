@@ -38,7 +38,10 @@ Instálalo en Blender 4.2 o más nuevo: Edit › Preferences › Get Extensions 
 El panel sale en la vista 3D › barra lateral (N) › pestaña rivet. En rivet: Entregar › Blender en vivo.
 
 - Mandar tu toma a Blender, traerla de regreso, o "En vivo" (llega sola cada vez que cambias una clave).
-- Armar en Studio tu rig de Blender (+ › Rig de Blender): huesos, controles con su forma, IK y límites.
+- Armar en Studio tu rig de Blender (+ › Rig de Blender): huesos, controles con su forma, IK (también de cadena larga),
+  límites y drivers sencillos (giran igual que en Blender).
+- Tu malla de verdad: en Blender, rivet › Exportar malla para Studio (.fbx); en Studio, Import 3D y
+  Entregar › Blender en vivo › Poner la malla elegida en su rig. Se alinea sola y cada hueso sigue a su parte.
 - Vestir con lo de Studio: el glTF/OBJ que exportas de Studio se pega a los huesos (solo lo que Roblox deja exportar).
 
 `blender/BlenderVivo.lua` es la copia del módulo del plugin que habla con el addon.

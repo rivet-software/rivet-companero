@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "rivet_blender"
-version = "1.0.0"
+version = "1.1.0"
 name = "rivet para Blender"
 tagline = "Conecta Blender con rivet, el animador de Roblox Studio"
 maintainer = "rivet"
@@ -15,3 +15,4 @@ tags = ["Animation", "Import-Export", "Rigging"]
 
 [permissions]
 network = "Solo habla con rivet en tu compu (127.0.0.1), nunca internet"
+files = "Lee lo que exportas de Studio y guarda el .fbx de tu malla"

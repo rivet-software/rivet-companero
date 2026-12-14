@@ -2,16 +2,17 @@
 #   · rivet manda una toma -> aquí sale como Armature (o se pone en el que ya estaba emparejado) en una acción nueva.
 #   · Animas en Blender -> rivet la trae de regreso (con un botón o "en vivo": cada vez que cambias una clave).
 #   · Exportar un rig tuyo (huesos, controles, IK y restricciones) para armarlo en Roblox Studio.
+#   · Exportar tu malla de verdad (.fbx) para el importador 3D de Studio: rivet la pega a ese rig.
 # El panel está en la vista 3D: barra lateral (N) › pestaña "rivet".
 import os
 import bpy
 
-from . import servidor, animacion, rig, vestir
+from . import servidor, animacion, rig, vestir, malla
 
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 0, 0),
+    "version": (1, 1, 0),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -152,6 +153,8 @@ class RIVET_PT_panel(bpy.types.Panel):
         L.label(text="Tu rig para Roblox Studio:")
         L.operator("rivet.exportar_rig", icon="ARMATURE_DATA")
         L.label(text="Elige el Armature y en rivet: + › Rig de Blender")
+        L.operator("rivet.exportar_malla", icon="EXPORT")
+        L.label(text="En Studio: Import 3D, y en rivet: Poner la malla")
 
 
 class RIVET_OT_copiar(bpy.types.Operator):
@@ -211,6 +214,35 @@ class RIVET_OT_exportar_rig(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class RIVET_OT_exportar_malla(bpy.types.Operator):
+    bl_idname = "rivet.exportar_malla"
+    bl_label = "Exportar malla para Studio…"
+    bl_description = ("Guarda tu personaje (malla y huesos que deforman) en un .fbx listo para el importador 3D de Roblox Studio. "
+                      "En rivet, la malla se pega sola a tu rig de Blender")
+    filepath: bpy.props.StringProperty(subtype="FILE_PATH")
+    filter_glob: bpy.props.StringProperty(default="*.fbx", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        arm = malla.armadura(context)
+        nombre = bpy.path.clean_name(arm.name if arm else "personaje")
+        carpeta = os.path.dirname(bpy.data.filepath) if bpy.data.filepath else os.path.expanduser("~")
+        self.filepath = os.path.join(carpeta, nombre + "_roblox.fbx")
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        try:
+            r = malla.exportar(malla.armadura(context), self.filepath)
+        except Exception as e:  # noqa: BLE001
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        txt = "Listo: %d mallas y %d huesos en %s. En Studio: Import 3D (escala: Stud)" % (r["mallas"], r["huesos"], os.path.basename(r["archivo"]))
+        if r["avisos"]:
+            txt += ". Ojo: " + "; ".join(r["avisos"])
+        self.report({"WARNING"} if r["avisos"] else {"INFO"}, txt)
+        return {"FINISHED"}
+
+
 class RIVET_OT_vestir(bpy.types.Operator):
     bl_idname = "rivet.vestir"
     bl_label = "Vestir con lo de Studio…"
@@ -237,7 +269,7 @@ class RIVET_OT_vestir(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASES = (RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+CLASES = (RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
 
 
 def register():

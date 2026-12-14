@@ -3,9 +3,10 @@
 #   · huesos (en su pose de descanso, nunca la pose de ahora), papás, cuáles deforman y sus colecciones;
 #   · la forma de cada control (custom shape) simplificada, para dibujarla en Studio y agarrarla con el mouse;
 #   · restricciones (IK, copiar giro/posición/todo, mirar, límites, pegado a, armature…) con su objetivo e influencia;
-#   · drivers y shape keys (Roblox no tiene shape keys: se avisan para que sepas qué no pasa);
+#   · drivers (los sencillos ya convertidos a fórmula de rivet) y shape keys (solo pasan las de cara con nombre de Roblox);
 #   · las mallas como cajas por hueso (cada vértice cuenta para el hueso que más lo mueve).
 # Las medidas ya van en el espacio de Roblox (1 unidad = 1 stud, Y arriba).
+import re
 import bpy
 from mathutils import Vector, Matrix
 from .conversion import K, a_roblox
@@ -81,15 +82,134 @@ def _restriccion(pb, c):
     return d
 
 
+# ---------------------------------------------------------------- drivers sencillos -> fórmula de rivet
+# Un driver pasa si: mueve el giro (euler) de un hueso, lee UNA variable que es el giro o la posición local de otro
+# hueso del mismo Armature, y su fórmula usa solo números, + - * / ** y funciones comunes.
+# Ejes: el hueso de Blender va por su Y; en Studio su marco tiene ese Y en +Z (X -> -X, Y -> +Z, Z -> +Y).
+EJE_A_RIVET = {0: ("X", -1.0), 1: ("Z", 1.0), 2: ("Y", 1.0)}
+TIPO_A_RIVET = {"ROT_X": ("giroX", -1.0), "ROT_Y": ("giroZ", 1.0), "ROT_Z": ("giroY", 1.0),
+                "LOC_X": ("posX", -1.0), "LOC_Y": ("posZ", 1.0), "LOC_Z": ("posY", 1.0)}
+FUNCIONES = {"abs": ("abs(", ")"), "min": ("min(", ")"), "max": ("max(", ")"), "sqrt": ("sqrt(", ")"),
+             "floor": ("floor(", ")"), "ceil": ("ceil(", ")"), "round": ("round(", ")"), "clamp": ("clamp(", ")"),
+             "lerp": ("lerp(", ")"),
+             # rivet usa grados en sin/cos/tan; Blender, radianes
+             "sin": ("sin(57.29578*(", "))"), "cos": ("cos(57.29578*(", "))"), "tan": ("tan(57.29578*(", "))"),
+             "radians": ("(0.01745329*(", "))"), "degrees": ("(57.29578*(", "))")}
+_TOKEN = re.compile(r"\s*(?:(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+)|([A-Za-z_][A-Za-z0-9_]*)|(\*\*|[-+*/%(),]))")
+
+
+def _hueso_de_ruta(ruta):
+    m = re.match(r'^pose\.bones\["(.+?)"\]\.(\w+)$', ruta or "")
+    return (m.group(1), m.group(2)) if m else (None, None)
+
+
+def _formula(expr, var, k):
+    """La fórmula de Blender como fórmula de rivet. var se vuelve (k*x). Regresa None si usa algo que rivet no tiene."""
+    salida, pila, i = [], [], 0
+    expr = expr.strip()
+    while i < len(expr):
+        m = _TOKEN.match(expr, i)
+        if not m or m.end() == i:
+            return None
+        i = m.end()
+        num, nombre, op = m.groups()
+        if num is not None:
+            salida.append(num if "e" not in num.lower() else ("%.10f" % float(num)))
+        elif nombre is not None:
+            sig = _TOKEN.match(expr, i)
+            llama = sig is not None and sig.group(3) == "("
+            if nombre == var and not llama:
+                salida.append("(%s*x)" % repr(round(k, 8)))
+            elif nombre == "pi" and not llama:
+                salida.append("pi")
+            elif llama and nombre in FUNCIONES:
+                ab, cierra = FUNCIONES[nombre]
+                salida.append(ab)
+                pila.append(cierra)
+                i = sig.end()
+            else:
+                return None
+        elif op == "(":
+            salida.append("(")
+            pila.append(")")
+        elif op == ")":
+            if not pila:
+                return None
+            salida.append(pila.pop())
+        elif op == "**":
+            salida.append("^")
+        else:
+            salida.append(op)
+    if pila:
+        return None
+    return "".join(salida)
+
+
+def _driver_a_rivet(ob, fc):
+    dr = fc.driver
+    hueso, prop = _hueso_de_ruta(fc.data_path)
+    if not hueso or hueso not in ob.pose.bones:
+        return None, "no mueve un hueso"
+    if prop != "rotation_euler":
+        return None, "mueve %s (rivet solo gira con fórmulas)" % prop
+    if len(dr.variables) != 1:
+        return None, "usa %d variables (rivet usa una)" % len(dr.variables)
+    v = dr.variables[0]
+    t = v.targets[0] if v.targets else None
+    fuente, tipo = None, None
+    if v.type == "TRANSFORMS" and t:
+        if t.id != ob or not t.bone_target:
+            return None, "lee algo que no es un hueso de este rig"
+        if t.transform_space not in ("LOCAL_SPACE", "TRANSFORM_SPACE"):
+            return None, "lee el hueso en el espacio del mundo"
+        fuente, tipo = t.bone_target, t.transform_type
+    elif v.type == "SINGLE_PROP" and t and t.id == ob:
+        m = re.match(r'^pose\.bones\["(.+?)"\]\.(rotation_euler|location)\[(\d)\]$', t.data_path or "")
+        if not m:
+            return None, "lee una propiedad que rivet no mide"
+        fuente = m.group(1)
+        tipo = ("ROT_" if m.group(2) == "rotation_euler" else "LOC_") + "XYZ"[int(m.group(3))]
+    else:
+        return None, "lee algo que rivet no mide"
+    if fuente not in ob.pose.bones or tipo not in TIPO_A_RIVET:
+        return None, "lee %s" % (tipo or "otra cosa").lower()
+    if dr.type == "SCRIPTED":
+        expr = dr.expression
+    elif dr.type in ("AVERAGE", "SUM", "MIN", "MAX"):
+        expr = v.name
+    else:
+        return None, "tipo de driver %s" % dr.type
+    cantidad, sf = TIPO_A_RIVET[tipo]
+    k = sf * (0.01745329 if cantidad.startswith("giro") else 1.0)
+    f = _formula(expr, v.name, k)
+    if f is None:
+        return None, "la fórmula usa algo que rivet no tiene"
+    eje, sd = EJE_A_RIVET.get(fc.array_index, ("Y", 1.0))
+    texto = "%s*(%s)" % (repr(round(sd * 57.29578, 5)), f)
+    if len(texto) > 200:
+        return None, "la fórmula es muy larga"
+    return {"hueso": hueso, "eje": eje, "fuente": fuente, "cantidad": cantidad, "expr": texto}, None
+
+
 def _drivers(ob):
     l = []
     ad = ob.animation_data
     for fc in (ad.drivers if ad else []):
         dr = fc.driver
-        l.append({"ruta": fc.data_path, "expresion": dr.expression if dr.type == "SCRIPTED" else dr.type,
-                  "variables": [{"nombre": v.name, "tipo": v.type,
-                                 "objetivo": v.targets[0].id.name if v.targets and v.targets[0].id else "",
-                                 "hueso": v.targets[0].bone_target if v.targets else ""} for v in dr.variables]})
+        d = {"ruta": fc.data_path, "indice": fc.array_index, "expresion": dr.expression if dr.type == "SCRIPTED" else dr.type,
+             "variables": [{"nombre": v.name, "tipo": v.type,
+                            "objetivo": v.targets[0].id.name if v.targets and v.targets[0].id else "",
+                            "hueso": v.targets[0].bone_target if v.targets else ""} for v in dr.variables]}
+        d["hueso"] = _hueso_de_ruta(fc.data_path)[0] or fc.data_path
+        try:
+            r, motivo = _driver_a_rivet(ob, fc)
+        except Exception as e:  # noqa: BLE001
+            r, motivo = None, str(e)
+        if r:
+            d["rivet"] = r
+        else:
+            d["motivo"] = motivo
+        l.append(d)
     return l
 
 

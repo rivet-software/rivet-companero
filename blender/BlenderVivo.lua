@@ -4,7 +4,10 @@
   · BV.traer(toma, actor)      lo que animaste en Blender regresa a la toma (un solo Ctrl+Z).
   · BV.vivo(true)              cada que cambias una clave en Blender, rivet la trae sola.
   · BV.rig(armadura)           arma en Studio tu rig de Blender: partes, Motor6D, controles con su forma,
-                               IK / mirar / copiar giro / límites como restricciones de rivet.
+                               IK (también de cadena larga) / mirar / copiar giro / límites / drivers sencillos
+                               como restricciones de rivet.
+  · BV.mallaPoner(rig, malla)  tu malla de verdad (el .fbx que sacó el addon, importado en Studio) sobre ese rig:
+                               se alinea sola y cada Bone sigue a la parte que se llama igual.
   Seguridad: solo 127.0.0.1 (tu compu), con el código que te enseña el addon. Nada de internet.
   El descanso de cada articulación es la pose de antes de la toma (Li.poseOriginal), no la del frame de ahora:
   así mandar, animar en Blender y traer de regreso cae siempre en el mismo lugar.
@@ -611,6 +614,9 @@ function BV.armarRig(d, op)
 			end
 			inf.controles += 1
 		end
+		-- su descanso y su largo, para la malla de verdad y el IK de cadena
+		mo:SetAttribute("rivetC1", mo.C1)
+		p:SetAttribute("rivetLargo", largo)
 		return p
 	end
 	for i, h in ipairs(d.huesos or {}) do
@@ -623,13 +629,38 @@ function BV.armarRig(d, op)
 	m:SetAttribute("rivetShapeKeys", #(d.shape_keys or {}))
 	m.Parent = op.padre or workspace
 	-- lo que Blender tiene y no pasa: se dice claro
-	if #(d.shape_keys or {}) > 0 then table.insert(inf.fuera, ("%d caras (shape keys): Roblox no tiene"):format(#d.shape_keys)) end
-	if #(d.drivers or {}) > 0 then table.insert(inf.fuera, ("%d drivers: hazlos con Restricciones › fórmula"):format(#d.drivers)) end
+	inf.caras = BV.carasDe(d.shape_keys)
+	if #inf.caras.mal > 0 then
+		local l = {}
+		for i = 1, math.min(4, #inf.caras.mal) do l[i] = inf.caras.mal[i] end
+		table.insert(inf.fuera, ("%d caras (shape keys) sin nombre de Roblox: %s%s"):format(#inf.caras.mal, table.concat(l, ", "), #inf.caras.mal > 4 and "…" or ""))
+	end
 	inf.modelo = m
 	inf.motorDe = motorDe
 	inf.parteDe = parteDe
 	if rec then ChangeHistoryService:FinishRecording(rec, Enum.FinishRecordingOperation.Commit) end
 	return m, inf
+end
+
+-- shape keys: Roblox solo las usa en cabezas dinámicas y con los nombres de sus controles de cara (FaceControls).
+-- Regresa { bien = {nombres de Roblox}, mal = {nombres que hay que cambiar} }
+function BV.carasDe(lista)
+	local validos = {}
+	local okC, Ca = pcall(function() return require(script.Parent:FindFirstChild("Cara")) end)
+	if okC and type(Ca) == "table" then
+		for _, g in ipairs(Ca.GRUPOS or {}) do
+			for _, c in ipairs(g.controles or {}) do if type(c[1]) == "string" then validos[c[1]:lower()] = c[1] end end
+		end
+	end
+	local bien, mal, visto = {}, {}, {}
+	for _, k in ipairs(lista or {}) do
+		local n = tostring(k.nombre or "")
+		if n ~= "" and not visto[n] then
+			visto[n] = true
+			if validos[n:lower()] then table.insert(bien, validos[n:lower()]) else table.insert(mal, n) end
+		end
+	end
+	return { bien = bien, mal = mal }
 end
 
 local NOMBRE_R = { IK = "alcanzar (IK)", LIMIT_ROTATION = "límite de giro", COPY_ROTATION = "copiar giro", DAMPED_TRACK = "mirar",
@@ -644,12 +675,15 @@ function BV.restricciones(m, d, inf)
 	local hechas, fuera = {}, {}
 	if not Rs then
 		for _, c in ipairs(d.restricciones or {}) do table.insert(fuera, nombreR(c)) end
+		for _, dr in ipairs(d.drivers or {}) do table.insert(fuera, tostring(dr.hueso or dr.ruta) .. " · driver") end
 		return hechas, fuera
 	end
 	local function parte(objetivo, sub)
 		if sub and sub ~= "" then return inf.parteDe[sub] end
 		return nil
 	end
+	local papaDe, porNombre = {}, {}
+	for _, h in ipairs(d.huesos or {}) do papaDe[h.n] = h.papa porNombre[h.n] = h end
 	for _, c in ipairs(d.restricciones or {}) do
 		local mo = inf.motorDe[c.hueso]
 		local ok, r = false, nil
@@ -657,8 +691,22 @@ function BV.restricciones(m, d, inf)
 			table.insert(fuera, nombreR(c) .. " (apagada)")
 		elseif not mo then
 			table.insert(fuera, nombreR(c))
-		elseif c.tipo == "IK" and (c.cadena == 2 or c.cadena == 0 or c.cadena == nil) and parte(c.objetivo, c.sub) then
-			ok, r = pcall(Rs.alcanzar, m, mo, parte(c.objetivo, c.sub))
+		elseif c.tipo == "IK" and parte(c.objetivo, c.sub) then
+			-- la cadena: el hueso del IK y sus papás (cadena 0 = hasta la raíz)
+			local mots, nombre = {}, c.hueso
+			local largo = (c.cadena and c.cadena > 0) and c.cadena or 12
+			while nombre and inf.motorDe[nombre] and #mots < largo do
+				table.insert(mots, 1, inf.motorDe[nombre])
+				nombre = papaDe[nombre]
+			end
+			local h = porNombre[c.hueso]
+			local L = h and tonumber(h.largo) or 1
+			local punta = (mo.C1 * CFrame.new(0, 0, L)).Position -- la cola del hueso (en Studio va por +Z de su marco)
+			if #mots >= 2 then
+				ok, r = pcall(Rs.cadena, m, mots, parte(c.objetivo, c.sub), { punta = punta })
+			else
+				ok, r = pcall(Rs.alcanzar, m, mo, parte(c.objetivo, c.sub))
+			end
 		elseif (c.tipo == "DAMPED_TRACK" or c.tipo == "TRACK_TO" or c.tipo == "LOCKED_TRACK") and parte(c.objetivo, c.sub) then
 			ok, r = pcall(Rs.mirar, m, mo, parte(c.objetivo, c.sub))
 		elseif c.tipo == "COPY_ROTATION" and parte(c.objetivo, c.sub) then
@@ -674,7 +722,22 @@ function BV.restricciones(m, d, inf)
 		if ok and r then
 			table.insert(hechas, nombreR(c))
 		elseif not c.apagada and mo then
-			table.insert(fuera, nombreR(c) .. (c.tipo == "IK" and c.cadena and c.cadena > 2 and " (cadena de " .. c.cadena .. ")" or ""))
+			table.insert(fuera, nombreR(c))
+		end
+	end
+	-- drivers sencillos (el addon ya los dejó como fórmula de rivet, en los ejes del hueso)
+	for _, dr in ipairs(d.drivers or {}) do
+		local x = dr.rivet
+		local mo = x and inf.motorDe[x.hueso]
+		local src = x and inf.parteDe[x.fuente]
+		local ok, r = false, nil
+		if mo and src then
+			ok, r = pcall(Rs.formula, m, mo, { expr = x.expr, fuente = src, cantidad = x.cantidad, destino = "giro", eje = x.eje, propios = true })
+		end
+		if ok and r then
+			table.insert(hechas, x.hueso .. " · driver")
+		else
+			table.insert(fuera, tostring(dr.hueso or dr.ruta) .. " · driver" .. (dr.motivo and (" (" .. dr.motivo .. ")") or ""))
 		end
 	end
 	return hechas, fuera
@@ -698,6 +761,267 @@ function BV.rig(armadura, op)
 	if op.nombre == nil then op.nombre = d.nombre end
 	local m, inf = BV.armarRig(d, op)
 	return true, m, inf, d
+end
+
+---------------------------------------------------------------- tu malla de verdad sobre el rig
+-- En Blender: rivet › Exportar malla para Studio (un .fbx). En Studio: Import 3D. Esa malla trae Bones que se llaman
+-- igual que las partes del rig: aquí se alinea sola (tamaño, giro y lugar) y cada Bone sigue a su parte.
+-- El rig queda invisible (lo sigues agarrando igual); todo se quita con BV.mallaQuitar.
+BV.vinculosMalla = {}
+local function c1Descanso(mo)
+	local c = mo:GetAttribute("rivetC1")
+	if typeof(c) == "CFrame" then return c end
+	local Li = E and E.Linea
+	local ok, v = pcall(function() return Li and Li.poseOriginal and Li.poseOriginal(mo, "C1") end)
+	if ok and typeof(v) == "CFrame" then return v end
+	return mo.C1
+end
+local function motoresPorNombre(rig)
+	local t = {}
+	for _, d in ipairs(rig:GetDescendants()) do
+		if d:IsA("Motor6D") and d.Part1 and d.Part0 and not t[d.Part1.Name] then t[d.Part1.Name] = d end
+	end
+	return t
+end
+-- dónde está cada parte del rig según sus motores (en descanso, o como está ahora)
+local function mundoRig(rig, descanso)
+	local motDe = {}
+	for _, d in ipairs(rig:GetDescendants()) do if d:IsA("Motor6D") and d.Part1 and d.Part0 then motDe[d.Part1] = d end end
+	local memo = {}
+	local function w(p, n)
+		if memo[p] then return memo[p] end
+		local mo = motDe[p]
+		local r
+		if not mo or (n or 0) > 64 then
+			r = p.CFrame
+		else
+			local c1 = descanso and c1Descanso(mo) or mo.C1
+			r = w(mo.Part0, (n or 0) + 1) * mo.C0 * (descanso and CFrame.identity or mo.Transform) * c1:Inverse()
+		end
+		memo[p] = r
+		return r
+	end
+	return w, motDe
+end
+-- los 24 giros de 90° (la malla puede llegar volteada según cómo se importó)
+local GIROS = {}
+do
+	local ejes = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis, -Vector3.xAxis, -Vector3.yAxis, -Vector3.zAxis }
+	for _, a in ipairs(ejes) do
+		for _, b in ipairs(ejes) do
+			if math.abs(a:Dot(b)) < 0.5 then table.insert(GIROS, CFrame.fromMatrix(Vector3.zero, a, b, a:Cross(b))) end
+		end
+	end
+	table.sort(GIROS, function(x, y) return (x.XVector - Vector3.xAxis).Magnitude + (x.YVector - Vector3.yAxis).Magnitude
+		< (y.XVector - Vector3.xAxis).Magnitude + (y.YVector - Vector3.yAxis).Magnitude end)
+end
+local function huesosDe(malla)
+	local t = {}
+	for _, d in ipairs(malla:GetDescendants()) do if d:IsA("Bone") then table.insert(t, d) end end
+	return t
+end
+function BV.rigDeMalla(malla)
+	local ov = malla and malla:FindFirstChild("rivetRig")
+	return ov and ov:IsA("ObjectValue") and ov.Value or nil
+end
+-- las mallas puestas en este rig
+function BV.mallasDe(rig)
+	local t = {}
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("ObjectValue") and d.Name == "rivetRig" and d.Value == rig and d.Parent then table.insert(t, d.Parent) end
+	end
+	return t
+end
+-- el rig de Blender que más huesos comparte con esta malla
+function BV.rigParaMalla(malla)
+	local nombres = {}
+	for _, b in ipairs(huesosDe(malla)) do nombres[b.Name] = true end
+	local mejor, n = nil, 1
+	for _, m in ipairs(workspace:GetDescendants()) do
+		if m:IsA("Model") and m ~= malla and m:GetAttribute("rivetBlender") then
+			local k = 0
+			for nombre in pairs(motoresPorNombre(m)) do if nombres[nombre] then k += 1 end end
+			if k > n then mejor, n = m, k end
+		end
+	end
+	return mejor
+end
+function BV.mallaVincular(malla)
+	if BV.vinculosMalla[malla] then for _, c in ipairs(BV.vinculosMalla[malla]) do c:Disconnect() end BV.vinculosMalla[malla] = nil end
+	local rig = BV.rigDeMalla(malla)
+	if not (rig and rig.Parent and malla.Parent) then return 0 end
+	local mots = motoresPorNombre(rig)
+	local lista = {}
+	for _, b in ipairs(huesosDe(malla)) do
+		local off, mo = b:GetAttribute("rivetOff"), mots[b.Name]
+		if typeof(off) == "CFrame" and mo then table.insert(lista, { b = b, mo = mo, off = off, c1 = c1Descanso(mo) }) end
+	end
+	local prof = {}
+	for _, x in ipairs(lista) do local n, p = 0, x.b.Parent while p and p:IsA("Bone") do n += 1 p = p.Parent end prof[x] = n end
+	table.sort(lista, function(a, b) return prof[a] < prof[b] end)
+	local pendiente = false
+	local function pasar()
+		pendiente = false
+		if not (rig.Parent and malla.Parent) then return end
+		local w = mundoRig(rig, false)
+		local mundo = {}
+		local function mundoHueso(b)
+			if mundo[b] then return mundo[b] end
+			local p = b.Parent
+			local base = (p and p:IsA("Bone") and mundoHueso(p)) or (p and p:IsA("BasePart") and p.CFrame) or CFrame.identity
+			local r = base * b.CFrame * b.Transform
+			mundo[b] = r
+			return r
+		end
+		for _, x in ipairs(lista) do
+			local b = x.b
+			if b.Parent and x.mo.Part1 then
+				local meta = w(x.mo.Part1) * x.c1 * x.off
+				local p = b.Parent
+				local base = (p:IsA("Bone") and mundoHueso(p)) or (p:IsA("BasePart") and p.CFrame) or CFrame.identity
+				local t = (base * b.CFrame):ToObjectSpace(meta)
+				if b.Transform ~= t then b.Transform = t end
+				mundo[b] = meta
+			end
+		end
+	end
+	local function pedir()
+		if pendiente then return end
+		pendiente = true
+		task.defer(pasar)
+	end
+	local cs = {}
+	for _, d in ipairs(rig:GetDescendants()) do
+		if d:IsA("Motor6D") then
+			table.insert(cs, d:GetPropertyChangedSignal("C1"):Connect(pedir))
+			table.insert(cs, d:GetPropertyChangedSignal("C0"):Connect(pedir))
+		end
+	end
+	local raiz = rig:FindFirstChild("HumanoidRootPart") or rig.PrimaryPart
+	if raiz then table.insert(cs, raiz:GetPropertyChangedSignal("CFrame"):Connect(pedir)) end
+	local function fuera()
+		if not (rig.Parent and malla.Parent) then
+			for _, c in ipairs(cs) do c:Disconnect() end
+			BV.vinculosMalla[malla] = nil
+		end
+	end
+	table.insert(cs, malla.AncestryChanged:Connect(fuera))
+	table.insert(cs, rig.AncestryChanged:Connect(fuera))
+	BV.vinculosMalla[malla] = cs
+	pasar()
+	BV._pasarMalla = BV._pasarMalla or setmetatable({}, { __mode = "k" })
+	BV._pasarMalla[malla] = pasar
+	return #lista
+end
+-- pone la malla en el rig. Regresa ok, info { huesos, sinPareja = {nombres}, escala, error medio } o false, motivo
+function BV.mallaPoner(rig, malla)
+	if not (malla and malla.Parent) then return false, "Elige en el Explorer la malla que importaste" end
+	if malla:IsA("BasePart") then malla = malla:FindFirstAncestorOfClass("Model") or malla end
+	if not malla:IsA("Model") then return false, "Elige el modelo de la malla que importaste" end
+	rig = rig or BV.rigParaMalla(malla)
+	if not (rig and rig.Parent) then return false, "No encontré tu rig de Blender en el lugar: ármalo primero (+ › Rig de Blender)" end
+	if malla == rig or malla:IsDescendantOf(rig) or rig:IsDescendantOf(malla) then return false, "Elige la malla importada, no el rig" end
+	local huesos = huesosDe(malla)
+	if #huesos == 0 then return false, "Esa malla no trae huesos: sácala de Blender con rivet › Exportar malla para Studio" end
+	if BV.rigDeMalla(malla) then BV.mallaQuitar(malla) end
+	local mots = motoresPorNombre(rig)
+	local pares, sinPareja = {}, {}
+	for _, b in ipairs(huesos) do
+		pcall(function() b.Transform = CFrame.identity end)
+		if mots[b.Name] then table.insert(pares, { b = b, mo = mots[b.Name] }) else table.insert(sinPareja, b.Name) end
+	end
+	if #pares < 2 then return false, ("Los huesos de la malla no se llaman como las partes de %s"):format(rig.Name) end
+	local rec = ChangeHistoryService:TryBeginRecording("rivet: malla de verdad")
+	local wR = mundoRig(rig, true)
+	local function puntos()
+		local A, B = {}, {}
+		for i, x in ipairs(pares) do
+			A[i] = x.b.WorldPosition
+			B[i] = (wR(x.mo.Part1) * c1Descanso(x.mo)).Position
+		end
+		return A, B
+	end
+	local function centro(t) local c = Vector3.zero for _, v in ipairs(t) do c += v end return c / #t end
+	-- 1) tamaño
+	local A, B = puntos()
+	local ca, cb = centro(A), centro(B)
+	local sa, sb = 0, 0
+	for i = 1, #A do sa += (A[i] - ca).Magnitude ^ 2 sb += (B[i] - cb).Magnitude ^ 2 end
+	local s = (sa > 1e-8 and sb > 1e-8) and math.sqrt(sb / sa) or 1
+	if math.abs(s - 1) > 1e-3 then
+		pcall(function() malla:ScaleTo(malla:GetScale() * s) end)
+		A = puntos()
+		ca = centro(A)
+	end
+	-- 2) giro (de 90 en 90) y lugar
+	local mejor, err = CFrame.identity, math.huge
+	for _, Q in ipairs(GIROS) do
+		local e = 0
+		for i = 1, #A do e += ((Q * (A[i] - ca)) - (B[i] - cb)).Magnitude ^ 2 end
+		if e < err - 1e-6 then mejor, err = Q, e end
+	end
+	local T = CFrame.new(cb) * mejor * CFrame.new(-ca)
+	malla:PivotTo(T * malla:GetPivot())
+	A = puntos()
+	local suma, tam = 0, math.sqrt(sb / #B)
+	for i = 1, #A do suma += (A[i] - B[i]).Magnitude end
+	local errMedio = suma / #A
+	-- 3) cada Bone recuerda dónde está respecto a su parte del rig (en descanso)
+	for _, x in ipairs(pares) do
+		if typeof(x.mo:GetAttribute("rivetC1")) ~= "CFrame" then x.mo:SetAttribute("rivetC1", c1Descanso(x.mo)) end
+		local J = wR(x.mo.Part1) * c1Descanso(x.mo)
+		x.b:SetAttribute("rivetOff", J:ToObjectSpace(x.b.WorldCFrame))
+	end
+	local ov = Instance.new("ObjectValue")
+	ov.Name = "rivetRig"
+	ov.Value = rig
+	ov.Parent = malla
+	malla:SetAttribute("rivetMallaDe", rig.Name)
+	-- el rig se vuelve invisible (se sigue agarrando); la malla no estorba al hacer clic
+	for _, p in ipairs(rig:GetDescendants()) do
+		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency < 1 then
+			p:SetAttribute("rivetTranspAntes", p.Transparency)
+			p.Transparency = 1
+		end
+	end
+	for _, p in ipairs(malla:GetDescendants()) do
+		if p:IsA("BasePart") then
+			p:SetAttribute("rivetConsultaAntes", p.CanQuery)
+			p.Anchored = true
+			p.CanQuery = false
+		end
+	end
+	local n = BV.mallaVincular(malla)
+	if rec then ChangeHistoryService:FinishRecording(rec, Enum.FinishRecordingOperation.Commit) end
+	return true, { huesos = n, sinPareja = sinPareja, escala = s, error = errMedio, tam = tam, malla = malla, rig = rig,
+		alineada = errMedio <= math.max(0.05, tam * 0.15) }
+end
+function BV.mallaQuitar(malla)
+	if BV.vinculosMalla[malla] then for _, c in ipairs(BV.vinculosMalla[malla]) do c:Disconnect() end BV.vinculosMalla[malla] = nil end
+	local rig = BV.rigDeMalla(malla)
+	for _, b in ipairs(huesosDe(malla)) do
+		pcall(function() b.Transform = CFrame.identity end)
+		b:SetAttribute("rivetOff", nil)
+	end
+	for _, p in ipairs(malla:GetDescendants()) do
+		if p:IsA("BasePart") and p:GetAttribute("rivetConsultaAntes") ~= nil then
+			p.CanQuery = p:GetAttribute("rivetConsultaAntes")
+			p:SetAttribute("rivetConsultaAntes", nil)
+		end
+	end
+	-- el rig se vuelve a ver si ya no le queda otra malla
+	if rig and #BV.mallasDe(rig) <= 1 then
+		for _, p in ipairs(rig:GetDescendants()) do
+			if p:IsA("BasePart") and p:GetAttribute("rivetTranspAntes") ~= nil then
+				p.Transparency = p:GetAttribute("rivetTranspAntes")
+				p:SetAttribute("rivetTranspAntes", nil)
+			end
+		end
+	end
+	local ov = malla:FindFirstChild("rivetRig")
+	if ov then ov:Destroy() end
+	malla:SetAttribute("rivetMallaDe", nil)
+	return true
 end
 
 return BV
