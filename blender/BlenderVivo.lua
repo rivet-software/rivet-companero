@@ -268,7 +268,8 @@ function BV.datos(t, op)
 				local piezas = {}
 				local deHueso = {}
 				for i, x in ipairs(m:GetDescendants()) do
-					if x:IsA("BasePart") and x.Name ~= "HumanoidRootPart" and x.Transparency < 0.95 then
+					-- los accesorios (gorros, pelo) son mallas que no se pueden leer: como cajas tapaban la cabeza
+					if x:IsA("BasePart") and x.Name ~= "HumanoidRootPart" and x.Transparency < 0.95 and not x:FindFirstAncestorWhichIsA("Accoutrement") then
 						local h, base = huesoDe(x, 0, {})
 						if h then
 							-- dónde queda esta parte en la pose de descanso

@@ -245,14 +245,44 @@ def poner_formas(ob):
         if pb.name not in mejor:
             continue
         c = mejor[pb.name][1]
-        x, y, z = c["t"][0] / 2 * 1.12 + 0.03, c["t"][2] / 2 * 1.12 + 0.03, c["t"][1] / 2 * 1.12 + 0.03
-        esquinas = [(-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z), (-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)]
-        # de la caja (en el mundo de descanso) al espacio del hueso en descanso
-        m = (r0 @ pb.bone.matrix_local).inverted() @ de_roblox(c["cf"])
+        P = de_roblox(c["cf"])  # la parte en el mundo de descanso; sus ejes: X ancho, Y fondo, Z alto
+        ext = [c["t"][0] / 2, c["t"][2] / 2, c["t"][1] / 2]
+        # dónde está la articulación, vista desde la parte
+        J = P.inverted() @ (r0 @ pb.bone.head_local)
+        L = max(range(3), key=lambda i: ext[i] + (0.01 if i == 2 else 0))  # el eje largo (si empatan, el alto)
+        otros = [i for i in range(3) if i != L]
+        verts, aristas = [], []
+        if "head" in pb.name.lower() or "cabeza" in pb.name.lower():
+            # la cabeza: un aro alrededor
+            r = max(ext[otros[0]], ext[otros[1]]) * 1.35 + 0.1
+            for k in range(24):
+                v = [0.0, 0.0, 0.0]
+                v[otros[0]] = r * math.cos(k / 24 * math.tau)
+                v[otros[1]] = r * math.sin(k / 24 * math.tau)
+                v[L] = -ext[L] * 0.15
+                verts.append(v)
+                aristas.append((k, (k + 1) % 24))
+        else:
+            # brazos, piernas y torso: una banda alrededor, del lado de su articulación (como en los rigs a mano)
+            centro = 0.0
+            if abs(J[L]) > ext[L] * 0.3:
+                lado = 1.0 if J[L] > 0 else -1.0
+                centro = lado * max(0.0, ext[L] - min(0.45, ext[L] * 0.35))
+            h = min(0.16, ext[L] * 0.3)
+            a0, a1 = ext[otros[0]] * 1.25 + 0.06, ext[otros[1]] * 1.25 + 0.06
+            for (sl, s0, s1) in [(-1, -1, -1), (-1, 1, -1), (-1, 1, 1), (-1, -1, 1), (1, -1, -1), (1, 1, -1), (1, 1, 1), (1, -1, 1)]:
+                v = [0.0, 0.0, 0.0]
+                v[L] = centro + sl * h
+                v[otros[0]] = s0 * a0
+                v[otros[1]] = s1 * a1
+                verts.append(v)
+            aristas = list(_ARISTAS)
+        # de la parte (en el mundo de descanso) al espacio del hueso en descanso
+        m = (r0 @ pb.bone.matrix_local).inverted() @ P
         nombre = "rivet forma · %s · %s" % (ob.name, pb.name)
         me = bpy.data.meshes.get(nombre) or bpy.data.meshes.new(nombre)
         me.clear_geometry()
-        me.from_pydata([tuple(m @ Vector(e)) for e in esquinas], _ARISTAS, [])
+        me.from_pydata([tuple(m @ Vector(e)) for e in verts], aristas, [])
         me.update()
         fo = bpy.data.objects.get(nombre) or bpy.data.objects.new(nombre, me)
         fo.data = me
