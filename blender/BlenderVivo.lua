@@ -822,7 +822,17 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 				else
 					ultVer = nil
 				end
-				local ok, r = BV.pedir(conPose and "/pose" or "/rev")
+				-- con WebSocket (addon 1.9) Blender avisa cuando algo cambia: mientras no avise, no se le pregunta
+				-- (solo una vez cada 1.5 s, para que sepa que rivet sigue ahí)
+				local ok, r
+				local r0 = BV._ultR
+				if conPose and r0 and BV.wsListo() and not BV._wsCambio and os.clock() - (BV._ultREn or 0) < 1.5 then
+					ok, r = true, { rev = BV._rev or r0.rev, frame = ultB or r0.frame, fps = r0.fps, toma = r0.toma, sintetico = true }
+				else
+					BV._wsCambio = false
+					ok, r = BV.pedir(conPose and "/pose" or "/rev")
+					if ok then BV._ultR, BV._ultREn = r, os.clock() else BV._ultR = nil end
+				end
 				-- Blender se bloqueó (rivet tardó en contestar): se vuelve a abrir, y se revisa si cambió algo
 				if ok and r.cerrado then abrirBlender(t) end
 				-- Blender tiene otra toma: no se trae nada a esta (se mezclarían) hasta que la mandes
@@ -887,7 +897,7 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 						end
 						-- la pose de Blender, si cambió desde la última vez (y no es la que rivet le acaba de mandar)
 						local okJ, firmaPose = pcall(HttpService.JSONEncode, HttpService, r.actores or {})
-						if okJ and firmaPose ~= ultPose and ultB == fB then
+						if okJ and not r.sintetico and firmaPose ~= ultPose and ultB == fB then
 							ultPose = firmaPose
 							if os.clock() >= verHasta then
 								pcall(BV.ponerPose, t, r)
@@ -915,6 +925,96 @@ function BV.conPose()
 	return ok and tonumber(info.version) and tonumber(info.version) >= 3 or false
 end
 function BV.enVivo() return BV._vivo == true end
+
+---------------------------------------------------------------- WebSocket: Blender le habla a rivet (addon 1.9)
+-- rivet abre UNA conexión a Blender (mismo 127.0.0.1:34875, así no hay permiso nuevo) y la deja abierta:
+--   · Blender avisa al momento cuando algo cambia (en vivo ya no se le pregunta a cada rato).
+--   · rivet le cuenta qué toma tiene abierta (aunque no esté guardada), y Blender puede pedir
+--     "trabajemos en vivo con esta toma": rivet pregunta quién manda (BV.alAbrirBlender).
+-- Si Studio no deja (versión vieja), todo sigue como antes, preguntando.
+BV.WS_URL = "ws://127.0.0.1:" .. BV.PUERTO .. "/ws"
+BV._wsListo = false
+BV._wsCambio = false
+function BV.wsListo() return BV._wsListo == true and BV._ws ~= nil end
+local function wsCerrar()
+	local c = BV._ws
+	BV._ws, BV._wsListo, BV._wsMandado = nil, false, nil
+	if c then pcall(function() c:Close() end) end
+end
+function BV.wsMandar(m)
+	local c = BV._ws
+	if not (c and BV._wsListo) then return false end
+	return (pcall(function() c:Send(HttpService:JSONEncode(m)) end))
+end
+function BV.infoRivet()
+	local Li = E and E.Linea
+	local t = Li and Li.toma and Li.toma()
+	local lugar = nil
+	pcall(function() lugar = require(script.Parent.Companero).lugar() end)
+	return { toma = t and nombreToma(t) or nil, sucia = t and t.sucia == true or false, vivo = BV._vivo == true, lugar = lugar, lugarNombre = game.Name }
+end
+local function wsMensaje(txt)
+	local ok, m = pcall(HttpService.JSONDecode, HttpService, txt)
+	if not ok or type(m) ~= "table" then return end
+	if m.tipo == "listo" then
+		BV._wsListo = true
+		BV._wsMandado = nil
+	elseif m.tipo == "cambio" then
+		BV._wsCambio = true
+	elseif m.tipo == "abrir" then
+		if BV.alAbrirBlender then task.spawn(BV.alAbrirBlender, m) end
+	elseif m.tipo == "adios" then
+		wsCerrar()
+	end
+end
+-- se queda prendido mientras sigue() sea true (la ventana de rivet abierta)
+function BV.wsConectar(sigue)
+	BV._wsId = (BV._wsId or 0) + 1
+	local id = BV._wsId
+	task.spawn(function()
+		local proximo = 0
+		while BV._wsId == id and sigue() do
+			task.wait(0.5)
+			if not (BV._wsId == id and sigue()) then break end
+			if BV._ws == nil and os.clock() >= proximo and BV.codigo() then
+				proximo = os.clock() + 5
+				-- primero se pregunta si hay Blender con addon 1.9 (así no se intenta conectar a la nada)
+				local okH, info = BV.pedir("/hola")
+				if okH and (tonumber(info.version) or 0) >= 7 then
+					local okC, c = pcall(function()
+						return HttpService:CreateWebStreamClient(Enum.WebStreamClientType.WebSocket, { Url = BV.WS_URL })
+					end)
+					if not okC then
+						proximo = os.clock() + 120 -- Studio no lo deja: se sigue como antes, preguntando
+						BV._wsNo = tostring(c)
+					else
+						BV._ws = c
+						c.Opened:Connect(function()
+							if BV._ws ~= c then return end
+							pcall(function()
+								c:Send(HttpService:JSONEncode({ tipo = "hola", codigo = BV.codigo(), rivet = BV.infoRivet() }))
+							end)
+						end)
+						c.MessageReceived:Connect(function(txt) if BV._ws == c then wsMensaje(txt) end end)
+						c.Error:Connect(function() if BV._ws == c then wsCerrar() end end)
+						c.Closed:Connect(function() if BV._ws == c then BV._ws, BV._wsListo = nil, false end end)
+						-- si no se abre en 5 s, se cierra y se vuelve a intentar
+						task.delay(5, function() if BV._ws == c and not BV._wsListo then wsCerrar() end end)
+					end
+				end
+			elseif BV.wsListo() then
+				-- rivet le cuenta a Blender qué toma tiene (solo cuando cambia)
+				local okI, txt = pcall(HttpService.JSONEncode, HttpService, BV.infoRivet())
+				if okI and txt ~= BV._wsMandado then
+					local m = BV.infoRivet()
+					m.tipo = "rivet"
+					if BV.wsMandar(m) then BV._wsMandado = txt end
+				end
+			end
+		end
+		if BV._wsId == id then wsCerrar() end
+	end)
+end
 
 ---------------------------------------------------------------- tu rig de Blender en Studio
 local IZQ = Color3.fromRGB(95, 140, 210)

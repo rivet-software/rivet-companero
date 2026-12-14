@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PUERTO = 34875
 MAX_CUERPO = 64 * 1024 * 1024
-VERSION = "6"
+VERSION = "7"
 
 estado = {"servidor": None, "hilo": None, "codigo": "", "error": "", "ultimo": "", "rev": 0, "aplicando": False}
 _cola = queue.Queue()
@@ -116,6 +116,9 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(500, {"ok": False, "error": str(e)})
 
     def do_GET(self):
+        if self.path.partition("?")[0] == "/ws":
+            from . import ws
+            return ws.aceptar(self)
         self.atender(None)
 
     def do_POST(self):
@@ -140,6 +143,8 @@ def codigo_nuevo():
 
 
 def prender(codigo):
+    from . import ws
+    ws.estado["codigo"] = codigo
     if estado["servidor"]:
         return True
     estado["codigo"] = codigo
@@ -165,3 +170,8 @@ def apagar():
         except Exception:
             pass
     estado.update(servidor=None, hilo=None)
+    try:
+        from . import ws
+        ws.apagar()
+    except Exception:
+        pass

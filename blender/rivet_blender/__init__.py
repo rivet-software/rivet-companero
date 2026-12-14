@@ -9,13 +9,13 @@ import time
 import zlib
 import bpy
 
-from . import servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas, blends
+from . import servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas, blends, ws
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
 # partes; si no, Blender se queda con las viejas en memoria
 if "_cargado" in globals():
     import importlib
-    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion, tomas, blends):
+    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion, tomas, blends, ws):
         if _m is not None:
             importlib.reload(_m)
 _cargado = True
@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 8, 0),
+    "version": (1, 9, 0),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -249,6 +249,17 @@ class RIVET_PT_panel(bpy.types.Panel):
                 L.label(text=S["error"], icon="ERROR")
             L.operator("rivet.prender", icon="PLAY")
         sesion.dibujar(L)
+        if ws.conectado():
+            rv = ws.estado.get("rivet") or {}
+            caja = L.box()
+            if rv.get("toma"):
+                caja.label(text="rivet: toma «%s»%s" % (rv["toma"], " (sin guardar)" if rv.get("sucia") else ""), icon="LINKED")
+            else:
+                caja.label(text="rivet conectado (sin toma abierta)", icon="LINKED")
+            if rv.get("vivo"):
+                caja.label(text="En vivo", icon="REC")
+            else:
+                caja.operator("rivet.en_vivo", icon="PLAY")
         L.separator()
         L.label(text="Sin internet o sin Studio:")
         L.operator("rivet.abrir_toma", icon="FILE_FOLDER")
@@ -294,6 +305,8 @@ class RIVET_OT_nuevo(bpy.types.Operator):
         c = servidor.codigo_nuevo()
         guardar_codigo(c)
         S["codigo"] = c
+        ws.estado["codigo"] = c
+        ws.apagar()
         return {"FINISHED"}
 
 
@@ -405,6 +418,10 @@ def _items_tomas(self, context):
     # Blender pide que la lista viva fuera de la función (si no, los textos se pierden)
     global _tomas_items
     _tomas_items = []
+    rv = ws.estado.get("rivet") or {}
+    if ws.conectado() and rv.get("toma"):
+        _tomas_items.append(("__rivet__", "● Abierta en rivet ahora: %s%s" % (rv["toma"], " (sin guardar)" if rv.get("sucia") else ""),
+                             "La que tienes abierta en rivet: se abre su .blend y entran los dos en vivo", 999))
     for i, t in enumerate(tomas.lista()[:200]):
         cuando = time.strftime("%d/%m %H:%M", time.localtime(t["cuando"]))
         _tomas_items.append((t["ruta"], "%s  ·  %s" % (t["toma"], cuando), "Lugar: %s" % t["lugar"], i))
@@ -429,13 +446,60 @@ class RIVET_OT_abrir_toma(bpy.types.Operator):
     def execute(self, context):
         if not self.toma:
             return {"CANCELLED"}
+        if self.toma == "__rivet__":
+            rv = ws.estado.get("rivet") or {}
+            if not ws.conectado() or not rv.get("toma"):
+                self.report({"ERROR"}, "rivet ya no está conectado")
+                return {"CANCELLED"}
+            try:
+                blends.asegurar(str(rv.get("lugar") or ""), str(rv["toma"]))
+            except Exception as e:  # noqa: BLE001
+                self.report({"ERROR"}, str(e))
+                return {"CANCELLED"}
+            pedir_vivo()
+            self.report({"INFO"}, "Toma «%s»: elige en rivet quién manda y entran en vivo" % rv["toma"])
+            return {"FINISHED"}
         try:
             res, b = tomas.abrir(self.toma)
         except Exception as e:  # noqa: BLE001
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
+        rv = ws.estado.get("rivet") or {}
+        if ws.conectado() and rv.get("toma") == b.get("nombre"):
+            # rivet tiene abierta esta misma toma: se pregunta quién manda y entran en vivo
+            pedir_vivo()
+            self.report({"INFO"}, "Toma «%s»: elige en rivet quién manda y entran en vivo" % rv["toma"])
+            return {"FINISHED"}
         self.report({"INFO"}, "Toma «%s»: %d personaje(s), %d claves. Guarda tu .blend para no perderla" % (
             b.get("nombre", ""), len(res["nuevos"]) + len(res["emparejados"]), res["claves"]))
+        return {"FINISHED"}
+
+
+def pedir_vivo():
+    """Blender le dice a rivet: quiero trabajar en vivo con esta toma (rivet pregunta quién manda)."""
+    sc = bpy.context.scene
+    toma = sc.get("rivet_toma_vivo") or (blends.de_rivet() or ("", ""))[1]
+    hr = str(sc.get("rivet_huella_rivet") or "")
+    cambios = bool(hr) and str(huella(None)) != hr
+    guardado = time.strftime("%H:%M", time.localtime(os.path.getmtime(bpy.data.filepath))) if bpy.data.filepath and os.path.exists(bpy.data.filepath) else ""
+    return ws.enviar({"tipo": "abrir", "toma": str(toma or ""), "lugar": str(sc.get("rivet_lugar") or ""),
+                      "cambios": cambios, "guardado": guardado, "sinGuardar": bool(bpy.data.is_dirty)})
+
+
+class RIVET_OT_en_vivo(bpy.types.Operator):
+    bl_idname = "rivet.en_vivo"
+    bl_label = "Trabajar en vivo con rivet"
+    bl_description = "rivet te pregunta quién manda (lo de rivet o lo de aquí), los iguala y entran los dos en vivo"
+
+    @classmethod
+    def poll(cls, context):
+        return ws.conectado()
+
+    def execute(self, context):
+        if not pedir_vivo():
+            self.report({"ERROR"}, "rivet no está conectado")
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Elige en rivet quién manda")
         return {"FINISHED"}
 
 
@@ -493,7 +557,7 @@ class RIVET_OT_ik(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASES = (RIVET_preferencias, RIVET_OT_nueva_toma, RIVET_OT_abrir_toma, RIVET_OT_desbloquear, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+CLASES = (RIVET_preferencias, RIVET_OT_en_vivo, RIVET_OT_nueva_toma, RIVET_OT_abrir_toma, RIVET_OT_desbloquear, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
 
 
 @bpy.app.handlers.persistent
@@ -511,6 +575,32 @@ def _revisar():
     return sesion.revisar(huella)
 
 
+def _ws_tick():
+    try:
+        ws.atender()
+    except Exception as e:  # noqa: BLE001
+        print("rivet: ws", e)
+    return 0.03
+
+
+def _redibujar():
+    for w in bpy.context.window_manager.windows:
+        for a in w.screen.areas:
+            if a.type == "VIEW_3D":
+                a.tag_redraw()
+
+
+ws._al_rivet.append(_redibujar)
+ws._al_cerrar.append(_redibujar)
+
+
+@bpy.app.handlers.persistent
+def _al_cambiar(*_a):
+    # algo cambió en Blender (claves, pose, frame): se le avisa a rivet al instante (si no es rivet el que lo cambió)
+    if not servidor.estado.get("aplicando"):
+        ws.avisar_cambio()
+
+
 def register():
     for c in CLASES:
         bpy.utils.register_class(c)
@@ -520,6 +610,11 @@ def register():
         bpy.app.handlers.save_post.append(_al_guardar)
     if not bpy.app.timers.is_registered(_revisar):
         bpy.app.timers.register(_revisar, first_interval=2.0, persistent=True)
+    if not bpy.app.timers.is_registered(_ws_tick):
+        bpy.app.timers.register(_ws_tick, persistent=True)
+    for lista in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post):
+        if _al_cambiar not in lista:
+            lista.append(_al_cambiar)
     # se conecta solo al abrir Blender (sin internet: solo 127.0.0.1)
     if not bpy.app.background or os.environ.get("RIVET_PRUEBA"):
         servidor.prender(leer_codigo())
@@ -531,6 +626,12 @@ def unregister():
         bpy.app.timers.unregister(servidor.atender_cola)
     if bpy.app.timers.is_registered(_revisar):
         bpy.app.timers.unregister(_revisar)
+    if bpy.app.timers.is_registered(_ws_tick):
+        bpy.app.timers.unregister(_ws_tick)
+    for lista in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post):
+        for h in list(lista):
+            if getattr(h, "__name__", "") == "_al_cambiar" and getattr(h, "__module__", "") == __name__:
+                lista.remove(h)
     for h in list(bpy.app.handlers.save_post):
         if getattr(h, "__name__", "") == "_al_guardar" and getattr(h, "__module__", "") == __name__:
             bpy.app.handlers.save_post.remove(h)
