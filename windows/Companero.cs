@@ -289,6 +289,25 @@ static class Companero
                         Responder(s, 200, R("ok", true, "hay", true, "archivo", xs[xs.Length - 1], "blender", j));
                         return;
                     }
+                case "/blenderTomas":
+                    {
+                        // qué tomas de este lugar tienen algo guardado en Blender (rivet ve cuáles no tiene)
+                        string bl = Path.Combine(RESPALDOS, Limpio(v("lugar") ?? "lugar"));
+                        var lista = new List<object>();
+                        if (Directory.Exists(bl))
+                        {
+                            foreach (string dt in Directory.GetDirectories(bl).OrderBy(x => x, StringComparer.Ordinal))
+                            {
+                                string cb2 = Path.Combine(dt, "Blender");
+                                if (!Directory.Exists(cb2)) continue;
+                                string ult = Directory.GetFiles(cb2, "*.json").Select(f => Path.GetFileName(f)).OrderBy(x => x, StringComparer.Ordinal).LastOrDefault();
+                                if (ult != null) lista.Add(R("toma", Path.GetFileName(dt), "archivo", ult));
+                                if (lista.Count >= 200) break;
+                            }
+                        }
+                        Responder(s, 200, R("ok", true, "tomas", lista));
+                        return;
+                    }
                 case "/archivo":
                     {
                         string nombre = Limpio(v("nombre") ?? "archivo", 120);

@@ -340,7 +340,7 @@ function BV.datos(t, op)
 	-- el lugar: Blender guarda lo que animes en la misma carpeta del compañero que los respaldos de esta toma
 	local lugar = nil
 	pcall(function() lugar = require(script.Parent.Companero).lugar() end)
-	return { nombre = tostring(t.nombre), lugar = lugar, fps = t.fps or 60, largo = t.largo or 0, actores = actores, sueltos = sueltos }, res
+	return { nombre = tostring(t.nombre), lugar = lugar, lugarNombre = game.Name, fps = t.fps or 60, largo = t.largo or 0, actores = actores, sueltos = sueltos }, res
 end
 
 function BV.mandar(t, op)
@@ -540,6 +540,82 @@ function BV.traerGuardado(t, g)
 	if #nombres == 0 then return false, sinHueso[1] or "ninguno" end
 	BV.marcarVisto(t, g.archivo)
 	return true, total, nombres, sinHueso
+end
+
+-- tomas nuevas hechas en Blender (Nueva toma para rivet…) para este place, que rivet todavía no tiene
+local function modeloDe(nombre)
+	local x = workspace:FindFirstChild(nombre)
+	if x and x:IsA("Model") and x:FindFirstChildWhichIsA("Motor6D", true) then return x end
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("Model") and d.Name == nombre and d:FindFirstChildWhichIsA("Motor6D", true) then return d end
+	end
+	return nil
+end
+BV.modeloDe = modeloDe
+function BV.tomasNuevasBlender()
+	local Co = companero()
+	if not (Co and Co.codigo()) then return {} end
+	local ok, d = Co.pedir("/blenderTomas", { lugar = Co.lugar() })
+	if not (ok and type(d.tomas) == "table") then return {} end
+	local Toma = require(script.Parent.Toma)
+	local vs = vistos()
+	local out = {}
+	for _, x in ipairs(d.tomas) do
+		local okB, b = Co.pedir("/blender", { lugar = Co.lugar(), toma = tostring(x.toma) })
+		local bl = okB and b.hay and b.blender
+		local nombre = type(bl) == "table" and tostring(bl.toma or x.toma) or nil
+		if nombre and type(bl.actores) == "table" and not Toma.existe(nombre) and vs[Co.lugar() .. "|" .. nombre] ~= b.archivo then
+			local actores, faltan = {}, {}
+			for a in pairs(bl.actores) do
+				table.insert(actores, tostring(a))
+				if not modeloDe(tostring(a)) then table.insert(faltan, tostring(a)) end
+			end
+			table.sort(actores)
+			table.sort(faltan)
+			if #actores > 0 then
+				local cuando = tonumber(bl.cuando)
+				table.insert(out, { nombre = nombre, archivo = b.archivo, datos = bl, actores = actores, faltan = faltan,
+					cuando = cuando and os.date("%d/%m %H:%M", math.floor(cuando)) or "" })
+			end
+		end
+		if #out >= 12 then break end
+	end
+	return out
+end
+-- crea la toma en rivet con sus personajes (de tu escena, por nombre) y las claves de Blender.
+-- elegidos[actor] = modelo, para los que no están con ese nombre (si falta uno y tienes un modelo elegido en Studio, se usa ese)
+function BV.crearDesdeBlender(nt, elegidos)
+	local Li = E and E.Linea
+	if not (Li and nt) then return false, "rivet no está listo" end
+	elegidos = elegidos or {}
+	local modelos, faltan = {}, {}
+	for _, a in ipairs(nt.actores) do
+		local m = elegidos[a] or modeloDe(a)
+		if m then modelos[a] = m else table.insert(faltan, a) end
+	end
+	if #faltan == 1 then
+		local sel = game:GetService("Selection"):Get()[1]
+		local m = sel and (sel:IsA("Model") and sel or sel:FindFirstAncestorWhichIsA("Model"))
+		if m and m:FindFirstChildWhichIsA("Motor6D", true) then modelos[faltan[1]] = m faltan = {} end
+	end
+	if #faltan > 0 then return false, "faltan", faltan end
+	-- la toma que tenías abierta y sin guardar se queda como copia "(sin guardar)" (no se pierde)
+	if Li.sinGuardar and Li.sinGuardar() and Li.copiaRecuperacion then pcall(Li.copiaRecuperacion) end
+	local t, err = Li.nuevaToma(nt.nombre, { fps = tonumber(nt.datos.fps) or 60, largo = tonumber(nt.datos.largo) or 120 })
+	if not t then return false, err end
+	local total = 0
+	for _, a in ipairs(nt.actores) do
+		local m = modelos[a]
+		Li.agregarActor(m)
+		local d = nt.datos.actores[a]
+		d.actor = d.actor or a
+		local ok, n = BV.aplicar(t, d, { modelo = m, sinDeshacer = true })
+		if ok then total += n end
+	end
+	BV._mandada = nil
+	pcall(Li.guardarToma)
+	BV.marcarVisto(t, nt.archivo)
+	return true, total
 end
 
 ---------------------------------------------------------------- en vivo (para los dos lados)

@@ -230,6 +230,9 @@ class RIVET_PT_panel(bpy.types.Panel):
         L.separator()
         L.label(text="Sin internet o sin Studio:")
         L.operator("rivet.abrir_toma", icon="FILE_FOLDER")
+        L.operator("rivet.nueva_toma", icon="ADD")
+        if context.scene.get("rivet_toma_vivo"):
+            L.label(text="Toma: %s (Cmd+S la deja para rivet)" % context.scene["rivet_toma_vivo"], icon="SEQUENCE")
         ob = context.active_object
         if ob is not None and ob.type == "ARMATURE" and animacion.tiene_ik(ob):
             L.separator()
@@ -412,6 +415,46 @@ class RIVET_OT_abrir_toma(bpy.types.Operator):
         return {"FINISHED"}
 
 
+_lugares_items = []
+
+
+def _items_lugares(self, context):
+    global _lugares_items
+    _lugares_items = [(l, tomas.nombre_lugar(l), "Place de Roblox de donde vienen esos personajes") for l in tomas.lugares()] or [("", "Ninguno", "")]
+    return _lugares_items
+
+
+class RIVET_OT_nueva_toma(bpy.types.Operator):
+    bl_idname = "rivet.nueva_toma"
+    bl_label = "Nueva toma para rivet…"
+    bl_description = ("Empieza una toma nueva con tus personajes de rivet (cada uno en una acción nueva; la de antes se queda). "
+                      "Al guardar tu .blend, rivet la puede crear en su place aunque Blender esté cerrado")
+    bl_options = {"REGISTER", "UNDO"}
+    nombre: bpy.props.StringProperty(name="Nombre", default="Toma de Blender")
+    lugar: bpy.props.EnumProperty(name="Place", items=_items_lugares)
+
+    def invoke(self, context, event):
+        if not tomas.lugares():
+            self.report({"ERROR"}, "Primero manda un personaje desde rivet (o usa Abrir toma de rivet…): así se sabe de qué place es")
+            return {"CANCELLED"}
+        return context.window_manager.invoke_props_dialog(self)
+
+    def draw(self, context):
+        self.layout.prop(self, "nombre")
+        if len(tomas.lugares()) > 1:
+            self.layout.prop(self, "lugar")
+        self.layout.label(text="Personajes: " + ", ".join(a for (_o, a, l) in tomas.personajes() if l == (self.lugar or tomas.lugares()[0])))
+
+    def execute(self, context):
+        try:
+            ns = tomas.nueva(self.nombre, self.lugar or tomas.lugares()[0])
+        except Exception as e:  # noqa: BLE001
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Toma «%s» con %s. Anima y guarda (Cmd+S): rivet la crea en su place" % (self.nombre.strip(), ", ".join(ns)))
+        return {"FINISHED"}
+
+
 class RIVET_OT_ik(bpy.types.Operator):
     bl_idname = "rivet.ik"
     bl_label = "IK de piernas"
@@ -426,7 +469,7 @@ class RIVET_OT_ik(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASES = (RIVET_preferencias, RIVET_OT_abrir_toma, RIVET_OT_desbloquear, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+CLASES = (RIVET_preferencias, RIVET_OT_nueva_toma, RIVET_OT_abrir_toma, RIVET_OT_desbloquear, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
 
 
 @bpy.app.handlers.persistent

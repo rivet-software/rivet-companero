@@ -146,6 +146,7 @@ def guardar_para_rivet(huella_fn):
     tmp = os.path.join(c, nombre + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"v": 1, "toma": toma, "lugar": lugar, "cuando": ahora, "huella": h, "archivo_blend": bpy.data.filepath,
+                   "fps": sc.render.fps, "largo": sc.frame_end, "nueva": bool(sc.get("rivet_toma_nueva")),
                    "actores": actores}, f, ensure_ascii=False)
     os.replace(tmp, os.path.join(c, nombre))
     for x in sorted(x for x in os.listdir(c) if x.endswith(".json"))[:-GUARDAR]:
@@ -155,3 +156,50 @@ def guardar_para_rivet(huella_fn):
             pass
     _ultima[(lugar, toma)] = h
     return nombre
+
+
+# ---------------------------------------------------------------- toma nueva hecha en Blender
+def personajes():
+    """Los personajes de rivet de la escena: [(objeto, actor, lugar)]."""
+    out = []
+    for ob in bpy.data.objects:
+        a = ob.get("rivet_actor")
+        if ob.type == "ARMATURE" and a and not str(a).endswith("(viejo)"):
+            out.append((ob, str(a), ob.get("rivet_lugar") or bpy.context.scene.get("rivet_lugar")))
+    return out
+
+
+def lugares():
+    return sorted({l for (_o, _a, l) in personajes() if l})
+
+
+def nombre_lugar(lugar):
+    for (o, _a, l) in personajes():
+        if l == lugar and o.get("rivet_lugar_nombre"):
+            return "%s (%s)" % (o["rivet_lugar_nombre"], lugar)
+    return lugar
+
+
+def nueva(nombre, lugar):
+    """Una toma nueva para rivet con los personajes de ese place: cada uno empieza una acción vacía (la de antes se
+    queda guardada). Se manda a rivet al guardar el .blend."""
+    nombre = str(nombre).strip()
+    if not nombre:
+        raise ValueError("Ponle nombre a la toma")
+    obs = [(o, a) for (o, a, l) in personajes() if l == lugar]
+    if not obs:
+        raise ValueError("No hay personajes de rivet de ese place en la escena")
+    sc = bpy.context.scene
+    animacion.modo_objeto()
+    for o, a in obs:
+        animacion.accion_de_toma(o, nombre, "%s · %s" % (nombre, a), False)
+        o["rivet_toma"] = nombre
+        try:
+            animacion.asegurar_curvas(o)
+        except Exception:  # noqa: BLE001
+            pass
+    sc["rivet_toma_vivo"] = nombre
+    sc["rivet_lugar"] = lugar
+    sc["rivet_toma_nueva"] = 1
+    sc["rivet_huella_rivet"] = ""  # todo lo que animes aquí es nuevo para rivet
+    return [a for (_o, a) in obs]

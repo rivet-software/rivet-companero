@@ -156,6 +156,8 @@ class Manejador(BaseHTTPRequestHandler):
                 return self.archivo(d)
             if ruta == "/blender":
                 return self.blender(d)
+            if ruta == "/blenderTomas":
+                return self.blender_tomas(d)
         except Exception as e:
             return self.responder(500, {"ok": False, "error": str(e)[:200]})
         return self.responder(404, {"ok": False, "error": "no existe"})
@@ -230,6 +232,19 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(200, {"ok": True, "hay": False})
         with open(os.path.join(c, xs[-1]), "r", encoding="utf-8") as f:
             return self.responder(200, {"ok": True, "hay": True, "archivo": xs[-1], "blender": json.load(f)})
+
+    # qué tomas de este lugar tienen algo guardado en Blender (rivet ve cuáles no tiene: tomas nuevas hechas en Blender)
+    def blender_tomas(self, d):
+        base = os.path.join(RESPALDOS, limpio(d.get("lugar", "lugar")))
+        out = []
+        if dentro(RESPALDOS, base) and os.path.isdir(base):
+            for toma in sorted(os.listdir(base)):
+                c = os.path.join(base, toma, "Blender")
+                if os.path.isdir(c):
+                    xs = sorted(x for x in os.listdir(c) if x.endswith(".json"))
+                    if xs:
+                        out.append({"toma": toma, "archivo": xs[-1]})
+        return self.responder(200, {"ok": True, "tomas": out[:200]})
 
     # un archivo exportado (por ejemplo el script de Blender): exportados/<nombre>
     def archivo(self, d):

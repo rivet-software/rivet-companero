@@ -790,6 +790,8 @@ def recibir(d):
     sc.frame_set(0)
     toma = str(d.get("nombre") or "toma")
     sc["rivet_toma_vivo"] = toma
+    if "rivet_toma_nueva" in sc:
+        del sc["rivet_toma_nueva"]
     if d.get("lugar"):
         sc["rivet_lugar"] = str(d["lugar"])
     col = coleccion("rivet " + toma)
@@ -875,6 +877,14 @@ def recibir(d):
                 o.data.angle_y = math.radians(v)
                 o.data.keyframe_insert("lens", frame=f)
         res["sueltos"] += 1
+    # de qué place viene cada personaje (para crear tomas nuevas desde Blender en ese place)
+    if d.get("lugar"):
+        nombres = {a["nombre"] for a in d.get("actores", [])}
+        for ob in bpy.data.objects:
+            if ob.type == "ARMATURE" and ob.get("rivet_actor") in nombres:
+                ob["rivet_lugar"] = str(d["lugar"])
+                if d.get("lugarNombre"):
+                    ob["rivet_lugar_nombre"] = str(d["lugarNombre"])
     sc.frame_set(f0)
     if res["nuevos"]:
         enfocar([bpy.data.objects.get(n) for n in res["nuevos"]])

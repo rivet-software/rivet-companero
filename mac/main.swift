@@ -201,6 +201,17 @@ func atender(_ p: Peticion, _ c: NWConnection) {
                 return responder(c, 200, ["ok": true, "hay": false])
             }
             return responder(c, 200, ["ok": true, "hay": true, "archivo": x, "blender": j])
+        case "/blenderTomas":
+            // qué tomas de este lugar tienen algo guardado en Blender (rivet ve cuáles no tiene: tomas nuevas hechas en Blender)
+            let base = RESPALDOS.appendingPathComponent(limpio(d["lugar"] as? String ?? "lugar"))
+            var out: [[String: Any]] = []
+            for toma in ((try? fm.contentsOfDirectory(atPath: base.path)) ?? []).sorted() {
+                let cb = base.appendingPathComponent(toma).appendingPathComponent("Blender")
+                if let x = ((try? fm.contentsOfDirectory(atPath: cb.path)) ?? []).filter({ $0.hasSuffix(".json") }).sorted().last {
+                    out.append(["toma": toma, "archivo": x])
+                }
+            }
+            return responder(c, 200, ["ok": true, "tomas": Array(out.prefix(200))])
         case "/video":
             // tú eliges el video en una ventana de macOS; rivet no puede decir qué archivo abrir
             guard Video.disponible else { return responder(c, 400, ["ok": false, "error": "macos14"]) }
