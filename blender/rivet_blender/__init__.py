@@ -5,16 +5,17 @@
 #   · Exportar tu malla de verdad (.fbx) para el importador 3D de Studio: rivet la pega a ese rig.
 # El panel está en la vista 3D: barra lateral (N) › pestaña "rivet".
 import os
+import time
 import zlib
 import bpy
 
-from . import servidor, animacion, rig, vestir, malla, r6ik, sesion
+from . import servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
 # partes; si no, Blender se queda con las viejas en memoria
 if "_cargado" in globals():
     import importlib
-    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion):
+    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion, tomas):
         if _m is not None:
             importlib.reload(_m)
 _cargado = True
@@ -218,6 +219,9 @@ class RIVET_PT_panel(bpy.types.Panel):
                 L.label(text=S["error"], icon="ERROR")
             L.operator("rivet.prender", icon="PLAY")
         sesion.dibujar(L)
+        L.separator()
+        L.label(text="Sin internet o sin Studio:")
+        L.operator("rivet.abrir_toma", icon="FILE_FOLDER")
         ob = context.active_object
         if ob is not None and ob.type == "ARMATURE" and animacion.tiene_ik(ob):
             L.separator()
@@ -359,6 +363,47 @@ class RIVET_OT_desbloquear(bpy.types.Operator):
         return {"FINISHED"}
 
 
+_tomas_items = []
+
+
+def _items_tomas(self, context):
+    # Blender pide que la lista viva fuera de la función (si no, los textos se pierden)
+    global _tomas_items
+    _tomas_items = []
+    for i, t in enumerate(tomas.lista()[:200]):
+        cuando = time.strftime("%d/%m %H:%M", time.localtime(t["cuando"]))
+        _tomas_items.append((t["ruta"], "%s  ·  %s" % (t["toma"], cuando), "Lugar: %s" % t["lugar"], i))
+    if not _tomas_items:
+        _tomas_items.append(("", "No hay tomas guardadas por el rivet compañero", "", 0))
+    return _tomas_items
+
+
+class RIVET_OT_abrir_toma(bpy.types.Operator):
+    bl_idname = "rivet.abrir_toma"
+    bl_label = "Abrir toma de rivet…"
+    bl_description = ("Abre aquí una toma que guardó el rivet compañero en tu compu (no necesita internet ni Studio). "
+                      "Cuando vuelvas a rivet en vivo, te pregunta si traer lo que hiciste aquí")
+    bl_property = "toma"
+    bl_options = {"REGISTER", "UNDO"}
+    toma: bpy.props.EnumProperty(name="Toma", items=_items_tomas)
+
+    def invoke(self, context, event):
+        context.window_manager.invoke_search_popup(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        if not self.toma:
+            return {"CANCELLED"}
+        try:
+            res, b = tomas.abrir(self.toma)
+        except Exception as e:  # noqa: BLE001
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Toma «%s»: %d personaje(s), %d claves. Guarda tu .blend para no perderla" % (
+            b.get("nombre", ""), len(res["nuevos"]) + len(res["emparejados"]), res["claves"]))
+        return {"FINISHED"}
+
+
 class RIVET_OT_ik(bpy.types.Operator):
     bl_idname = "rivet.ik"
     bl_label = "IK de piernas"
@@ -373,7 +418,7 @@ class RIVET_OT_ik(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASES = (RIVET_preferencias, RIVET_OT_desbloquear, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+CLASES = (RIVET_preferencias, RIVET_OT_abrir_toma, RIVET_OT_desbloquear, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
 
 
 def _revisar():
