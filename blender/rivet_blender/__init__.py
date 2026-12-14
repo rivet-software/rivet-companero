@@ -5,15 +5,16 @@
 #   · Exportar tu malla de verdad (.fbx) para el importador 3D de Studio: rivet la pega a ese rig.
 # El panel está en la vista 3D: barra lateral (N) › pestaña "rivet".
 import os
+import zlib
 import bpy
 
-from . import servidor, animacion, rig, vestir, malla, r6ik
+from . import servidor, animacion, rig, vestir, malla, r6ik, sesion
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
 # partes; si no, Blender se queda con las viejas en memoria
 if "_cargado" in globals():
     import importlib
-    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla):
+    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion):
         if _m is not None:
             importlib.reload(_m)
 _cargado = True
@@ -22,7 +23,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 6, 0),
+    "version": (1, 7, 0),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -92,24 +93,43 @@ def huella(actor=None):
         if actor and ob.get("rivet_actor") != actor:
             continue
         ad = ob.animation_data
-        h = (h * 31 + hash(ad.action.name if ad and ad.action else "")) & 0xFFFFFFFF
+        # crc32 y no hash(): hash() de Python cambia cada vez que abres Blender, y rivet creería que algo cambió
+        h = zlib.crc32((ad.action.name if ad and ad.action else "").encode(), h)
         for fc in animacion.curvas_de(ob):
             for kp in fc.keyframe_points:
-                h = (h * 1000003 + hash((round(kp.co.x, 3), round(kp.co.y, 5), kp.interpolation, kp.easing))) & 0xFFFFFFFF
+                h = zlib.crc32(("%.3f %.5f %s %s" % (kp.co.x, kp.co.y, kp.interpolation, kp.easing)).encode(), h)
     return h
 
 
 @servidor.ruta("/rev")
 def _rev(args, cuerpo):
+    sesion.latido()
     return {"rev": servidor.en_blender(huella, None, espera=10)}
+
+
+@servidor.ruta("/estado")
+def _estado(args, cuerpo):
+    # rivet avisa si está en vivo o si se cerró (toma cerrada, en vivo apagado, rivet cerrado)
+    cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
+    if cuerpo.get("vivo"):
+        r = servidor.en_blender(lambda: sesion.abrir(cuerpo.get("toma") or "", huella(None)), espera=10)
+        servidor.anotar("rivet en vivo")
+        return r
+    servidor.en_blender(lambda: sesion.cerrar(str(cuerpo.get("motivo") or "rivet se cerró"), huella(None)), espera=10)
+    servidor.anotar("rivet se cerró")
+    return {}
 
 
 @servidor.ruta("/pose")
 def _pose(args, cuerpo):
     # una sola pregunta cada cuarto de segundo: la pose de ahorita, el frame y si cambió alguna clave
+    sesion.latido()
+
     def todo():
         r = animacion.pose_ahora()
         r["rev"] = huella(None)
+        r["cerrado"] = sesion.cerrado()
+        r["toma"] = bpy.context.scene.get("rivet_toma_vivo") or ""
         return r
     return servidor.en_blender(todo, espera=10)
 
@@ -126,6 +146,7 @@ def _frame(args, cuerpo):
     f = (cuerpo or {}).get("frame") if isinstance(cuerpo, dict) else None
     if not isinstance(f, (int, float)):
         raise ValueError("frame")
+    sesion.latido()
     return {"frame": servidor.en_blender(animacion.ir_a_frame, f, espera=10)}
 
 
@@ -196,6 +217,7 @@ class RIVET_PT_panel(bpy.types.Panel):
             if S.get("error"):
                 L.label(text=S["error"], icon="ERROR")
             L.operator("rivet.prender", icon="PLAY")
+        sesion.dibujar(L)
         ob = context.active_object
         if ob is not None and ob.type == "ARMATURE" and animacion.tiene_ik(ob):
             L.separator()
@@ -325,6 +347,18 @@ class RIVET_OT_vestir(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class RIVET_OT_desbloquear(bpy.types.Operator):
+    bl_idname = "rivet.desbloquear"
+    bl_label = "Desbloquear (trabajar sin rivet)"
+    bl_description = ("Deja mover los personajes de rivet aunque rivet esté cerrado. "
+                      "Cuando rivet vuelva, te pregunta si traer estos cambios o quedarte con los de rivet")
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        sesion.desbloquear()
+        return {"FINISHED"}
+
+
 class RIVET_OT_ik(bpy.types.Operator):
     bl_idname = "rivet.ik"
     bl_label = "IK de piernas"
@@ -339,7 +373,11 @@ class RIVET_OT_ik(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASES = (RIVET_preferencias, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+CLASES = (RIVET_preferencias, RIVET_OT_desbloquear, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+
+
+def _revisar():
+    return sesion.revisar(huella)
 
 
 def register():
@@ -347,6 +385,8 @@ def register():
         bpy.utils.register_class(c)
     if not bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.register(servidor.atender_cola, persistent=True)
+    if not bpy.app.timers.is_registered(_revisar):
+        bpy.app.timers.register(_revisar, first_interval=2.0, persistent=True)
     # se conecta solo al abrir Blender (sin internet: solo 127.0.0.1)
     if not bpy.app.background or os.environ.get("RIVET_PRUEBA"):
         servidor.prender(leer_codigo())
@@ -356,5 +396,7 @@ def unregister():
     servidor.apagar()
     if bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.unregister(servidor.atender_cola)
+    if bpy.app.timers.is_registered(_revisar):
+        bpy.app.timers.unregister(_revisar)
     for c in reversed(CLASES):
         bpy.utils.unregister_class(c)

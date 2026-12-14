@@ -349,6 +349,7 @@ function BV.mandar(t, op)
 	if not ok then return false, r end
 	BV._rev = r.rev
 	BV._mandada = t
+	BV._pendiente = nil
 	BV._firma = BV.firma(t)
 	return true, res, r.resumen
 end
@@ -467,6 +468,9 @@ function BV.traerTodo(t, op)
 		end
 	end
 	if #nombres == 0 then return false, "ninguno" end
+	-- ya quedaron iguales: en vivo, lo que cambies aquí vuelve a irse solo a Blender
+	if BV._mandada == nil then BV._mandada = t end
+	BV._pendiente = nil
 	return true, total, nombres, sinHueso
 end
 
@@ -565,15 +569,39 @@ end
 -- alTraer(ok, total|motivo, nombres) avisa lo que llegó; alMandar(ok, res|motivo) lo que se fue.
 BV.PASO = 0.066
 BV.QUIETO = 0.25 -- cuánto tiempo sin cambios en rivet antes de mandar las claves
-function BV.vivo(si, alTraer, alMandar)
+-- Blender sigue a rivet (addon 1.7): al apagar en vivo, cerrar la toma o cerrar rivet, Blender bloquea los personajes
+-- (para no moverlos por accidente). Al volver, si en Blender algo cambió sin rivet, nada se sincroniza solo: rivet avisa
+-- (alAviso) y esperas a que elijas Traer de Blender o Mandar a Blender. Si cambias de toma en rivet, Blender cambia a esa.
+local function nombreToma(t) return t and tostring(t.nombre) or "" end
+function BV.avisarCierre(t, motivo)
+	task.spawn(function() BV.pedir("/estado", { vivo = false, toma = nombreToma(t), motivo = motivo }) end)
+end
+function BV.vivo(si, alTraer, alMandar, alAviso)
+	local estaba = BV._vivo
 	BV._vivoId = (BV._vivoId or 0) + 1
 	BV._vivo = si and true or false
-	if not si then return end
+	if not si then
+		if estaba then BV.avisarCierre(nil, "en vivo apagado") end
+		return
+	end
 	local id = BV._vivoId
 	BV._firma, BV._firmaToma, BV._firmaPend = nil, nil, nil
+	local function aviso(txt) if alAviso then pcall(alAviso, txt) end end
 	task.spawn(function()
 		local fallos = 0
 		local version = nil
+		local abierto, tomaAvisada, habiaToma = false, nil, false
+		-- rivet "abre" Blender: desbloquea, y si hubo cambios allá sin rivet, no se manda nada encima
+		local function abrirBlender(t)
+			local okE, e = BV.pedir("/estado", { vivo = true, toma = nombreToma(t) })
+			abierto = true
+			if okE and e.cambios then
+				BV._mandada = nil
+				BV._rev = nil
+				BV._pendiente = true
+				aviso(("Blender tiene cambios de las %s hechos sin rivet. No se juntó nada: elige <b>Traer de Blender</b> para quedarte con los de Blender, o <b>Mandar a Blender</b> para usar los de rivet."):format(tostring(e.cambios)))
+			end
+		end
 		local ultB, ultS, ultPose = nil, nil, nil
 		local ultVer, verHasta = nil, 0
 		local cambioEn = nil
@@ -585,6 +613,12 @@ function BV.vivo(si, alTraer, alMandar)
 			local Li = E and E.Linea
 			local t = Li and Li.toma and Li.toma()
 			local reproduce = Li and Li.reproduciendo and Li.reproduciendo()
+			if habiaToma and not t then
+				-- cerraste la toma: Blender bloquea hasta que abras otra
+				BV.avisarCierre(nil, "toma cerrada")
+				abierto = false
+			end
+			habiaToma = t ~= nil
 			if t and reproduce then
 				-- reproduciendo en rivet: Blender va al mismo frame (sin preguntarle nada más)
 				if conPose and Li.frame and ultS ~= Li.frame() then
@@ -604,9 +638,17 @@ function BV.vivo(si, alTraer, alMandar)
 					version = okH and tonumber(info.version) or 1
 					conPose = version >= 3
 				end
+				if version >= 5 and not abierto then abrirBlender(t) end
 				if BV._firmaToma ~= t then
+					local otra = BV._firmaToma ~= nil
 					BV._firmaToma, BV._firma, BV._firmaPend = t, BV.firma(t), nil
 					ultB, ultS, ultPose, ultVer = nil, nil, nil, nil
+					-- abriste otra toma en rivet: si ya venías mandando, Blender cambia a esta (la otra se queda guardada allá)
+					if version >= 5 and otra and BV._mandada ~= nil and BV._mandada ~= t then
+						local okM, res = BV.mandar(t, { vivo = true })
+						if alMandar then pcall(alMandar, okM, res) end
+						if okM then aviso(("Blender cambió a la toma «%s»"):format(nombreToma(t))) end
+					end
 				end
 				-- lo que se mueve en rivet se ve en Blender al momento (versión 4 del addon)
 				local fS0 = Li.frame and Li.frame() or 0
@@ -621,9 +663,23 @@ function BV.vivo(si, alTraer, alMandar)
 					ultVer = nil
 				end
 				local ok, r = BV.pedir(conPose and "/pose" or "/rev")
-				if ok then
+				-- Blender se bloqueó (rivet tardó en contestar): se vuelve a abrir, y se revisa si cambió algo
+				if ok and r.cerrado then abrirBlender(t) end
+				-- Blender tiene otra toma: no se trae nada a esta (se mezclarían) hasta que la mandes
+				local otraToma = ok and type(r.toma) == "string" and r.toma ~= "" and r.toma ~= nombreToma(t) and BV._mandada ~= t
+				if otraToma then
+					if tomaAvisada ~= t then
+						tomaAvisada = t
+						aviso(("Blender tiene la toma «%s». Para pasar esta, dale <b>Mandar a Blender</b>."):format(r.toma))
+					end
+					BV._rev = r.rev
 					fallos = 0
-					if BV._rev ~= nil and r.rev ~= BV._rev then
+				elseif ok then
+					fallos = 0
+					if BV._pendiente then
+						-- esperando a que elijas Traer o Mandar: no se trae nada solo
+						BV._rev = r.rev
+					elseif BV._rev ~= nil and r.rev ~= BV._rev then
 						local antes = BV._rev
 						local okT, a, b = BV.traerTodo(t)
 						-- si no se pudo traer, no lo vuelve a intentar cada vez con lo mismo

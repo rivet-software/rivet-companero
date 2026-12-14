@@ -723,6 +723,28 @@ def pies_a_claves(ob, frames, tabla):
     return n_
 
 
+def accion_de_toma(ob, toma, nombre, vivo):
+    """La acción donde van las claves de esta toma. En vivo se reescribe la misma, pero solo si es de esta toma:
+    si cambiaste de toma en rivet, la de la otra toma se queda como estaba (y si ya habías tenido esta, se vuelve a usar)."""
+    ad = ob.animation_data or ob.animation_data_create()
+    if vivo and ad.action and ad.action.get("rivet_toma", toma) == toma:
+        limpiar_claves(ob)
+        act = ad.action
+    else:
+        vieja = bpy.data.actions.get(nombre)
+        if vivo and vieja is not None and vieja.get("rivet_toma") == toma:
+            if ad.action:
+                ad.action.use_fake_user = True
+            ad.action = vieja
+            limpiar_claves(ob)
+            act = vieja
+        else:
+            act = accion_nueva(ob, nombre)
+    act["rivet_toma"] = toma
+    act.use_fake_user = True
+    return act
+
+
 def limpiar_claves(ob):
     """Quita todas las claves de la acción actual (en vivo: la misma acción se reescribe, no se junta basura)."""
     for fc in curvas_de(ob):
@@ -767,6 +789,7 @@ def recibir(d):
     f0 = sc.frame_current
     sc.frame_set(0)
     toma = str(d.get("nombre") or "toma")
+    sc["rivet_toma_vivo"] = toma
     col = coleccion("rivet " + toma)
     res = {"nuevos": [], "emparejados": [], "claves": 0, "sueltos": 0}
     for a in d.get("actores", []):
@@ -799,11 +822,7 @@ def recibir(d):
                 except Exception as e:  # noqa: BLE001
                     print("rivet: formas", e)
         ob["rivet_toma"] = toma
-        ad = ob.animation_data
-        if vivo and ad and ad.action:
-            limpiar_claves(ob)
-        else:
-            accion_nueva(ob, "%s · %s" % (toma, a["nombre"]))
+        accion_de_toma(ob, toma, "%s · %s" % (toma, a["nombre"]), vivo)
         # las claves van en la pose de descanso de cada hueso: se limpia la pose antes
         for pb in ob.pose.bones:
             pb.matrix_basis = Matrix.Identity(4)
@@ -847,10 +866,7 @@ def recibir(d):
                 o = caja(nombre, s["t"], (0.8, 0.8, 0.8))
             col.objects.link(o)
         o["rivet_suelto"] = s["n"]
-        if vivo and o.animation_data and o.animation_data.action:
-            limpiar_claves(o)
-        else:
-            accion_nueva(o, "%s · %s" % (toma, s["n"]))
+        accion_de_toma(o, toma, "%s · %s" % (toma, s["n"]), vivo)
         claves_objeto(o, s["k"], bool(s.get("cam")))
         if s.get("cam") and o.type == "CAMERA":
             for (f, v, ip, ea) in s.get("fov", []):
@@ -961,11 +977,7 @@ def recibir_r6(a, col, vivo, toma, res):
     sc = bpy.context.scene
     # se resuelve sin acción (para que las claves viejas no estorben) y luego se ponen las claves
     ad = rig.animation_data or rig.animation_data_create()
-    if vivo and ad.action:
-        act = ad.action
-        limpiar_claves(rig)
-    else:
-        act = accion_nueva(rig, "%s · %s" % (toma, nombre))
+    act = accion_de_toma(rig, toma, "%s · %s" % (toma, nombre), vivo)
     ad.action = None
     for pb in rig.pose.bones:
         pb.matrix_basis = Matrix.Identity(4)
