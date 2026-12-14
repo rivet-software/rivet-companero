@@ -137,8 +137,9 @@ func atender(_ p: Peticion, _ c: NWConnection) {
         }
         return responder(c, 404, ["ok": false, "error": "no existe"])
     }
-    guard p.metodo == "POST",
-          let d = (try? JSONSerialization.jsonObject(with: p.cuerpo)) as? [String: Any] else {
+    // Roblox manda una tabla vacía como [] (lista): cuenta como {} vacío
+    let crudo = try? JSONSerialization.jsonObject(with: p.cuerpo)
+    guard p.metodo == "POST", let d = (crudo as? [String: Any]) ?? ((crudo as? [Any])?.isEmpty == true ? [:] : nil) else {
         return responder(c, 400, ["ok": false, "error": "datos"])
     }
     do {
