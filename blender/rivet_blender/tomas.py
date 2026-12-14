@@ -80,7 +80,15 @@ def abrir(ruta):
     b, r = leer(ruta)
     b = dict(b)
     b.pop("vivo", None)
-    res = animacion.recibir(b)
+    lugar0 = str(b.get("lugar") or r.get("lugar") or os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(ruta)))))
+    # su propio .blend: si ya existe, ahí está lo que hiciste (y no se vuelve a armar encima)
+    from . import blends
+    info = blends.asegurar(lugar0, str(b.get("nombre") or r.get("toma") or ""))
+    if info.get("blend") and not info.get("nuevo") and any(o.get("rivet_actor") for o in bpy.data.objects):
+        res = {"nuevos": [], "emparejados": [o.name for o in bpy.data.objects if o.get("rivet_actor")], "claves": 0,
+               "sueltos": 0, "ya_estaba": True}
+    else:
+        res = animacion.recibir(b)
     sc = bpy.context.scene
     from . import huella  # está en __init__
     sc["rivet_toma_vivo"] = str(b.get("nombre") or r.get("toma") or "")
@@ -89,8 +97,14 @@ def abrir(ruta):
     sc["rivet_cerrado"] = time.strftime("%H:%M")
     sc["rivet_sin_rivet"] = time.strftime("%H:%M")
     sc["rivet_motivo"] = "abierta sin rivet"
-    sc["rivet_huella_cierre"] = str(huella(None))
-    anotar_rivet(huella(None))
+    if res.get("ya_estaba"):
+        # el .blend ya tenía tu trabajo: lo que rivet no ha visto se compara contra lo último que rivet sí tenía
+        sc["rivet_huella_cierre"] = str(sc.get("rivet_huella_rivet") or huella(None))
+    else:
+        sc["rivet_huella_cierre"] = str(huella(None))
+        anotar_rivet(huella(None))
+    if bpy.data.filepath:
+        bpy.ops.wm.save_mainfile()
     return res, b
 
 

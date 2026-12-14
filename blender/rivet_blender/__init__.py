@@ -9,13 +9,13 @@ import time
 import zlib
 import bpy
 
-from . import servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas
+from . import servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas, blends
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
 # partes; si no, Blender se queda con las viejas en memoria
 if "_cargado" in globals():
     import importlib
-    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion, tomas):
+    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion, tomas, blends):
         if _m is not None:
             importlib.reload(_m)
 _cargado = True
@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 7, 0),
+    "version": (1, 8, 0),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -108,6 +108,13 @@ def _rev(args, cuerpo):
     return {"rev": servidor.en_blender(huella, None, espera=10)}
 
 
+@servidor.ruta("/guardar")
+def _guardar(args, cuerpo):
+    # guardaste en rivet: también se guarda el .blend de esa toma
+    toma = (cuerpo or {}).get("toma") if isinstance(cuerpo, dict) else None
+    return {"guardado": servidor.en_blender(blends.guardar, toma, espera=30)}
+
+
 @servidor.ruta("/estado")
 def _estado(args, cuerpo):
     # rivet avisa si está en vivo o si se cerró (toma cerrada, en vivo apagado, rivet cerrado)
@@ -156,8 +163,23 @@ def _toma(args, cuerpo):
     if not isinstance(cuerpo, dict) or not isinstance(cuerpo.get("actores"), list):
         raise ValueError("toma_rara")
     def recibir():
+        # cada toma en su .blend: se guarda el de antes y se abre (o se crea) el de esta toma
+        b = {}
+        try:
+            b = blends.asegurar(cuerpo.get("lugar"), cuerpo.get("nombre"))
+        except Exception as e:  # noqa: BLE001 — si no se pudo cambiar de archivo, la toma llega al que está abierto
+            print("rivet: .blend de la toma", e)
+            b = {"error": str(e)}
+        # en vivo, al cambiar de toma: si el .blend de esa toma tiene trabajo que rivet no tiene, no se le encima
+        sc = bpy.context.scene
+        if cuerpo.get("vivo") and b.get("cambio") and not b.get("nuevo") and sc.get("rivet_huella_rivet") \
+                and str(huella(None)) != str(sc["rivet_huella_rivet"]):
+            return {"conflicto": True, "blend": b, "nuevos": [], "emparejados": [], "claves": 0, "sueltos": 0}
         r = animacion.recibir(cuerpo)
         tomas.anotar_rivet(huella(None))
+        r["blend"] = b
+        if b.get("nuevo"):
+            bpy.ops.wm.save_mainfile()
         return r
     r = servidor.en_blender(recibir)
     servidor.anotar("llegó la toma %s" % cuerpo.get("nombre", ""))
@@ -233,6 +255,8 @@ class RIVET_PT_panel(bpy.types.Panel):
         L.operator("rivet.nueva_toma", icon="ADD")
         if context.scene.get("rivet_toma_vivo"):
             L.label(text="Toma: %s (Cmd+S la deja para rivet)" % context.scene["rivet_toma_vivo"], icon="SEQUENCE")
+        if blends.de_rivet():
+            L.label(text="Este .blend es solo de esta toma", icon="FILE_BLEND")
         ob = context.active_object
         if ob is not None and ob.type == "ARMATURE" and animacion.tiene_ik(ob):
             L.separator()

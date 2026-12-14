@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PUERTO = 34875
 MAX_CUERPO = 64 * 1024 * 1024
-VERSION = "5"
+VERSION = "6"
 
 estado = {"servidor": None, "hilo": None, "codigo": "", "error": "", "ultimo": "", "rev": 0, "aplicando": False}
 _cola = queue.Queue()

@@ -72,6 +72,7 @@ BV.MOTIVO = {
 	cerrado = "No encuentro a Blender. Ábrelo con el addon rivet prendido",
 	codigo = "El código no coincide con el de Blender",
 	permiso = "Studio no dejó a rivet hablar con 127.0.0.1",
+	conflicto_blender = "El .blend de esta toma tiene cosas hechas en Blender que rivet no tiene. No se encimó nada: elige Traer de Blender o Mandar a Blender",
 }
 function BV.textoMotivo(m) return BV.MOTIVO[m] or tostring(m) end
 
@@ -350,6 +351,13 @@ function BV.mandar(t, op)
 	if op and op.vivo then d.vivo = true end
 	local ok, r = BV.pedir("/toma", d)
 	if not ok then return false, r end
+	if type(r.resumen) == "table" and r.resumen.conflicto then
+		-- el .blend de esta toma tiene trabajo de Blender que rivet no tiene: no se le encimó nada
+		BV._mandada = nil
+		BV._pendiente = true
+		BV._rev = r.rev
+		return false, "conflicto_blender"
+	end
 	BV._rev = r.rev
 	BV._mandada = t
 	BV._pendiente = nil
@@ -735,6 +743,7 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 		local fallos = 0
 		local version = nil
 		local abierto, tomaAvisada, habiaToma = false, nil, false
+		local tomaSucia, sucia0 = nil, false
 		-- rivet "abre" Blender: desbloquea, y si hubo cambios allá sin rivet, no se manda nada encima
 		local function abrirBlender(t)
 			local okE, e = BV.pedir("/estado", { vivo = true, toma = nombreToma(t) })
@@ -757,6 +766,13 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 			local Li = E and E.Linea
 			local t = Li and Li.toma and Li.toma()
 			local reproduce = Li and Li.reproduciendo and Li.reproduciendo()
+			-- guardaste en rivet: también se guarda el .blend de esa toma (addon 1.8)
+			local sucia = t and t.sucia == true or false
+			if t and t == tomaSucia and sucia0 and not sucia and version and version >= 6 then
+				local nt = nombreToma(t)
+				task.spawn(function() BV.pedir("/guardar", { toma = nt }) end)
+			end
+			tomaSucia, sucia0 = t, sucia
 			if habiaToma and not t then
 				-- cerraste la toma: Blender bloquea hasta que abras otra
 				BV.avisarCierre(nil, "toma cerrada")
