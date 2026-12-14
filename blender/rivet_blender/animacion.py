@@ -269,6 +269,8 @@ def poner_formas(ob):
             mejor[c["hueso"]] = (v, c)
     hechas = 0
     for pb in ob.pose.bones:
+        if pb.name == MAESTRO:
+            continue
         try:
             pb.color.palette = _lado(pb.name)
         except AttributeError:
@@ -280,10 +282,12 @@ def poner_formas(ob):
         ext = [c["t"][0] / 2, c["t"][2] / 2, c["t"][1] / 2]
         # dónde está la articulación, vista desde la parte
         J = P.inverted() @ (r0 @ pb.bone.head_local)
-        L = max(range(3), key=lambda i: ext[i] + (0.01 if i == 2 else 0))  # el eje largo (si empatan, el alto)
+        es_cabeza = "head" in pb.name.lower() or "cabeza" in pb.name.lower()
+        # el eje largo (si empatan, el alto); la cabeza siempre de pie (su aro va acostado, como en rivet)
+        L = 2 if es_cabeza else max(range(3), key=lambda i: ext[i] + (0.01 if i == 2 else 0))
         otros = [i for i in range(3) if i != L]
         verts, aristas = [], []
-        if "head" in pb.name.lower() or "cabeza" in pb.name.lower():
+        if es_cabeza:
             # la cabeza: un aro alrededor
             r = max(ext[otros[0]], ext[otros[1]]) * 1.35 + 0.1
             for k in range(24):
@@ -522,7 +526,7 @@ def poner_ik(ob):
     except (ValueError, KeyError):
         return False
     inv0 = r0.inverted()
-    arriba, fondo = {}, {}
+    arriba, fondo, tam_pierna = {}, {}, {}
     for n in PIERNAS:
         mejor = None
         for c in cajas:
@@ -531,8 +535,11 @@ def poner_ik(ob):
         if mejor is None:
             return False
         P = de_roblox(mejor["cf"])
+        tam_pierna[n] = mejor["t"]
         arriba[n] = inv0 @ (P @ Vector((0, 0, mejor["t"][1] / 2)))
-        fondo[n] = inv0 @ (P @ Vector((0, 0, -mejor["t"][1] / 2)))
+        # la punta del pie como en rivet (Pose.punta: 0.1 arriba del centro de la suela): así Studio y Blender
+        # resuelven la pierna con los mismos números
+        fondo[n] = inv0 @ (P @ Vector((0, 0, -mejor["t"][1] / 2 + 0.1)))
     piso = (fondo[PIERNAS[0]] + fondo[PIERNAS[1]]) / 2
     frente = Vector((0, -1, 0))  # el frente de Roblox, en el espacio del Armature
     activo = bpy.context.view_layer.objects.active
@@ -574,7 +581,7 @@ def poner_ik(ob):
         t.parent = m
         t.use_deform = False
         largo = (arriba[n] - fondo[n]).length
-        rod = arriba[n] + (fondo[n] - arriba[n]) * 0.37 + frente * 0.06
+        rod = arriba[n] + (fondo[n] - arriba[n]) * 0.371 + frente * 0.002  # muslo 37.1%, como el IK de rivet
         mu = eb.new(_muslo(n))
         mu.head, mu.tail = arriba[n], rod
         mu.parent = eb[n].parent
@@ -586,9 +593,7 @@ def poner_ik(ob):
         bl.head, bl.tail, bl.roll = eb[n].head.copy(), eb[n].tail.copy(), eb[n].roll
         bl.parent = es
         po = eb.new(_rodilla(n))
-        eje = (fondo[n] - arriba[n]).normalized()
-        dirr = rod - (arriba[n] + eje * (rod - arriba[n]).dot(eje))  # hacia donde dobla la rodilla (al frente)
-        po.head = rod + dirr.normalized() * max(1.5, largo * 0.8)
+        po.head = fondo[n] + frente * 1.5  # el polo: 1.5 enfrente del pie, como en rivet y en el rig R6 IK a mano
         po.tail = po.head + frente * 0.3
         po.parent = t
         for b in (mu, es, bl, po):
@@ -625,12 +630,32 @@ def poner_ik(ob):
         for x in (_muslo(n), _espinilla(n), _bloque(n), _rodilla(n), n):
             ob.data.bones[x].hide = True
         ob.pose.bones[_pie(n)].rotation_mode = "QUATERNION"
-        _forma_ctrl(ob, _pie(n), [(-0.7, 0, -0.75), (0.7, 0, -0.75), (0.7, 0, 0.75), (-0.7, 0, 0.75),
-                                  (-0.7, 0.25, -0.75), (0.7, 0.25, -0.75), (0.7, 0.25, 0.75), (-0.7, 0.25, 0.75)], list(_ARISTAS))
+        # la placa como en rivet (Studio): bajo la suela, ancho+0.3 por fondo+0.45, 0.1 de grueso
+        tx, tz = tam_pierna[n][0] / 2 + 0.15, tam_pierna[n][2] / 2 + 0.225
+        _forma_ctrl(ob, _pie(n), [(x, y, z) for y in (-0.2, -0.1) for (x, z) in ((-tx, -tz), (tx, -tz), (tx, tz), (-tx, tz))],
+                    list(_ARISTAS))
     ob.pose.bones[MAESTRO].rotation_mode = "QUATERNION"
-    r = 2.6
-    _forma_ctrl(ob, MAESTRO, [(r * math.cos(k / 32 * math.tau), 0, r * math.sin(k / 32 * math.tau)) for k in range(32)],
-                [(k, (k + 1) % 32) for k in range(32)])
+    # el aro de "todo el personaje" como en rivet (Studio): en el piso, radio max(3.4, 0.8 x lo ancho)
+    xs, ys = [], []
+    for c in cajas:
+        P = inv0 @ de_roblox(c["cf"])
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                v = P @ Vector((sx * c["t"][0] / 2, sz * c["t"][2] / 2, 0))
+                xs.append(v.x)
+                ys.append(v.y)
+    r = max(3.4, max(max(xs) - min(xs), max(ys) - min(ys)) * 0.8) if xs else 3.4
+    _forma_ctrl(ob, MAESTRO, [(rr * math.cos(k / 32 * math.tau), -0.1, rr * math.sin(k / 32 * math.tau))
+                              for rr in (r, r - 0.4) for k in range(32)],
+                [(k, (k + 1) % 32) for k in range(32)] + [(32 + k, 32 + (k + 1) % 32) for k in range(32)])
+    try:
+        pm = ob.pose.bones[MAESTRO]
+        pm.color.palette = "CUSTOM"
+        pm.color.custom.normal = (0.92, 0.92, 0.92)
+        pm.color.custom.select = (1, 1, 1)
+        pm.color.custom.active = (1, 1, 1)
+    except AttributeError:
+        pass
     ob["rivet_ik"] = IK_VERSION
     ob["rivet_ik_fondo"] = json.dumps({n: list(fondo[n]) for n in PIERNAS})
     bpy.ops.object.mode_set(mode="OBJECT")
