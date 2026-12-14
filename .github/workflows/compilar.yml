@@ -19,10 +19,10 @@ jobs:
       - name: Probar (incluye ataques)
         run: |
           C="$RUNNER_TEMP/c"
-          RIVET_PRUEBA="$C" compilado/rivet-companero.app/Contents/MacOS/rivet-companero &
+          RIVET_PRUEBA="$C" "compilado/rivet compañero.app/Contents/MacOS/rivet-companero" &
           bash pruebas/ataques.sh "$C"
       - name: Empacar
-        run: ditto -c -k --keepParent compilado/rivet-companero.app compilado/rivet-companero-mac.zip
+        run: ditto -c -k --keepParent "compilado/rivet compañero.app" compilado/rivet-companero-mac.zip
       - uses: actions/upload-artifact@v4
         with:
           name: mac
@@ -75,5 +75,5 @@ jobs:
             descargas/mac/rivet-companero-mac.zip \
             descargas/windows/rivet-companero.exe \
             python/rivet_companero.py \
-            --title "rivet · compañero $GITHUB_REF_NAME" \
+            --title "rivet compañero $GITHUB_REF_NAME" \
             --notes-file LEEME.md

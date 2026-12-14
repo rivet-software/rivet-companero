@@ -1,4 +1,4 @@
-// rivet · compañero (Windows)
+// rivet compañero (Windows)
 // Una app chiquita que vive como iconito junto al reloj. Deja que rivet (el plugin de Roblox Studio)
 // guarde respaldos y archivos en Documentos\rivet. Un plugin de Roblox no puede escribir en tu disco; esto sí.
 //
@@ -26,6 +26,10 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
+
+// el nombre que enseña Windows (Administrador de tareas, propiedades del archivo)
+[assembly: System.Reflection.AssemblyTitle("rivet compañero")]
+[assembly: System.Reflection.AssemblyProduct("rivet compañero")]
 
 static class Companero
 {
@@ -430,22 +434,22 @@ static class Companero
         {
             if (!nuevo)
             {
-                MessageBox.Show("El compañero de rivet ya está abierto. Búscalo junto al reloj.", "rivet · compañero");
+                MessageBox.Show("rivet compañero ya está abierto. Búscalo junto al reloj.", "rivet compañero");
                 return;
             }
             Application.EnableVisualStyles();
             string error = EmpezarServidor();
             if (error != null)
             {
-                MessageBox.Show("No pude abrir el compañero. Puede que el puerto " + PUERTO + " esté ocupado.\n\n" + error, "rivet · compañero");
+                MessageBox.Show("No pude abrir el compañero. Puede que el puerto " + PUERTO + " esté ocupado.\n\n" + error, "rivet compañero");
                 return;
             }
 
             var icono = new NotifyIcon();
             icono.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
-            icono.Text = "rivet · compañero";
+            icono.Text = "rivet compañero";
             var menu = new ContextMenuStrip();
-            menu.Items.Add("rivet · compañero").Enabled = false;
+            menu.Items.Add("rivet compañero").Enabled = false;
             menu.Items.Add("Tu código: " + CODIGO + "   (clic para copiar)", null, (a, b) => Clipboard.SetText(CODIGO));
             var lineaUltimo = new ToolStripMenuItem("Último respaldo: todavía no");
             lineaUltimo.Enabled = false;
@@ -460,7 +464,7 @@ static class Companero
             inicio.Checked = AbreAlPrender();
             inicio.Click += (a, b) =>
             {
-                try { CambiarInicio(!AbreAlPrender()); } catch (Exception e) { MessageBox.Show("Windows no dejó cambiarlo: " + e.Message, "rivet · compañero"); }
+                try { CambiarInicio(!AbreAlPrender()); } catch (Exception e) { MessageBox.Show("Windows no dejó cambiarlo: " + e.Message, "rivet compañero"); }
                 inicio.Checked = AbreAlPrender();
             };
             menu.Items.Add(inicio);
@@ -492,7 +496,7 @@ static class Companero
             if (!File.Exists(marca))
             {
                 File.WriteAllText(marca, "");
-                MessageBox.Show("Tu código de emparejamiento es:\n\n" + CODIGO + "\n\nEscríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.\n\nEl compañero vive en el iconito junto al reloj. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos\\rivet.", "rivet · compañero está listo");
+                MessageBox.Show("Tu código de emparejamiento es:\n\n" + CODIGO + "\n\nEscríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.\n\nEl compañero vive en el iconito junto al reloj. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos\\rivet.", "rivet compañero está listo");
             }
             Application.Run();
             icono.Visible = false;

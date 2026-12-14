@@ -1,13 +1,13 @@
-# rivet · compañero
+# rivet compañero
 
-El compañero de **rivet** (el animador para Roblox Studio) guarda respaldos de tus animaciones en tu propia compu.
+**rivet compañero**, el compañero de **rivet** (el animador para Roblox Studio) guarda respaldos de tus animaciones en tu propia compu.
 Un plugin de Roblox no puede escribir archivos en tu disco; este programa chiquito sí.
 
 ## Descargar
 
 Bájalo **solo** de aquí, en **Releases**:
 
-- **Mac:** `rivet-companero-mac.zip` → descomprímelo y arrastra `rivet-companero.app` a Aplicaciones.
+- **Mac:** `rivet-companero-mac.zip` → descomprímelo y arrastra `rivet compañero` a Aplicaciones.
 - **Windows:** `rivet-companero.exe` → ábrelo con doble clic.
 - **Versión con Python** (para quien la prefiera): `rivet_companero.py` → `python3 rivet_companero.py`
 

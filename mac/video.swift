@@ -1,4 +1,4 @@
-// rivet · compañero (Mac): video a animación
+// rivet compañero (Mac): video a animación
 // Eliges un video tuyo (o de quien sea) y el compañero detecta el cuerpo en cada cuadro con Apple Vision,
 // en tu propia compu, sin internet. Lo convierte en un archivo BVH (el formato de mocap de siempre) que rivet
 // importa en tu personaje, y que también abre Blender.

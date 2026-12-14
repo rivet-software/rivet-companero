@@ -1,4 +1,4 @@
-# rivet · compañero
+# rivet compañero
 # Un programa chico que corre en TU computadora para que rivet (el plugin de Roblox Studio) pueda guardar
 # respaldos y archivos en una carpeta tuya. Un plugin de Roblox no puede escribir en tu disco: este programa sí.
 #
@@ -238,7 +238,7 @@ def main():
     except OSError:
         print("El puerto %d ya está ocupado: ¿ya tienes otro compañero abierto?" % PUERTO)
         sys.exit(1)
-    print("rivet · compañero listo")
+    print("rivet compañero listo")
     print("  Tu código de emparejamiento:  %s" % CODIGO)
     print("  Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.")
     print("  Tus respaldos van a:  %s" % RESPALDOS)

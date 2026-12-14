@@ -1,4 +1,4 @@
-// rivet · compañero (Mac)
+// rivet compañero (Mac)
 // Una app chiquita que vive como iconito en la barra de arriba. Deja que rivet (el plugin de Roblox Studio)
 // guarde respaldos y archivos en Documentos/rivet. Un plugin de Roblox no puede escribir en tu disco; esto sí.
 //
@@ -286,10 +286,10 @@ final class App: NSObject, NSApplicationDelegate {
             let img = NSImage(named: "barra") ?? NSImage(systemSymbolName: "film.stack", accessibilityDescription: "rivet")
             img?.isTemplate = true
             b.image = img
-            b.toolTip = "rivet · compañero"
+            b.toolTip = "rivet compañero"
         }
         let menu = NSMenu()
-        menu.addItem(withTitle: "rivet · compañero", action: nil, keyEquivalent: "")
+        menu.addItem(withTitle: "rivet compañero", action: nil, keyEquivalent: "")
         let cod = NSMenuItem(title: "Tu código: \(CODIGO)   (clic para copiar)", action: #selector(copiarCodigo), keyEquivalent: "")
         cod.target = self
         menu.addItem(cod)
@@ -322,7 +322,7 @@ final class App: NSObject, NSApplicationDelegate {
         let marca = CARPETA.appendingPathComponent(".bienvenida")
         if !fm.fileExists(atPath: marca.path) {
             try? Data().write(to: marca)
-            aviso("rivet · compañero está listo",
+            aviso("rivet compañero está listo",
                   "Tu código de emparejamiento es:\n\n\(CODIGO)\n\nEscríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.\n\nEl compañero vive en el iconito de arriba. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos/rivet.")
         }
     }
