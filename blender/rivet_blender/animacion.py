@@ -420,3 +420,25 @@ def traer(nombre=None, hornear=False):
     act = ob.animation_data.action
     return {"raiz": raiz,"armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
             "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob)}
+
+
+# ---------------------------------------------------------------- en vivo: la pose y el frame de ahorita
+def pose_ahora():
+    """La pose que se ve ahorita en cada Armature emparejado (aunque no tenga clave) y el frame actual."""
+    sc = bpy.context.scene
+    actores = []
+    for ob in bpy.data.objects:
+        if ob.type != "ARMATURE" or not ob.get("rivet_actor"):
+            continue
+        actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(ob.matrix_world),
+                        "huesos": {pb.name: a_roblox(pb.matrix_basis) for pb in ob.pose.bones},
+                        "c1": c1_guardados(ob)})
+    return {"frame": sc.frame_current, "fps": sc.render.fps, "actores": actores}
+
+
+def ir_a_frame(f):
+    sc = bpy.context.scene
+    f = int(f)
+    if sc.frame_current != f:
+        sc.frame_set(f)
+    return sc.frame_current

@@ -488,9 +488,49 @@ function BV.firma(t)
 	return table.concat(partes, "|")
 end
 
--- Cada medio segundo:
---  · si cambió algo en Blender, lo trae (cada vez es un Ctrl+Z en rivet);
---  · si cambió algo en rivet (una clave, Ctrl+Z, Ctrl+Y…), lo manda a Blender, a la misma acción.
+-- La pose que se ve ahorita en Blender (aunque no tenga clave), puesta en los personajes de la toma.
+-- Solo mueve los motores (como cuando cambias de frame): no pone claves ni cuenta como Ctrl+Z.
+function BV.ponerPose(t, d)
+	local puestos = 0
+	for _, a in ipairs(d.actores or {}) do
+		local m
+		for _, x in ipairs(t.actores or {}) do
+			if typeof(x.modelo) == "Instance" and x.modelo.Name == a.actor then m = x.modelo break end
+		end
+		if m and m.Parent then
+			local usados, mots = {}, {}
+			for _, mo in ipairs(motoresDe(m)) do
+				local n, k = mo.Part1.Name, 1
+				while usados[n] do k += 1 n = mo.Part1.Name .. "." .. k end
+				usados[n] = true
+				mots[n] = mo
+			end
+			for h, v in pairs(a.huesos or {}) do
+				local mo, key = mots[h], deLista(v)
+				if mo and key then
+					local c1 = (deLista(a.c1 and a.c1[h]) or original(mo)) * key:Inverse()
+					if not mo.C1:FuzzyEq(c1, 1e-4) then
+						mo.C1 = c1
+						puestos += 1
+					end
+				end
+			end
+			local hrp = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+			local r = deLista(a.raiz)
+			if hrp and r and hrp.Anchored and not hrp.CFrame:FuzzyEq(r, 1e-3) then
+				hrp.CFrame = r
+				puestos += 1
+			end
+		end
+	end
+	return puestos
+end
+
+-- Cada cuarto de segundo:
+--  · si cambió alguna clave en Blender, la trae (cada vez es un Ctrl+Z en rivet);
+--  · si cambió algo en rivet (una clave, Ctrl+Z, Ctrl+Y…), lo manda a Blender, a la misma acción;
+--  · la pose que ves en Blender (aunque no tenga clave) se ve igual en rivet, y el frame va juntito:
+--    si cambias de frame en Blender, rivet lo sigue; si lo cambias en rivet, Blender lo sigue.
 -- Lo que llega de un lado no se regresa al otro: después de traer se anota la firma de rivet, y después de
 -- mandar se anota la huella de Blender. Si los dos cambian a la vez, gana Blender (lo de rivet se deshace con Ctrl+Z).
 -- alTraer(ok, total|motivo, nombres) avisa lo que llegó; alMandar(ok, res|motivo) lo que se fue.
@@ -502,33 +542,40 @@ function BV.vivo(si, alTraer, alMandar)
 	BV._firma, BV._firmaToma, BV._firmaPend = nil, nil, nil
 	task.spawn(function()
 		local fallos = 0
-		local dosLados = nil
+		local version = nil
+		local vuelta = 0
+		local ultB, ultS, ultPose = nil, nil, nil
 		while BV._vivo and BV._vivoId == id do
-			task.wait(0.5)
+			task.wait(0.25)
+			vuelta += 1
 			if not (BV._vivo and BV._vivoId == id) then break end
 			local Li = E and E.Linea
 			local t = Li and Li.toma and Li.toma()
-			if t and not (Li.reproduciendo and Li.reproduciendo()) then
-				if dosLados == nil then
+			local conPose = version and version >= 3
+			-- con el addon viejo se pregunta cada medio segundo, como antes
+			if t and not (Li.reproduciendo and Li.reproduciendo()) and (conPose or vuelta % 2 == 0) then
+				if version == nil then
 					local okH, info = BV.pedir("/hola")
-					dosLados = okH and tonumber(info.version) and tonumber(info.version) >= 2 or false
+					version = okH and tonumber(info.version) or 1
+					conPose = version >= 3
 				end
 				if BV._firmaToma ~= t then
 					BV._firmaToma, BV._firma, BV._firmaPend = t, BV.firma(t), nil
+					ultB, ultS, ultPose = nil, nil, nil
 				end
-				local ok, r = BV.pedir("/rev")
+				local ok, r = BV.pedir(conPose and "/pose" or "/rev")
 				if ok then
 					fallos = 0
 					if BV._rev ~= nil and r.rev ~= BV._rev then
 						local antes = BV._rev
 						local okT, a, b = BV.traerTodo(t)
-						-- si no se pudo traer, no lo vuelve a intentar cada medio segundo con lo mismo
+						-- si no se pudo traer, no lo vuelve a intentar cada vez con lo mismo
 						if BV._rev == antes then BV._rev = r.rev end
 						BV._firma, BV._firmaPend = BV.firma(t), nil
 						if alTraer then pcall(alTraer, okT, a, b) end
 					elseif BV._rev == nil then
 						BV._rev = r.rev
-					elseif dosLados and BV._mandada == t then
+					elseif version >= 2 and BV._mandada == t and vuelta % 2 == 0 then
 						local f = BV.firma(t)
 						if f ~= BV._firma then
 							-- espera a que dejes de mover (medio segundo igual) para no mandar a medias
@@ -540,6 +587,33 @@ function BV.vivo(si, alTraer, alMandar)
 							else
 								BV._firmaPend = f
 							end
+						end
+					end
+					if conPose and Li.frame and Li.irA then
+						local fps = Li.fps and Li.fps() or 60
+						local esc = (tonumber(r.fps) and r.fps > 0) and fps / r.fps or 1
+						local fB = tonumber(r.frame) or 0
+						local fS = Li.frame() or 0
+						if ultB == nil then
+							ultB, ultS = fB, fS
+						elseif fB ~= ultB then
+							-- cambiaste de frame en Blender: rivet lo sigue
+							ultB = fB
+							ultS = math.round(fB * esc)
+							if fS ~= ultS then pcall(Li.irA, ultS) end
+							ultPose = nil
+						elseif fS ~= ultS then
+							-- cambiaste de frame en rivet: Blender lo sigue
+							ultS = fS
+							ultB = math.round(fS / esc)
+							BV.pedir("/frame", { frame = ultB })
+							ultPose = nil
+						end
+						-- la pose de Blender, si cambió desde la última vez
+						local okJ, firmaPose = pcall(HttpService.JSONEncode, HttpService, r.actores or {})
+						if okJ and firmaPose ~= ultPose and ultB == fB then
+							ultPose = firmaPose
+							pcall(BV.ponerPose, t, r)
 						end
 					end
 				else
@@ -556,6 +630,10 @@ end
 function BV.dosLados()
 	local ok, info = BV.pedir("/hola")
 	return ok and tonumber(info.version) and tonumber(info.version) >= 2 or false
+end
+function BV.conPose()
+	local ok, info = BV.pedir("/hola")
+	return ok and tonumber(info.version) and tonumber(info.version) >= 3 or false
 end
 function BV.enVivo() return BV._vivo == true end
 

@@ -12,7 +12,7 @@ from . import servidor, animacion, rig, vestir, malla
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 2, 0),
+    "version": (1, 3, 0),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -92,6 +92,24 @@ def huella(actor=None):
 @servidor.ruta("/rev")
 def _rev(args, cuerpo):
     return {"rev": servidor.en_blender(huella, None, espera=10)}
+
+
+@servidor.ruta("/pose")
+def _pose(args, cuerpo):
+    # una sola pregunta cada cuarto de segundo: la pose de ahorita, el frame y si cambió alguna clave
+    def todo():
+        r = animacion.pose_ahora()
+        r["rev"] = huella(None)
+        return r
+    return servidor.en_blender(todo, espera=10)
+
+
+@servidor.ruta("/frame")
+def _frame(args, cuerpo):
+    f = (cuerpo or {}).get("frame") if isinstance(cuerpo, dict) else None
+    if not isinstance(f, (int, float)):
+        raise ValueError("frame")
+    return {"frame": servidor.en_blender(animacion.ir_a_frame, f, espera=10)}
 
 
 @servidor.ruta("/toma")
