@@ -7,6 +7,7 @@ import json
 from mathutils import Matrix, Vector
 import math
 from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf
+from . import r6ik
 
 INTERP_OK = {"LINEAR", "CONSTANT", "SINE", "QUAD", "CUBIC", "QUART", "QUINT", "EXPO", "CIRC", "BACK", "BOUNCE"}
 
@@ -175,12 +176,16 @@ def armadura_de(nombre_actor):
     return None
 
 
-def armar(a, col):
-    arm = bpy.data.armatures.new(a["nombre"])
-    ob = bpy.data.objects.new(a["nombre"], arm)
+def armar(a, col, fuente=False):
+    arm = bpy.data.armatures.new(a["nombre"] + (" · datos" if fuente else ""))
+    ob = bpy.data.objects.new(a["nombre"] + (" · datos" if fuente else ""), arm)
     col.objects.link(ob)
-    ob.show_in_front = True
-    ob["rivet_actor"] = a["nombre"]
+    # los controles se tapan con el cuerpo, como en los rigs a mano (el círculo del piso se sigue viendo)
+    ob.show_in_front = False
+    if fuente:
+        ob["rivet_fuente"] = a["nombre"]
+    else:
+        ob["rivet_actor"] = a["nombre"]
     if a.get("raiz0"):
         ob.matrix_world = de_roblox(a["raiz0"])
         ob["rivet_raiz0"] = json.dumps(a["raiz0"])
@@ -206,6 +211,9 @@ def armar(a, col):
             eb.use_connect = False
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
+    if fuente:
+        ob.hide_select = True
+        return ob
     ob["rivet_cajas"] = json.dumps([{"n": c["n"], "hueso": c["hueso"], "cf": c["cf"], "t": c["t"]} for c in a.get("cajas", [])])
     for c in a.get("cajas", []):
         cj = caja(c["n"], c["t"], c["c"], c.get("f"))
@@ -762,6 +770,14 @@ def recibir(d):
     col = coleccion("rivet " + toma)
     res = {"nuevos": [], "emparejados": [], "claves": 0, "sueltos": 0}
     for a in d.get("actores", []):
+        if r6ik.es_r6(a) and (r6ik.rig_de(a["nombre"]) or r6ik.ruta_rig()):
+            try:
+                if recibir_r6(a, col, vivo, toma, res):
+                    continue
+            except Exception as e:  # noqa: BLE001 — si algo falla, se arma el rig de siempre
+                import traceback
+                traceback.print_exc()
+                print("rivet: rig R6", e)
         ob = armadura_de(a["nombre"])
         faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
         if ob is None or faltan:
@@ -771,6 +787,7 @@ def recibir(d):
             res["nuevos"].append(ob.name)
         else:
             res["emparejados"].append(ob.name)
+            ob.show_in_front = False
             if ob.get("rivet_formas") != 4:
                 try:
                     poner_formas(ob)
@@ -841,6 +858,8 @@ def recibir(d):
                 o.data.keyframe_insert("lens", frame=f)
         res["sueltos"] += 1
     sc.frame_set(f0)
+    if res["nuevos"]:
+        enfocar([bpy.data.objects.get(n) for n in res["nuevos"]])
     if vivo:
         # que tu Cmd+Z en Blender no se salte lo que llegó de rivet
         try:
@@ -848,6 +867,201 @@ def recibir(d):
         except Exception:
             pass
     return res
+
+
+# ---------------------------------------------------------------- personajes R6 con el rig R6 IK a mano
+def fuente_de(actor):
+    for ob in bpy.data.objects:
+        if ob.type == "ARMATURE" and ob.get("rivet_fuente") == actor:
+            return ob
+    return None
+
+
+def _clave_quat(pb, q0):
+    q = pb.rotation_quaternion.copy()
+    if q0 is not None and q0.dot(q) < 0:
+        q.negate()
+        pb.rotation_quaternion = q
+    return q
+
+
+def recibir_r6(a, col, vivo, toma, res):
+    """El personaje R6 en el rig R6 IK: las claves de rivet en un Armature escondido (la fuente) y, en cada frame
+    con clave, los controles del rig acomodados para que el cuerpo quede igual que en rivet."""
+    nombre = a["nombre"]
+    rig = r6ik.rig_de(nombre)
+    nuevo = rig is None
+    if nuevo:
+        modo_objeto()
+        cr = coleccion("rivet R6 · " + nombre)
+        rig = r6ik.traer_rig(a, cr)
+        if rig is None:
+            return False
+        viejo = armadura_de(nombre)
+        if viejo is not None and viejo != rig:
+            viejo["rivet_actor"] = nombre + " (viejo)"
+            viejo.hide_set(True)
+            for o in viejo.children:
+                o.hide_set(True)
+        res["nuevos"].append(rig.name)
+    else:
+        res["emparejados"].append(rig.name)
+    rig["rivet_toma"] = toma
+    # la fuente: el Armature de rivet, escondido
+    fu = fuente_de(nombre)
+    if fu is not None and any(h["n"] not in fu.data.bones for h in a["huesos"]):
+        fu["rivet_fuente"] = nombre + " (viejo)"
+        fu = None
+    if fu is None:
+        modo_objeto()
+        fu = armar(a, coleccion("rivet datos"), fuente=True)
+    fu.hide_set(True)
+    fu.hide_select = True
+    vl = bpy.context.view_layer
+    if vl.objects.active in (None, fu):
+        # que quede elegido el rig (sus claves se ven en la línea de tiempo), no la fuente escondida
+        fu.select_set(False)
+        vl.objects.active = rig
+        rig.select_set(True)
+    if fu.animation_data and fu.animation_data.action:
+        limpiar_claves(fu)
+    else:
+        accion_nueva(fu, "datos · %s" % nombre)
+    for pb in fu.pose.bones:
+        pb.matrix_basis = Matrix.Identity(4)
+    if a.get("raiz0"):
+        fu.matrix_world = de_roblox(a["raiz0"])
+    claves_huesos(fu, a)
+    if a.get("raiz"):
+        claves_objeto(fu, a["raiz"])
+    elif fu.animation_data and fu.animation_data.action:
+        pass
+    # qué frames lleva cada control, y su curva
+    curva = {}
+    fr = {p: set() for p in r6ik.PARTES}
+    for h in a["huesos"]:
+        if h["n"] in fr:
+            for (f, c, ip, ea) in h["k"]:
+                fr[h["n"]].add(f)
+                curva[(h["n"], f)] = (ip, ea)
+    fr_raiz = set()
+    for (f, c, ip, ea) in (a.get("raiz") or []):
+        fr_raiz.add(f)
+        curva[("raiz", f)] = (ip, ea)
+    for p in ("Left Leg", "Right Leg"):
+        for f in fr["Torso"]:
+            fr[p].add(f)
+            curva.setdefault((p, f), curva[("Torso", f)])
+    ctrl = {r6ik.MASTER: fr_raiz}
+    for p in r6ik.PARTES:
+        ctrl[r6ik.CTRL[p]] = fr[p]
+    parte = {r6ik.MASTER: "raiz"}
+    parte.update({r6ik.CTRL[p]: p for p in r6ik.PARTES})
+    todos = sorted(set().union(*ctrl.values()))
+    sc = bpy.context.scene
+    # se resuelve sin acción (para que las claves viejas no estorben) y luego se ponen las claves
+    ad = rig.animation_data or rig.animation_data_create()
+    if vivo and ad.action:
+        act = ad.action
+        limpiar_claves(rig)
+    else:
+        act = accion_nueva(rig, "%s · %s" % (toma, nombre))
+    ad.action = None
+    for pb in rig.pose.bones:
+        pb.matrix_basis = Matrix.Identity(4)
+        pb.rotation_mode = "QUATERNION"
+    d = r6ik._datos(rig)
+    valores = {}
+    for f in (todos or [sc.frame_current]):
+        sc.frame_set(f)
+        W, R = r6ik.partes_de_fuente(fu, d)
+        r6ik.acomodar(rig, W, R)
+        for c, frs in ctrl.items():
+            if f in frs and c in rig.pose.bones:
+                pb = rig.pose.bones[c]
+                valores[(c, f)] = (pb.location.copy(), pb.rotation_quaternion.copy())
+    ad.action = act
+    tabla = {}
+    n = 0
+    for c in ctrl:
+        if c not in rig.pose.bones:
+            continue
+        pb = rig.pose.bones[c]
+        q0 = None
+        for f in sorted(ctrl[c]):
+            if (c, f) not in valores:
+                continue
+            pb.location, pb.rotation_quaternion = valores[(c, f)]
+            q0 = _clave_quat(pb, q0)
+            pb.keyframe_insert("location", frame=f, group=c)
+            pb.keyframe_insert("rotation_quaternion", frame=f, group=c)
+            x = curva.get((parte[c], f), ("LINEAR", "AUTO"))
+            for r in ("location", "rotation_quaternion"):
+                tabla[('pose.bones["%s"].%s' % (c, r), f)] = x
+            n += 1
+    poner_curvas(rig, tabla)
+    asegurar_curvas(rig)
+    res["claves"] += n
+    return True
+
+
+def traer_r6(rig, hornear=False):
+    """La acción del rig R6 IK como claves de rivet: en cada frame con clave de algún control, dónde quedó cada
+    malla dice el giro de cada articulación."""
+    fcs = curvas_de(rig)
+    porParte, curva = {}, {}
+    for fc in fcs:
+        h = _hueso_de(fc.data_path)
+        if h is None or not len(fc.keyframe_points):
+            continue
+        p = r6ik.control_a_parte(h)
+        s_ = porParte.setdefault(p, set())
+        for kp in fc.keyframe_points:
+            f = int(round(kp.co.x))
+            s_.add(f)
+            c = curva_a_rivet(kp)
+            if c[0] is None or (p, f) not in curva:
+                curva[(p, f)] = c
+    if not porParte:
+        raise ValueError("sin_animacion")
+    for p in ("Left Leg", "Right Leg"):
+        if "Torso" in porParte:
+            porParte.setdefault(p, set()).update(porParte["Torso"])
+            for f in porParte["Torso"]:
+                curva.setdefault((p, f), curva.get(("Torso", f), ("Linear", "In")))
+    for p, fr in porParte.items():
+        fl = sorted(fr)
+        extra = set()
+        for i in range(len(fl) - 1):
+            t, _ = curva.get((p, fl[i]), (None, None))
+            if hornear or t is None:
+                extra.update(range(fl[i] + 1, fl[i + 1]))
+                curva[(p, fl[i])] = ("Linear", "In")
+                for g in range(fl[i] + 1, fl[i + 1]):
+                    curva[(p, g)] = ("Linear", "In")
+        fr.update(extra)
+    todos = sorted(set().union(*porParte.values()))
+    sc = bpy.context.scene
+    f0 = sc.frame_current
+    salida = {p: [] for p in porParte}
+    for f in todos:
+        sc.frame_set(f)
+        R, B = r6ik.giros(rig)
+        for p, fr in porParte.items():
+            if f not in fr:
+                continue
+            m = R if p == "raiz" else B.get(p)
+            if m is None:
+                continue
+            t, d_ = curva.get((p, f), ("Linear", "In"))
+            salida[p].append([f, a_roblox(m), t or "Linear", d_ or "In"])
+    sc.frame_set(f0)
+    raiz = salida.pop("raiz", None)
+    fu = fuente_de(rig.get("rivet_actor"))
+    act = rig.animation_data.action if rig.animation_data else None
+    return {"raiz": raiz, "armadura": rig.name, "actor": rig.get("rivet_actor") or rig.name,
+            "accion": act.name if act else "", "fps": sc.render.fps, "inicio": todos[0], "fin": todos[-1],
+            "huesos": {p: v for p, v in salida.items() if v}, "c1": c1_guardados(fu) if fu else {}}
 
 
 # ---------------------------------------------------------------- de regreso a rivet
@@ -868,6 +1082,8 @@ def traer(nombre=None, hornear=False):
         ob = x if x and x.type == "ARMATURE" else None
     if ob is None:
         raise ValueError("no_armadura")
+    if r6ik.es_rig(ob):
+        return traer_r6(ob, hornear)
     fcs = curvas_de(ob)
     if not fcs:
         raise ValueError("sin_animacion")
@@ -916,9 +1132,23 @@ def traer(nombre=None, hornear=False):
     todos = sorted(set().union(*porHueso.values()))
     if ik_prendido(ob):
         # las piernas se mueven con el IK (sin claves propias): se hornean en cada frame con clave de lo que sea
+        # solo en los frames donde algo mueve la pierna: su clave, la placa del pie, la raíz o sus papás
+        # (antes se horneaba en todos los frames: una clave en el brazo ponía claves en las piernas)
+        mueve = {RAIZ}
         for n in PIERNAS:
-            porHueso[n] = set(todos)
-        for f in todos:
+            mueve.add(n)
+            mueve.add(_pie(n))
+            b = ob.data.bones[n].parent
+            while b is not None:
+                mueve.add(b.name)
+                b = b.parent
+        fr_p = set()
+        for h, fr in porHueso.items():
+            if h in mueve:
+                fr_p |= fr
+        for n in PIERNAS:
+            porHueso[n] = set(fr_p)
+        for f in sorted(fr_p):
             if any((n, f) not in curva for n in PIERNAS):
                 c = next((curva[(h, f)] for h in list(porHueso) if (h, f) in curva and h not in PIERNAS), ("Linear", "In"))
                 for n in PIERNAS:
@@ -949,10 +1179,77 @@ def pose_ahora():
     for ob in bpy.data.objects:
         if ob.type != "ARMATURE" or not ob.get("rivet_actor"):
             continue
+        if r6ik.es_rig(ob):
+            R, B = r6ik.giros(ob)
+            fu = fuente_de(ob.get("rivet_actor"))
+            actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(R),
+                            "huesos": {n: a_roblox(m) for n, m in B.items()}, "c1": c1_guardados(fu) if fu else {}})
+            continue
         actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)),
                         "huesos": {pb.name: a_roblox(matriz_hueso(ob, pb)) for pb in ob.pose.bones if not es_control(pb.name)},
                         "c1": c1_guardados(ob)})
     return {"frame": sc.frame_current, "fps": sc.render.fps, "actores": actores}
+
+
+def _base_de(c, c1_nuevo, c1_guardado):
+    """Un giro que manda rivet, pasado al descanso con que se armó el Armature (como claves_huesos)."""
+    if c1_nuevo and c1_guardado and any(abs(x - y) > 1e-5 for x, y in zip(c1_guardado, c1_nuevo)):
+        c = lista_cf(cf(c) @ cf(c1_nuevo).inverted() @ cf(c1_guardado))
+    return de_roblox(c)
+
+
+def ver_pose(d):
+    """La pose que se ve ahorita en rivet, puesta tal cual (sin claves): así lo que mueves allá se ve aquí al
+    momento. Cuando sueltas, rivet manda las claves."""
+    puestos = 0
+    for a in d.get("actores", []):
+        nombre = a.get("actor")
+        huesos = a.get("huesos") or {}
+        c1n = a.get("c1") or {}
+        rig = r6ik.rig_de(nombre)
+        if rig is not None:
+            fu = fuente_de(nombre)
+            c1g = c1_guardados(fu) if fu else {}
+            bases = {n: _base_de(v, c1n.get(n), c1g.get(n)) for n, v in huesos.items()}
+            R = de_roblox(a["raiz"]) if a.get("raiz") else de_roblox(r6ik._datos(rig)["raiz0"])
+            r6ik.acomodar(rig, r6ik.partes_de_bases(rig, bases, R), R)
+            puestos += 1
+            continue
+        ob = armadura_de(nombre)
+        if ob is None:
+            continue
+        c1g = c1_guardados(ob)
+        for n, v in huesos.items():
+            pb = ob.pose.bones.get(n)
+            if pb is None:
+                continue
+            m = _base_de(v, c1n.get(n), c1g.get(n))
+            pb.rotation_mode = "QUATERNION"
+            pb.location = m.translation
+            pb.rotation_quaternion = m.to_quaternion()
+        if a.get("raiz") and MAESTRO not in ob.pose.bones:
+            ob.matrix_world = de_roblox(a["raiz"])
+        puestos += 1
+    bpy.context.view_layer.update()
+    return {"puestos": puestos}
+
+
+def enfocar(obs):
+    """Pone la vista 3D mirando a lo que llegó (sin cambiar lo que tienes elegido)."""
+    pts = [o.matrix_world.translation for o in obs if o is not None]
+    if not pts:
+        return
+    c = sum(pts, Vector()) / len(pts)
+    try:
+        for w in bpy.context.window_manager.windows:
+            for ar in w.screen.areas:
+                if ar.type == "VIEW_3D":
+                    r3 = ar.spaces.active.region_3d
+                    r3.view_location = c + Vector((0, 0, 1.5))
+                    r3.view_distance = 9 + 3 * (len(pts) - 1)
+                    ar.tag_redraw()
+    except Exception:  # noqa: BLE001 — en segundo plano no hay vista
+        pass
 
 
 def ir_a_frame(f):

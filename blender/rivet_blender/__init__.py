@@ -7,12 +7,22 @@
 import os
 import bpy
 
-from . import servidor, animacion, rig, vestir, malla
+from . import servidor, animacion, rig, vestir, malla, r6ik
+
+# al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
+# partes; si no, Blender se queda con las viejas en memoria
+if "_cargado" in globals():
+    import importlib
+    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla):
+        if _m is not None:
+            importlib.reload(_m)
+_cargado = True
+from . import conversion  # noqa: E402
 
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 5, 3),
+    "version": (1, 6, 0),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -104,6 +114,13 @@ def _pose(args, cuerpo):
     return servidor.en_blender(todo, espera=10)
 
 
+@servidor.ruta("/ver")
+def _ver(args, cuerpo):
+    if not isinstance(cuerpo, dict) or not isinstance(cuerpo.get("actores"), list):
+        raise ValueError("pose_rara")
+    return servidor.en_blender(animacion.ver_pose, cuerpo, espera=10)
+
+
 @servidor.ruta("/frame")
 def _frame(args, cuerpo):
     f = (cuerpo or {}).get("frame") if isinstance(cuerpo, dict) else None
@@ -134,6 +151,21 @@ def _rig(args, cuerpo):
     r = servidor.en_blender(rig.exportar, args.get("armadura") or None, args.get("actor") or None)
     servidor.anotar("rivet trajo el rig %s" % r.get("nombre", ""))
     return r
+
+
+# ---------------------------------------------------------------- preferencias
+class RIVET_preferencias(bpy.types.AddonPreferences):
+    bl_idname = __package__
+    rig_r6: bpy.props.StringProperty(
+        name="Rig R6", subtype="FILE_PATH",
+        description=("Tu rig R6 IK (R6IKFIX.blend). Los personajes R6 que mande rivet llegan con este rig. "
+                     "Si lo dejas vacío, se busca en Descargas, Documentos y Escritorio"))
+
+    def draw(self, context):
+        self.layout.prop(self, "rig_r6")
+        r = r6ik.ruta_rig()
+        self.layout.label(text=("Se usa: " + r) if r else "No encontré R6IKFIX.blend: los R6 llegan con el rig de rivet",
+                          icon="CHECKMARK" if r else "INFO")
 
 
 # ---------------------------------------------------------------- panel
@@ -307,7 +339,7 @@ class RIVET_OT_ik(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASES = (RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
+CLASES = (RIVET_preferencias, RIVET_OT_ik, RIVET_OT_exportar_malla, RIVET_OT_vestir, RIVET_PT_panel, RIVET_OT_copiar, RIVET_OT_nuevo, RIVET_OT_prender, RIVET_OT_apagar, RIVET_OT_exportar_rig)
 
 
 def register():

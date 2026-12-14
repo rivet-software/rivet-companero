@@ -2,3 +2,4 @@ compilado/
 *.exe
 .DS_Store
 prueba/
+__pycache__/

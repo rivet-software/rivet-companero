@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PUERTO = 34875
 MAX_CUERPO = 64 * 1024 * 1024
-VERSION = "3"
+VERSION = "4"
 
 estado = {"servidor": None, "hilo": None, "codigo": "", "error": "", "ultimo": "", "rev": 0, "aplicando": False}
 _cola = queue.Queue()
@@ -35,8 +35,10 @@ def anotar(texto):
 
 
 def atender_cola():
-    """Lo llama Blender en su hilo principal (temporizador). Regresa en cuántos segundos volver."""
-    for _ in range(4):
+    """Lo llama Blender en su hilo principal (temporizador). Regresa en cuántos segundos volver.
+    Mientras rivet esté hablando (en vivo) vuelve casi de inmediato, para que no haya retraso; sin nadie, cada 0.1 s."""
+    hubo = False
+    for _ in range(8):
         try:
             trabajo = _cola.get_nowait()
         except queue.Empty:
@@ -50,7 +52,11 @@ def atender_cola():
         finally:
             estado["aplicando"] = False
             listo.set()
-    return 0.1
+            hubo = True
+    ahora = time.monotonic()
+    if hubo:
+        estado["activo_hasta"] = ahora + 2.0
+    return 0.008 if ahora < estado.get("activo_hasta", 0) else 0.1
 
 
 def en_blender(fn, *args, espera=120):
