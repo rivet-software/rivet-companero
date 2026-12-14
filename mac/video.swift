@@ -140,6 +140,8 @@ func analizar(_ url: URL, avance: (Double) -> Void) throws -> (puntos: [[String:
     guard lector.startReading() else { throw ErrorVideo(texto: "No pude abrir el video") }
     var puntos: [[String: V3]?] = []
     var siguiente = 0.0
+    let pedido = VNDetectHumanBodyPose3DRequest()
+    let secuencia = VNSequenceRequestHandler()
     while let muestra = salida.copyNextSampleBuffer() {
         let t = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(muestra))
         if t + 0.001 < siguiente { continue }
@@ -148,9 +150,7 @@ func analizar(_ url: URL, avance: (Double) -> Void) throws -> (puntos: [[String:
         guard let img = CMSampleBufferGetImageBuffer(muestra) else { puntos.append(nil); continue }
         var cuadro: [String: V3]? = nil
         autoreleasepool {
-            let pedido = VNDetectHumanBodyPose3DRequest()
-            let h = VNImageRequestHandler(cvPixelBuffer: img, orientation: ori, options: [:])
-            if (try? h.perform([pedido])) != nil, let o = pedido.results?.first {
+            if (try? secuencia.perform([pedido], on: img, orientation: ori)) != nil, let o = pedido.results?.first {
                 var c: [String: V3] = [:]
                 for (n, j) in JUNTAS {
                     if let p = try? o.recognizedPoint(j) {
