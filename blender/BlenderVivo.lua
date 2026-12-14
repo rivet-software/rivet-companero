@@ -575,10 +575,10 @@ function BV.vivo(si, alTraer, alMandar)
 						if alTraer then pcall(alTraer, okT, a, b) end
 					elseif BV._rev == nil then
 						BV._rev = r.rev
-					elseif version >= 2 and BV._mandada == t and vuelta % 2 == 0 then
+					elseif version >= 2 and BV._mandada == t and (conPose or vuelta % 2 == 0) then
 						local f = BV.firma(t)
 						if f ~= BV._firma then
-							-- espera a que dejes de mover (medio segundo igual) para no mandar a medias
+							-- espera a que dejes de mover (una vuelta igual) para no mandar a medias
 							if BV._firmaPend == f then
 								local okM, res = BV.mandar(t, { vivo = true })
 								BV._firmaPend = nil
