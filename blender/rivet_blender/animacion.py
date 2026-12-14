@@ -119,6 +119,35 @@ def caja(nombre, t, color, forma=None):
     return ob
 
 
+# colores de guía por lado (como las texturas de prueba de los rigs): así se ve a dónde mira cada parte
+GUIA = [  # (normal en el espacio de la pieza, nombre, color)
+    ((0, -1, 0), "frente", (0.89, 0.15, 0.11)),
+    ((0, 1, 0), "atras", (0.0, 0.45, 0.75)),
+    ((1, 0, 0), "izquierda", (0.96, 0.72, 0.0)),
+    ((-1, 0, 0), "derecha", (0.0, 0.72, 0.33)),
+    ((0, 0, 1), "arriba", (0.0, 0.64, 1.0)),
+    ((0, 0, -1), "abajo", (0.97, 0.55, 0.0)),
+]
+
+
+def poner_guia(ob):
+    """Pinta cada cara de una caja según hacia dónde mira (frente rojo, atrás azul, izquierda amarillo,
+    derecha verde, arriba celeste, abajo naranja). Solo cajas: la cabeza y las mallas se quedan con su color."""
+    me = ob.data
+    if len(me.polygons) != 6:
+        return False
+    if len(me.materials) < len(GUIA):
+        me.materials.clear()
+        for _, nombre, c in GUIA:
+            me.materials.append(material("rivet guía " + nombre, c))
+    for pol in me.polygons:
+        n = pol.normal
+        mejor = max(range(len(GUIA)), key=lambda i: n.dot(Vector(GUIA[i][0])))
+        pol.material_index = mejor
+    me.update()
+    return True
+
+
 def coleccion(nombre):
     sc = bpy.context.scene
     col = bpy.data.collections.get(nombre)
@@ -181,6 +210,8 @@ def armar(a, col):
     for c in a.get("cajas", []):
         cj = caja(c["n"], c["t"], c["c"], c.get("f"))
         cj["rivet_pieza"] = True
+        if not c.get("f") and not c.get("tr"):
+            poner_guia(cj)
         if c.get("tr"):
             cj.color[3] = 1 - c["tr"]
             for mt in cj.data.materials:
@@ -294,7 +325,7 @@ def poner_formas(ob):
             pass
         hechas += 1
     ob.data.show_names = False
-    ob["rivet_formas"] = 2  # sube este número si cambian las formas: los rigs viejos se ponen al día
+    ob["rivet_formas"] = 3  # sube este número si cambian las formas: los rigs viejos se ponen al día
     return hechas
 
 
@@ -421,12 +452,14 @@ def recibir(d):
             res["nuevos"].append(ob.name)
         else:
             res["emparejados"].append(ob.name)
-            if ob.get("rivet_formas") != 2:
+            if ob.get("rivet_formas") != 3:
                 try:
                     poner_formas(ob)
                     for o in ob.children:
                         if o.get("rivet_pieza"):
                             o.hide_select = True
+                            if o.type == "MESH" and o.color[3] > 0.99:
+                                poner_guia(o)
                 except Exception as e:  # noqa: BLE001
                     print("rivet: formas", e)
         ob["rivet_toma"] = toma
