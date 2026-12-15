@@ -7,6 +7,8 @@ import time
 import bpy
 from mathutils import Quaternion, Vector
 
+from .idioma import T
+
 TECLAS = {"W": (0, 0, -1), "S": (0, 0, 1), "A": (-1, 0, 0), "D": (1, 0, 0), "E": (0, 1, 0), "Q": (0, -1, 0)}
 SENS = 0.004  # radianes por pixel al voltear
 estado = {"prendido": False, "vel": 16.0}
@@ -181,7 +183,7 @@ def _redibujar(context):
 
 def boton(self, context):
     """El botón arriba de la vista 3D."""
-    self.layout.operator("rivet.navegar", text="Moverse con WASD", icon="VIEW_PAN", depress=estado["prendido"])
+    self.layout.operator("rivet.navegar", text=T("Moverse con WASD"), icon="VIEW_PAN", depress=estado["prendido"])
 
 
 CLASES = (RIVET_OT_navegar,)

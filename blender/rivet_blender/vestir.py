@@ -8,6 +8,7 @@ import math
 import bpy
 from mathutils import Matrix, Vector
 from .conversion import de_roblox
+from .idioma import T
 
 
 def _caja_mundo(ob):
@@ -19,10 +20,10 @@ def _caja_mundo(ob):
 
 def vestir(arm, ruta):
     if arm is None or arm.type != "ARMATURE":
-        raise ValueError("Elige el Armature de tu personaje (el que mandó rivet)")
+        raise ValueError(T("Elige el Armature de tu personaje (el que mandó rivet)"))
     cajas = json.loads(arm.get("rivet_cajas") or "[]")
     if not cajas:
-        raise ValueError("Este Armature no lo armó rivet: primero manda tu toma desde rivet")
+        raise ValueError(T("Este Armature no lo armó rivet: primero manda tu toma desde rivet"))
     antes = set(bpy.data.objects)
     ext = ruta.lower().rsplit(".", 1)[-1]
     if ext in ("glb", "gltf"):
@@ -32,13 +33,13 @@ def vestir(arm, ruta):
     elif ext == "fbx":
         bpy.ops.import_scene.fbx(filepath=ruta)
     else:
-        raise ValueError("Usa un archivo .glb, .gltf, .obj o .fbx exportado de Studio")
+        raise ValueError(T("Usa un archivo .glb, .gltf, .obj o .fbx exportado de Studio"))
     nuevos = [o for o in bpy.data.objects if o not in antes]
     mallas = [o for o in nuevos if o.type == "MESH"]
     if not mallas:
         for o in nuevos:
             bpy.data.objects.remove(o, do_unlink=True)
-        raise ValueError("El archivo no trae mallas (¿Roblox no dejó exportarlas por permisos?)")
+        raise ValueError(T("El archivo no trae mallas (¿Roblox no dejó exportarlas por permisos?)"))
     # los importadores ponen Y arriba -> Z arriba de otra forma que rivet: medio giro en Z los empareja
     sc = bpy.context.scene
     f0 = sc.frame_current

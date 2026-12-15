@@ -10,6 +10,7 @@ import re
 import bpy
 from mathutils import Vector, Matrix
 from .conversion import K, a_roblox
+from .idioma import T
 
 MAX_ARISTAS = 600
 MAX_VERTICES = 250000
@@ -285,7 +286,7 @@ def exportar(nombre=None, actor=None):
         arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
         ob = arms[0] if len(arms) == 1 else None
     if ob is None or ob.type != "ARMATURE":
-        raise ValueError("Elige un Armature en Blender")
+        raise ValueError(T("Elige un Armature en Blender"))
     if actor == "*":
         actor = ob.name
     if actor:

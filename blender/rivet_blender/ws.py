@@ -17,6 +17,8 @@ import struct
 import threading
 import time
 
+from .idioma import T
+
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX = 8 * 1024 * 1024
 
@@ -112,7 +114,7 @@ def aceptar(manejador):
         manejador.send_header("Content-Length", "0")
         manejador.end_headers()
         return
-    _anotar("rivet pidió la conexión directa")
+    _anotar(T("rivet pidió la conexión directa"))
     acepta = base64.b64encode(hashlib.sha1((clave + GUID).encode()).digest()).decode()
     manejador.close_connection = True
     s, f = manejador.connection, manejador.rfile
@@ -133,7 +135,7 @@ def _atender(s, f):
             m = {}
         c = str(m.get("codigo") or "")
         if m.get("tipo") != "hola" or not estado["codigo"] or not hmac.compare_digest(c.encode(), estado["codigo"].encode()):
-            _anotar("conexión directa: el código no coincide")
+            _anotar(T("conexión directa: el código no coincide"))
             s.sendall(_marco(8, struct.pack("!H", 1008)))
             return
         s.settimeout(None)
@@ -150,7 +152,7 @@ def _atender(s, f):
             except OSError:
                 pass
         enviar({"tipo": "listo"})
-        _anotar("conexión directa con rivet lista")
+        _anotar(T("conexión directa con rivet lista"))
         for fn in _al_conectar:
             _pendientes.append(fn)
         for fn in _al_rivet:

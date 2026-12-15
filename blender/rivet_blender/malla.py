@@ -7,6 +7,8 @@
 import os
 import bpy
 
+from .idioma import T
+
 MAX_TRIANGULOS = 20000
 MAX_INFLUENCIAS = 4
 
@@ -44,22 +46,22 @@ def revisar(arm, mallas):
         me = ob.data
         tris = sum(max(0, len(p.vertices) - 2) for p in me.polygons)
         if tris > MAX_TRIANGULOS:
-            avisos.append("%s tiene %d triángulos (Roblox acepta %d por malla)" % (ob.name, tris, MAX_TRIANGULOS))
+            avisos.append(T("{} tiene {} triángulos (Roblox acepta {} por malla)", ob.name, tris, MAX_TRIANGULOS))
         if ob.vertex_groups:
             deforman = {b.name for b in arm.data.bones if b.use_deform}
             nombres = {g.index: g.name for g in ob.vertex_groups}
             muchos = sum(1 for v in me.vertices if sum(1 for g in v.groups if g.weight > 0 and nombres.get(g.group) in deforman) > MAX_INFLUENCIAS)
             if muchos:
-                avisos.append("%s: %d vértices con más de %d huesos (Roblox usa los 4 más fuertes)" % (ob.name, muchos, MAX_INFLUENCIAS))
+                avisos.append(T("{}: {} vértices con más de {} huesos (Roblox usa los 4 más fuertes)", ob.name, muchos, MAX_INFLUENCIAS))
     return avisos
 
 
 def exportar(arm, archivo):
     if arm is None or arm.type != "ARMATURE":
-        raise ValueError("Elige el Armature de tu personaje (o su malla)")
+        raise ValueError(T("Elige el Armature de tu personaje (o su malla)"))
     mallas = mallas_de(arm)
     if not mallas:
-        raise ValueError("%s no mueve ninguna malla visible" % arm.name)
+        raise ValueError(T("{} no mueve ninguna malla visible", arm.name))
     if not archivo.lower().endswith(".fbx"):
         archivo += ".fbx"
     avisos = revisar(arm, mallas)

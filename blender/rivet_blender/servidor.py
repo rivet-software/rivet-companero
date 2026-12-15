@@ -14,6 +14,8 @@ import time
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .idioma import T
+
 PUERTO = 34875
 MAX_CUERPO = 64 * 1024 * 1024
 VERSION = "8"
@@ -112,7 +114,7 @@ class Manejador(BaseHTTPRequestHandler):
             r.setdefault("ok", True)
             return self.responder(200, r)
         except Exception as e:  # noqa: BLE001
-            anotar("error: " + str(e))
+            anotar(T("error:") + " " + str(e))
             return self.responder(500, {"ok": False, "error": str(e)})
 
     def do_GET(self):
@@ -151,13 +153,13 @@ def prender(codigo):
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
     except OSError as e:
-        estado["error"] = "El puerto %d está ocupado (¿otro Blender abierto con rivet?): %s" % (PUERTO, e)
+        estado["error"] = T("El puerto {} está ocupado (¿otro Blender abierto con rivet?):", PUERTO) + " " + str(e)
         return False
     srv.daemon_threads = True
     h = threading.Thread(target=srv.serve_forever, name="rivet-blender", daemon=True)
     h.start()
     estado.update(servidor=srv, hilo=h, error="")
-    anotar("esperando a rivet")
+    anotar(T("esperando a rivet"))
     return True
 
 

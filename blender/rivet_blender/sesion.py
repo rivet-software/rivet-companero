@@ -8,6 +8,8 @@
 import time
 import bpy
 
+from .idioma import T
+
 SILENCIO = 6.0  # segundos sin saber de rivet (estando en vivo) para darlo por cerrado
 SILENCIO_CONECTADO = 45.0  # lo mismo, pero con la conexión directa todavía abierta (Studio trabado, no cerrado)
 
@@ -141,9 +143,9 @@ def dibujar(L):
         return
     caja = L.box()
     if sc.get("rivet_sin_rivet"):
-        caja.label(text="Trabajando sin rivet desde las %s" % sc["rivet_sin_rivet"], icon="UNLOCKED")
-        caja.label(text="Al volver, rivet te pregunta qué hacer con esto")
+        caja.label(text=T("Trabajando sin rivet desde las {}", sc["rivet_sin_rivet"]), icon="UNLOCKED")
+        caja.label(text=T("Al volver, rivet te pregunta qué hacer con esto"))
     else:
-        caja.label(text="rivet está cerrado (%s)" % sc["rivet_cerrado"], icon="LOCKED")
-        caja.label(text="Tus personajes de rivet están bloqueados")
+        caja.label(text=T("rivet está cerrado ({})", sc["rivet_cerrado"]), icon="LOCKED")
+        caja.label(text=T("Tus personajes de rivet están bloqueados"))
         caja.operator("rivet.desbloquear", icon="UNLOCKED")

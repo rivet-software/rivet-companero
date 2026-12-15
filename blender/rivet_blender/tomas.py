@@ -11,6 +11,7 @@ import time
 import bpy
 
 from . import animacion, sesion
+from .idioma import T
 
 TIPOS = ("Guardados", "Automáticos", "Críticos")
 
@@ -65,13 +66,13 @@ def lista():
 def leer(ruta):
     """La toma para Blender guardada en un respaldo. Error con texto claro si no la trae."""
     if not _dentro(carpeta(), ruta) or not ruta.endswith(".json"):
-        raise ValueError("Ese archivo no es un respaldo de rivet")
+        raise ValueError(T("Ese archivo no es un respaldo de rivet"))
     with open(ruta, encoding="utf-8") as f:
         r = json.load(f)
     datos = r.get("datos") if isinstance(r, dict) else None
     b = datos.get("blender") if isinstance(datos, dict) else None
     if not isinstance(b, dict) or not isinstance(b.get("actores"), list):
-        raise ValueError("Este respaldo es de antes de rivet 0.504: abre la toma en rivet y guárdala una vez")
+        raise ValueError(T("Este respaldo es de antes de rivet 0.504: abre la toma en rivet y guárdala una vez"))
     return b, r
 
 
@@ -204,10 +205,10 @@ def nueva(nombre, lugar):
     queda guardada). Se manda a rivet al guardar el .blend."""
     nombre = str(nombre).strip()
     if not nombre:
-        raise ValueError("Ponle nombre a la toma")
+        raise ValueError(T("Ponle nombre a la toma"))
     obs = [(o, a) for (o, a, l) in personajes() if l == lugar]
     if not obs:
-        raise ValueError("No hay personajes de rivet de ese place en la escena")
+        raise ValueError(T("No hay personajes de rivet de ese place en la escena"))
     sc = bpy.context.scene
     animacion.modo_objeto()
     for o, a in obs:

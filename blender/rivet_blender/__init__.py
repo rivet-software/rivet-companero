@@ -9,13 +9,14 @@ import time
 import zlib
 import bpy
 
-from . import servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar
+from . import idioma, servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar
+from .idioma import T
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
 # partes; si no, Blender se queda con las viejas en memoria
 if "_cargado" in globals():
     import importlib
-    for _m in (servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion, tomas, blends, ws):
+    for _m in (idioma, servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion, tomas, blends, ws, navegar):
         if _m is not None:
             importlib.reload(_m)
 _cargado = True
@@ -24,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 11, 18),
+    "version": (1, 11, 19),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -80,7 +81,7 @@ def _armaduras():
 def _hola(args, cuerpo):
     datos = servidor.en_blender(lambda: {"armaduras": _armaduras(), "escena": bpy.context.scene.name,
                                          "fps": bpy.context.scene.render.fps})
-    servidor.anotar("rivet se conectó")
+    servidor.anotar(T("rivet se conectó"))
     datos.update(nombre="rivet-blender", version=servidor.VERSION, blender=bpy.app.version_string)
     return datos
 
@@ -126,10 +127,10 @@ def _estado(args, cuerpo):
             animacion.mostrar_una_vez(cuerpo.get("toma") or "")
             return r
         r = servidor.en_blender(abrir, espera=10)
-        servidor.anotar("rivet en vivo")
+        servidor.anotar(T("rivet en vivo"))
         return r
     servidor.en_blender(lambda: sesion.cerrar(str(cuerpo.get("motivo") or "rivet se cerró"), huella(None)), espera=10)
-    servidor.anotar("rivet se cerró")
+    servidor.anotar(T("rivet se cerró"))
     return {}
 
 
@@ -188,7 +189,7 @@ def _toma(args, cuerpo):
                 bpy.ops.wm.save_mainfile()
         return r
     r = servidor.en_blender(recibir)
-    servidor.anotar("llegó la toma %s" % cuerpo.get("nombre", ""))
+    servidor.anotar(T("llegó la toma {}", cuerpo.get("nombre", "")))
     return {"resumen": r, "rev": servidor.en_blender(huella, None)}
 
 
@@ -199,7 +200,7 @@ def _traer(args, cuerpo):
         tomas.anotar_rivet(huella(None))
         return r
     r = servidor.en_blender(traer)
-    servidor.anotar("rivet trajo %s" % r.get("armadura", ""))
+    servidor.anotar(T("rivet trajo {}", r.get("armadura", "")))
     r["rev"] = servidor.en_blender(huella, None)
     return r
 
@@ -207,7 +208,7 @@ def _traer(args, cuerpo):
 @servidor.ruta("/rig")
 def _rig(args, cuerpo):
     r = servidor.en_blender(rig.exportar, args.get("armadura") or None, args.get("actor") or None)
-    servidor.anotar("rivet trajo el rig %s" % r.get("nombre", ""))
+    servidor.anotar(T("rivet trajo el rig {}", r.get("nombre", "")))
     return r
 
 
@@ -224,8 +225,21 @@ def _camara_cambio(self, _context):
     ws.enviar({"tipo": "camara", "rivet": r, "blender": b})
 
 
+def _idioma_cambio(_self, _context):
+    # elegiste otro idioma: los botones y ayudas se vuelven a armar en ese idioma (fuera de este momento, con un temporizador)
+    idioma.olvidar()
+    if not bpy.app.timers.is_registered(_reidiomar):
+        bpy.app.timers.register(_reidiomar, first_interval=0.05)
+
+
+_IDIOMAS_ITEMS = (("AUTO", "Automático", "El idioma de Blender; si Blender está en inglés, el de tu compu"),) + tuple(
+    (c, n, n) for c, n in idioma.IDIOMAS)
+
+
 class RIVET_preferencias(bpy.types.AddonPreferences):
     bl_idname = __package__
+    idioma: bpy.props.EnumProperty(name="Idioma", description="El idioma del addon", items=_IDIOMAS_ITEMS,
+                                   default="AUTO", update=_idioma_cambio)
     rig_r6: bpy.props.StringProperty(
         name="Rig R6", subtype="FILE_PATH",
         description=("Tu rig R6 IK (R6IKFIX.blend). Los personajes R6 que mande rivet llegan con este rig. "
@@ -249,13 +263,15 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
                      "que cambiaron y una clave intermedia puede mover la pose final (como rivet: cada clave guarda todo)"))
 
     def draw(self, context):
-        self.layout.prop(self, "rig_r6")
-        self.layout.prop(self, "vivo_auto")
-        self.layout.prop(self, "camara_en")
-        self.layout.prop(self, "clave_completa")
+        L = self.layout
+        L.prop(self, "idioma", text=T("Idioma"))
+        L.prop(self, "rig_r6", text=T("Rig R6"))
+        L.prop(self, "vivo_auto", text=T("Ofrecer en vivo al conectar"))
+        L.prop(self, "camara_en", text=T("Cámara al reproducir"))
+        L.prop(self, "clave_completa", text=T("Clave automática con los 3 ejes"))
         r = r6ik.ruta_rig()
-        self.layout.label(text=("Se usa: " + r) if r else "No encontré R6IKFIX.blend: los R6 llegan con el rig de rivet",
-                          icon="CHECKMARK" if r else "INFO")
+        L.label(text=T("Se usa: {}", r) if r else T("No encontré R6IKFIX.blend: los R6 llegan con el rig de rivet"),
+                icon="CHECKMARK" if r else "INFO")
 
 
 # ---------------------------------------------------------------- panel
@@ -269,16 +285,16 @@ class RIVET_PT_panel(bpy.types.Panel):
     def draw(self, context):
         L = self.layout
         if S["servidor"]:
-            L.label(text="Esperando a rivet", icon="LINKED")
+            L.label(text=T("Esperando a rivet"), icon="LINKED")
             caja = L.box()
-            caja.label(text="Código para rivet:")
+            caja.label(text=T("Código para rivet:"))
             fila = caja.row()
             fila.scale_y = 1.6
             fila.label(text=S["codigo"])
             fila = caja.row(align=True)
             fila.operator("rivet.copiar_codigo", icon="COPYDOWN")
             fila.operator("rivet.codigo_nuevo", icon="FILE_REFRESH")
-            L.label(text="En rivet: Entregar › Blender en vivo")
+            L.label(text=T("En rivet: Entregar › Blender en vivo"))
             if S.get("ultimo"):
                 L.label(text=S["ultimo"], icon="INFO")
             L.operator("rivet.apagar", icon="PAUSE")
@@ -291,40 +307,40 @@ class RIVET_PT_panel(bpy.types.Panel):
             rv = ws.estado.get("rivet") or {}
             caja = L.box()
             if rv.get("toma"):
-                caja.label(text="rivet: toma «%s»%s" % (rv["toma"], " (sin guardar)" if rv.get("sucia") else ""), icon="LINKED")
+                caja.label(text=T("rivet: toma «{}» (sin guardar)", rv["toma"]) if rv.get("sucia") else T("rivet: toma «{}»", rv["toma"]), icon="LINKED")
             else:
-                caja.label(text="rivet conectado (sin toma abierta)", icon="LINKED")
+                caja.label(text=T("rivet conectado (sin toma abierta)"), icon="LINKED")
             if rv.get("vivo"):
-                caja.label(text="En vivo", icon="REC")
+                caja.label(text=T("En vivo"), icon="REC")
             else:
                 caja.operator("rivet.en_vivo", icon="PLAY")
             p = _prefs()
             if p is not None:
-                caja.prop(p, "camara_en", text="Cámara")
-                caja.prop(p, "vivo_auto")
+                caja.prop(p, "camara_en", text=T("Cámara"))
+                caja.prop(p, "vivo_auto", text=T("Ofrecer en vivo al conectar"))
         L.separator()
-        L.label(text="Sin internet o sin Studio:")
+        L.label(text=T("Sin internet o sin Studio:"))
         L.operator("rivet.abrir_toma", icon="FILE_FOLDER")
         L.operator("rivet.nueva_toma", icon="ADD")
         if context.scene.get("rivet_toma_vivo"):
-            L.label(text="Toma: %s (Cmd+S la deja para rivet)" % context.scene["rivet_toma_vivo"], icon="SEQUENCE")
+            L.label(text=T("Toma: {} (Cmd+S la deja para rivet)", context.scene["rivet_toma_vivo"]), icon="SEQUENCE")
         if blends.de_rivet():
-            L.label(text="Este .blend es solo de esta toma", icon="FILE_BLEND")
+            L.label(text=T("Este .blend es solo de esta toma"), icon="FILE_BLEND")
         ob = context.active_object
         if ob is not None and ob.type == "ARMATURE" and animacion.tiene_ik(ob):
             L.separator()
             si = animacion.ik_prendido(ob)
-            L.label(text="Piernas: los pies siguen a sus placas" if si else "Piernas: se mueven solas (sin IK)", icon="CON_KINEMATIC")
-            L.operator("rivet.ik", text="Apagar IK de piernas" if si else "Prender IK de piernas", icon="PAUSE" if si else "PLAY").si = not si
+            L.label(text=T("Piernas: los pies siguen a sus placas") if si else T("Piernas: se mueven solas (sin IK)"), icon="CON_KINEMATIC")
+            L.operator("rivet.ik", text=T("Apagar IK de piernas") if si else T("Prender IK de piernas"), icon="PAUSE" if si else "PLAY").si = not si
         L.separator()
-        L.label(text="Ropa y texturas de tu personaje:")
+        L.label(text=T("Ropa y texturas de tu personaje:"))
         L.operator("rivet.vestir", icon="MATCLOTH")
         L.separator()
-        L.label(text="Tu rig para Roblox Studio:")
+        L.label(text=T("Tu rig para Roblox Studio:"))
         L.operator("rivet.exportar_rig", icon="ARMATURE_DATA")
-        L.label(text="Elige el Armature y en rivet: + › Rig de Blender")
+        L.label(text=T("Elige el Armature y en rivet: + › Rig de Blender"))
         L.operator("rivet.exportar_malla", icon="EXPORT")
-        L.label(text="En Studio: Import 3D, y en rivet: Poner la malla")
+        L.label(text=T("En Studio: Import 3D, y en rivet: Poner la malla"))
 
 
 class RIVET_OT_copiar(bpy.types.Operator):
@@ -334,7 +350,7 @@ class RIVET_OT_copiar(bpy.types.Operator):
 
     def execute(self, context):
         context.window_manager.clipboard = S["codigo"]
-        self.report({"INFO"}, "Código copiado")
+        self.report({"INFO"}, T("Código copiado"))
         return {"FINISHED"}
 
 
@@ -381,7 +397,7 @@ class RIVET_OT_exportar_rig(bpy.types.Operator):
         except Exception as e:  # noqa: BLE001
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        self.report({"INFO"}, "%s: %d huesos, %d controles, %d restricciones. Ahora en rivet: + › Rig de Blender" % (
+        self.report({"INFO"}, T("{}: {} huesos, {} controles, {} restricciones. Ahora en rivet: + › Rig de Blender",
             r["nombre"], len(r["huesos"]), sum(1 for h in r["huesos"] if h.get("forma")), len(r["restricciones"])))
         return {"FINISHED"}
 
@@ -408,9 +424,9 @@ class RIVET_OT_exportar_malla(bpy.types.Operator):
         except Exception as e:  # noqa: BLE001
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        txt = "Listo: %d mallas y %d huesos en %s. En Studio: Import 3D (escala: Stud)" % (r["mallas"], r["huesos"], os.path.basename(r["archivo"]))
+        txt = T("Listo: {} mallas y {} huesos en {}. En Studio: Import 3D (escala: Stud)", r["mallas"], r["huesos"], os.path.basename(r["archivo"]))
         if r["avisos"]:
-            txt += ". Ojo: " + "; ".join(r["avisos"])
+            txt += " " + T("Ojo:") + " " + "; ".join(r["avisos"])
         self.report({"WARNING"} if r["avisos"] else {"INFO"}, txt)
         return {"FINISHED"}
 
@@ -437,7 +453,7 @@ class RIVET_OT_vestir(bpy.types.Operator):
         except Exception as e:  # noqa: BLE001
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        self.report({"INFO"}, "Listo: %d mallas, %d pegadas a sus huesos" % (r["mallas"], r["pegadas"]))
+        self.report({"INFO"}, T("Listo: {} mallas, {} pegadas a sus huesos", r["mallas"], r["pegadas"]))
         return {"FINISHED"}
 
 
@@ -462,13 +478,13 @@ def _items_tomas(self, context):
     _tomas_items = []
     rv = ws.estado.get("rivet") or {}
     if ws.conectado() and rv.get("toma"):
-        _tomas_items.append(("__rivet__", "● Abierta en rivet ahora: %s%s" % (rv["toma"], " (sin guardar)" if rv.get("sucia") else ""),
-                             "La que tienes abierta en rivet: se abre su .blend y entran los dos en vivo", 999))
+        _tomas_items.append(("__rivet__", "● " + (T("Abierta en rivet ahora: {} (sin guardar)", rv["toma"]) if rv.get("sucia") else T("Abierta en rivet ahora: {}", rv["toma"])),
+                             T("La que tienes abierta en rivet: se abre su .blend y entran los dos en vivo"), 999))
     for i, t in enumerate(tomas.lista()[:200]):
         cuando = time.strftime("%d/%m %H:%M", time.localtime(t["cuando"]))
-        _tomas_items.append((t["ruta"], "%s  ·  %s" % (t["toma"], cuando), "Lugar: %s" % t["lugar"], i))
+        _tomas_items.append((t["ruta"], "%s  ·  %s" % (t["toma"], cuando), T("Lugar: {}", t["lugar"]), i))
     if not _tomas_items:
-        _tomas_items.append(("", "No hay tomas guardadas por el rivet compañero", "", 0))
+        _tomas_items.append(("", T("No hay tomas guardadas por el rivet compañero"), "", 0))
     return _tomas_items
 
 
@@ -491,7 +507,7 @@ class RIVET_OT_abrir_toma(bpy.types.Operator):
         if self.toma == "__rivet__":
             rv = ws.estado.get("rivet") or {}
             if not ws.conectado() or not rv.get("toma"):
-                self.report({"ERROR"}, "rivet ya no está conectado")
+                self.report({"ERROR"}, T("rivet ya no está conectado"))
                 return {"CANCELLED"}
             try:
                 blends.asegurar(str(rv.get("lugar") or ""), str(rv["toma"]))
@@ -499,7 +515,7 @@ class RIVET_OT_abrir_toma(bpy.types.Operator):
                 self.report({"ERROR"}, str(e))
                 return {"CANCELLED"}
             pedir_vivo()
-            self.report({"INFO"}, "Toma «%s»: elige en rivet quién manda y entran en vivo" % rv["toma"])
+            self.report({"INFO"}, T("Toma «{}»: elige en rivet quién manda y entran en vivo", rv["toma"]))
             return {"FINISHED"}
         try:
             res, b = tomas.abrir(self.toma)
@@ -510,15 +526,15 @@ class RIVET_OT_abrir_toma(bpy.types.Operator):
         if ws.conectado() and rv.get("toma") == b.get("nombre"):
             # rivet tiene abierta esta misma toma: se pregunta quién manda y entran en vivo
             pedir_vivo()
-            self.report({"INFO"}, "Toma «%s»: elige en rivet quién manda y entran en vivo" % rv["toma"])
+            self.report({"INFO"}, T("Toma «{}»: elige en rivet quién manda y entran en vivo", rv["toma"]))
             return {"FINISHED"}
         if ws.conectado():
             # rivet está abierto con otra toma (o en el menú): te pregunta allá si la abre o la dejas aquí aparte
             _auto["pedida"] = (str(rv.get("lugar") or ""), str(rv.get("toma") or ""))  # no ofrecer la de rivet encima
             pedir_vivo("abiertaEnBlender")
-            self.report({"INFO"}, "Toma «%s» abierta. rivet te pregunta si la abre en vivo o la dejas aquí" % b.get("nombre", ""))
+            self.report({"INFO"}, T("Toma «{}» abierta. rivet te pregunta si la abre en vivo o la dejas aquí", b.get("nombre", "")))
             return {"FINISHED"}
-        self.report({"INFO"}, "Toma «%s»: %d personaje(s), %d claves. Guarda tu .blend para no perderla" % (
+        self.report({"INFO"}, T("Toma «{}»: {} personaje(s), {} claves. Guarda tu .blend para no perderla",
             b.get("nombre", ""), len(res["nuevos"]) + len(res["emparejados"]), res["claves"]))
         return {"FINISHED"}
 
@@ -547,9 +563,9 @@ class RIVET_OT_en_vivo(bpy.types.Operator):
 
     def execute(self, context):
         if not pedir_vivo():
-            self.report({"ERROR"}, "rivet no está conectado")
+            self.report({"ERROR"}, T("rivet no está conectado"))
             return {"CANCELLED"}
-        self.report({"INFO"}, "Elige en rivet quién manda")
+        self.report({"INFO"}, T("Elige en rivet quién manda"))
         return {"FINISHED"}
 
 
@@ -558,7 +574,7 @@ _lugares_items = []
 
 def _items_lugares(self, context):
     global _lugares_items
-    _lugares_items = [(l, tomas.nombre_lugar(l), "Place de Roblox de donde vienen esos personajes") for l in tomas.lugares()] or [("", "Ninguno", "")]
+    _lugares_items = [(l, tomas.nombre_lugar(l), T("Place de Roblox de donde vienen esos personajes")) for l in tomas.lugares()] or [("", T("Ninguno"), "")]
     return _lugares_items
 
 
@@ -573,7 +589,7 @@ class RIVET_OT_nueva_toma(bpy.types.Operator):
 
     def invoke(self, context, event):
         if not tomas.lugares():
-            self.report({"ERROR"}, "Primero manda un personaje desde rivet (o usa Abrir toma de rivet…): así se sabe de qué place es")
+            self.report({"ERROR"}, T("Primero manda un personaje desde rivet (o usa Abrir toma de rivet…): así se sabe de qué place es"))
             return {"CANCELLED"}
         return context.window_manager.invoke_props_dialog(self)
 
@@ -581,7 +597,7 @@ class RIVET_OT_nueva_toma(bpy.types.Operator):
         self.layout.prop(self, "nombre")
         if len(tomas.lugares()) > 1:
             self.layout.prop(self, "lugar")
-        self.layout.label(text="Personajes: " + ", ".join(a for (_o, a, l) in tomas.personajes() if l == (self.lugar or tomas.lugares()[0])))
+        self.layout.label(text=T("Personajes:") + " " + ", ".join(a for (_o, a, l) in tomas.personajes() if l == (self.lugar or tomas.lugares()[0])))
 
     def execute(self, context):
         try:
@@ -589,7 +605,7 @@ class RIVET_OT_nueva_toma(bpy.types.Operator):
         except Exception as e:  # noqa: BLE001
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        self.report({"INFO"}, "Toma «%s» con %s. Anima y guarda (Cmd+S): rivet la crea en su place" % (self.nombre.strip(), ", ".join(ns)))
+        self.report({"INFO"}, T("Toma «{}» con {}. Anima y guarda (Cmd+S): rivet la crea en su place", self.nombre.strip(), ", ".join(ns)))
         return {"FINISHED"}
 
 
@@ -864,10 +880,10 @@ def _entrar_vivo(lugar, toma):
     try:
         blends.asegurar(lugar, toma)
     except Exception as e:  # noqa: BLE001
-        servidor.anotar("no pude abrir el .blend de %s: %s" % (toma, e))
+        servidor.anotar(T("no pude abrir el .blend de {}:", toma) + " " + str(e))
         return False
     pedir_vivo()
-    servidor.anotar("entrando en vivo con %s" % toma)
+    servidor.anotar(T("entrando en vivo con {}", toma))
     return True
 
 
@@ -882,24 +898,24 @@ class RIVET_OT_preguntar_vivo(bpy.types.Operator):
 
     def invoke(self, context, event):
         try:
-            return context.window_manager.invoke_props_dialog(self, width=380, title="rivet está abierto", confirm_text="Sí, en vivo")
+            return context.window_manager.invoke_props_dialog(self, width=380, title=T("rivet está abierto"), confirm_text=T("Sí, en vivo"))
         except TypeError:  # Blender viejo: sin título ni texto del botón
             return context.window_manager.invoke_props_dialog(self, width=380)
 
     def draw(self, context):
         L = self.layout
-        L.label(text="En rivet tienes abierta «%s»%s." % (self.toma, " (sin guardar)" if self.sucia else ""), icon="LINKED")
-        L.label(text="¿Trabajarla en vivo aquí?")
+        L.label(text=T("En rivet tienes abierta «{}» (sin guardar).", self.toma) if self.sucia else T("En rivet tienes abierta «{}».", self.toma), icon="LINKED")
+        L.label(text=T("¿Trabajarla en vivo aquí?"))
         actual = blends.de_rivet()
         if actual != (self.lugar, self.toma):
-            L.label(text="Blender guarda lo que tienes y abre el .blend de esa toma.", icon="FILE_BLEND")
+            L.label(text=T("Blender guarda lo que tienes y abre el .blend de esa toma."), icon="FILE_BLEND")
 
     def execute(self, context):
         if not ws.conectado():
-            self.report({"ERROR"}, "rivet ya no está conectado")
+            self.report({"ERROR"}, T("rivet ya no está conectado"))
             return {"CANCELLED"}
         if _entrar_vivo(self.lugar, self.toma):
-            self.report({"INFO"}, "En vivo con rivet: «%s»" % self.toma)
+            self.report({"INFO"}, T("En vivo con rivet: «{}»", self.toma))
         return {"FINISHED"}
 
 
@@ -929,9 +945,37 @@ def _al_cambiar(*_a):
         ws.avisar_cambio()
 
 
-def register():
-    for c in CLASES:
+def _reidiomar():
+    # los botones, ayudas y opciones se registran otra vez, ya en el idioma nuevo (las preferencias y el botón de WASD se
+    # quedan: sus textos se ponen al dibujar)
+    idioma.olvidar()
+    for c in reversed(CLASES[1:]):
+        try:
+            bpy.utils.unregister_class(c)
+        except RuntimeError:
+            pass
+    for c in CLASES[1:]:
+        idioma.traducir_clase(c)
         bpy.utils.register_class(c)
+    try:
+        for w in bpy.context.window_manager.windows:
+            for a in w.screen.areas:
+                a.tag_redraw()
+    except AttributeError:
+        pass
+    return None
+
+
+def register():
+    # el idioma: al principio sin preferencias todavía (automático); si elegiste otro, se vuelven a poner los textos
+    idioma.olvidar()
+    for c in CLASES:
+        idioma.traducir_clase(c)
+        bpy.utils.register_class(c)
+    antes = idioma.actual()
+    idioma.olvidar()
+    if idioma.actual() != antes:
+        bpy.app.timers.register(_reidiomar, first_interval=0.01)
     navegar.register()
     if not bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.register(servidor.atender_cola, persistent=True)
