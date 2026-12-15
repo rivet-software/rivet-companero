@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 11, 5),
+    "version": (1, 11, 6),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -731,12 +731,12 @@ _vista = {"si": False, "antes": []}
 
 
 def _vista_camara():
-    """Con "Blender" (o los dos): al reproducir o mover la línea de tiempo, la vista 3D mira por la cámara de la
-    toma y se queda así al parar (como cámara de rivet). Para salir, gira la vista como siempre."""
+    """Con "Blender" (o los dos): al reproducir (play o espacio), la vista 3D mira por la cámara de la toma y se
+    queda así al parar (como cámara de rivet). Arrastrar la línea de tiempo no la activa. Para salir, gira la vista."""
     p = _prefs()
     quiere = p is not None and CAMARA_EN.get(p.camara_en, (True, False))[1]
     try:
-        moviendo = any(w.screen and (w.screen.is_animation_playing or w.screen.is_scrubbing)
+        moviendo = any(w.screen and w.screen.is_animation_playing and not w.screen.is_scrubbing
                        for w in bpy.context.window_manager.windows)
     except Exception:  # noqa: BLE001
         moviendo = _reproduciendo()
