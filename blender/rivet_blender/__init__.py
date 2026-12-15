@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 11, 2),
+    "version": (1, 11, 3),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -120,7 +120,11 @@ def _estado(args, cuerpo):
     # rivet avisa si está en vivo o si se cerró (toma cerrada, en vivo apagado, rivet cerrado)
     cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
     if cuerpo.get("vivo"):
-        r = servidor.en_blender(lambda: sesion.abrir(cuerpo.get("toma") or "", huella(None)), espera=10)
+        def abrir():
+            r = sesion.abrir(cuerpo.get("toma") or "", huella(None))
+            animacion.mostrar_una_vez(cuerpo.get("toma") or "")
+            return r
+        r = servidor.en_blender(abrir, espera=10)
         servidor.anotar("rivet en vivo")
         return r
     servidor.en_blender(lambda: sesion.cerrar(str(cuerpo.get("motivo") or "rivet se cerró"), huella(None)), espera=10)

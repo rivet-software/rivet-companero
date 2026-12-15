@@ -925,10 +925,9 @@ def recibir(d):
     if res["nuevos"]:
         enfocar([bpy.data.objects.get(n) for n in res["nuevos"]])
     # la primera vez que llega esta toma a este archivo (en esta sesión de Blender), o al mandarla a mano
-    ya = (bpy.data.filepath, toma)
-    if res["nuevos"] or not vivo or ya not in _MOSTRADAS:
+    if res["nuevos"] or not vivo:
         mostrar_todas_las_partes()
-        _MOSTRADAS.add(ya)
+    mostrar_una_vez(toma)
     if vivo:
         # que tu Cmd+Z en Blender no se salte lo que llegó de rivet
         try:
@@ -1405,6 +1404,14 @@ def poner_cortes(sc, d):
 
 
 _MOSTRADAS = set()
+
+
+def mostrar_una_vez(toma):
+    """La primera vez (en esta sesión de Blender) que llega o se abre en vivo esta toma en este archivo."""
+    ya = (bpy.data.filepath, toma)
+    if ya not in _MOSTRADAS:
+        mostrar_todas_las_partes()
+        _MOSTRADAS.add(ya)
 
 
 def mostrar_todas_las_partes():
