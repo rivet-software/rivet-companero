@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 11, 15),
+    "version": (1, 11, 16),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -243,11 +243,16 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
                ("AMBOS", "rivet y Blender", "Los dos miran por la cámara"),
                ("NINGUNA", "Ninguna", "Los dos se quedan con tu vista")),
         default="RIVET", update=_camara_cambio)
+    clave_completa: bpy.props.BoolProperty(
+        name="Clave automática con los 3 ejes", default=True, update=lambda s, c: _clave_completa(),
+        description=("Apaga \"Only Insert Needed\" de la clave automática de Blender: si no, una clave guarda solo los ejes "
+                     "que cambiaron y una clave intermedia puede mover la pose final (como rivet: cada clave guarda todo)"))
 
     def draw(self, context):
         self.layout.prop(self, "rig_r6")
         self.layout.prop(self, "vivo_auto")
         self.layout.prop(self, "camara_en")
+        self.layout.prop(self, "clave_completa")
         r = r6ik.ruta_rig()
         self.layout.label(text=("Se usa: " + r) if r else "No encontré R6IKFIX.blend: los R6 llegan con el rig de rivet",
                           icon="CHECKMARK" if r else "INFO")
@@ -624,7 +629,23 @@ def _al_guardar(*_a):
         print("rivet: avisar guardado", e)
 
 
+def _clave_completa():
+    # "Only Insert Needed" (de fábrica prendido en Blender 4.1+) guarda solo los ejes que cambiaron: una clave
+    # intermedia termina moviendo la pose final. El addon lo apaga mientras su opción esté prendida.
+    try:
+        ad = bpy.context.preferences.addons.get(__package__)
+        if ad and not ad.preferences.clave_completa:
+            return
+        ed = bpy.context.preferences.edit
+        if getattr(ed, "use_auto_keyframe_insert_needed", False):
+            ed.use_auto_keyframe_insert_needed = False
+            print("rivet: apagué 'Only Insert Needed' de la clave automática (cada clave guarda los 3 ejes)")
+    except Exception as e:  # noqa: BLE001
+        print("rivet: clave completa", e)
+
+
 def _revisar():
+    _clave_completa()
     try:
         blends.revisar_recuperar()
     except Exception as e:  # noqa: BLE001 — el temporizador nunca debe morir por esto
