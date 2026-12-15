@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 9, 4),
+    "version": (1, 9, 5),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -599,9 +599,81 @@ def _revisar():
     return sesion.revisar(huella)
 
 
+_repro = {"si": None, "frame": None}
+
+
+def _reproduciendo():
+    try:
+        return any(w.screen and w.screen.is_animation_playing for w in bpy.context.window_manager.windows)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _vigilar_play():
+    """Play, pausa o salto que le das en Blender: se le pasa a rivet (con la conexión directa)."""
+    if not ws.conectado():
+        _repro["si"] = None
+        return
+    si = _reproduciendo()
+    f = bpy.context.scene.frame_current
+    if si != _repro["si"]:
+        if _repro["si"] is not None:
+            ws.enviar({"tipo": "reproduce", "si": si, "frame": f})
+        _repro["si"] = si
+    elif si and _repro["frame"] is not None and (f < _repro["frame"] or f - _repro["frame"] > 30):
+        # regresaste al inicio (o saltaste a otro frame) mientras se reproduce
+        ws.enviar({"tipo": "salto", "frame": f})
+    _repro["frame"] = f
+
+
+def _ventana_para_play():
+    for w in bpy.context.window_manager.windows:
+        if w.screen:
+            for ar in w.screen.areas:
+                if ar.type in ("VIEW_3D", "DOPESHEET_EDITOR", "TIMELINE"):
+                    return w, ar
+            return w, None
+    return None, None
+
+
+def _rivet_reproducir(m):
+    """rivet le dio play o pausa: Blender hace lo mismo, desde el mismo frame."""
+    si = bool(m.get("si"))
+    sc = bpy.context.scene
+    if m.get("frame") is not None:
+        sc.frame_set(int(m["frame"]))
+    if si != _reproduciendo():
+        w, ar = _ventana_para_play()
+        if w is None:
+            return
+        kw = {"window": w, "screen": w.screen}
+        if ar is not None:
+            kw["area"] = ar
+        with bpy.context.temp_override(**kw):
+            if si:
+                bpy.ops.screen.animation_play()
+            else:
+                bpy.ops.screen.animation_cancel(restore_frame=False)
+    # que el vigilante no lo regrese como si lo hubieras hecho tú
+    _repro["si"], _repro["frame"] = si, sc.frame_current
+
+
+def _rivet_salto(m):
+    if m.get("frame") is None:
+        return
+    sc = bpy.context.scene
+    sc.frame_set(int(m["frame"]))
+    _repro["frame"] = sc.frame_current
+
+
+ws._al_mensaje["reproducir"] = _rivet_reproducir
+ws._al_mensaje["salto"] = _rivet_salto
+
+
 def _ws_tick():
     try:
         ws.atender()
+        _vigilar_play()
     except Exception as e:  # noqa: BLE001
         print("rivet: ws", e)
     return 0.03

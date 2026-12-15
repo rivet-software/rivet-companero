@@ -170,6 +170,9 @@ def _atender(s, f):
                 estado["rivet"] = {k: m.get(k) for k in ("toma", "lugar", "lugarNombre", "sucia", "vivo")}
                 for fn in _al_rivet:
                     _pendientes.append(fn)
+            elif m.get("tipo") in _al_mensaje:
+                # play, pausa o salto que le diste en rivet: se hace en el hilo de Blender
+                _pendientes.append(lambda fn=_al_mensaje[m["tipo"]], m=m: fn(m))
     except (OSError, ValueError, ConnectionError):
         pass
     finally:
@@ -193,6 +196,9 @@ def apagar():
 
 # ---------------------------------------------------------------- "algo cambió": con freno (máximo ~30 por segundo)
 _cambio = {"pendiente": False, "ultimo": 0.0}
+
+
+_al_mensaje = {}  # tipo -> fn(mensaje), en el hilo de Blender
 
 
 def avisar_cambio():

@@ -759,6 +759,8 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 		local ultVer, verHasta = nil, 0
 		local cambioEn = nil
 		local ultReloj = 0
+		local repS0, fS0Rep = false, nil
+		BV._repB, BV._saltoB = nil, nil
 		while BV._vivo and BV._vivoId == id do
 			local conPose = version and version >= 3
 			task.wait(conPose and BV.PASO or 0.25)
@@ -766,6 +768,51 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 			local Li = E and E.Linea
 			local t = Li and Li.toma and Li.toma()
 			local reproduce = Li and Li.reproduciendo and Li.reproduciendo()
+			-- play y pausa juntos (con conexión directa, addon 1.9.5): cada uno reproduce a su ritmo y lo que
+			-- le das en uno (play, pausa, regresar al inicio) le pasa al otro. Sin conexión directa, como antes.
+			local sincPlay = t and conPose and BV.wsListo() and (BV._wsVersion or 0) >= 8 and Li.tocar and Li.pausa and Li.frame and Li.irA
+			if sincPlay then
+				local fps = Li.fps and Li.fps() or 60
+				local esc = fps / (BV._fpsB or fps)
+				local rB = BV._repB
+				BV._repB = nil
+				if rB then
+					if rB.si and not reproduce then
+						if rB.frame then pcall(Li.irA, math.round(rB.frame * esc)) end
+						pcall(Li.tocar)
+					elseif not rB.si and reproduce then
+						pcall(Li.pausa)
+						if rB.frame then pcall(Li.irA, math.round(rB.frame * esc)) end
+					end
+					reproduce = Li.reproduciendo()
+					repS0, fS0Rep = reproduce, nil
+					ultB, ultS, ultPose = nil, nil, nil
+					BV._wsCambio = true
+				elseif (reproduce and true or false) ~= repS0 then
+					-- le diste play o pausa en rivet
+					repS0 = reproduce and true or false
+					BV.wsMandar({ tipo = "reproducir", si = repS0, frame = math.round((Li.frame() or 0) / esc) })
+					ultB, ultS, ultPose = nil, nil, nil
+					BV._wsCambio = true
+				end
+				local sB = BV._saltoB
+				BV._saltoB = nil
+				if reproduce then
+					if sB then
+						pcall(Li.irA, math.round(sB * esc))
+						fS0Rep = Li.frame()
+					else
+						local fS = Li.frame() or 0
+						if fS0Rep and (fS < fS0Rep or fS - fS0Rep > 30) then
+							-- regresaste al inicio (u otro frame) en rivet mientras se reproduce
+							BV.wsMandar({ tipo = "salto", frame = math.round(fS / esc) })
+						end
+						fS0Rep = fS
+					end
+				else
+					fS0Rep = nil
+				end
+			end
 			-- guardaste en rivet: también se guarda el .blend de esa toma (addon 1.8)
 			local sucia = t and t.sucia == true or false
 			if t and t == tomaSucia and sucia0 and not sucia and version and version >= 6 then
@@ -785,7 +832,7 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 			habiaToma = t ~= nil
 			if t and reproduce then
 				-- reproduciendo en rivet: Blender va al mismo frame (sin preguntarle nada más)
-				if conPose and Li.frame and ultS ~= Li.frame() then
+				if conPose and not sincPlay and Li.frame and ultS ~= Li.frame() then
 					local fps = Li.fps and Li.fps() or 60
 					local fS = Li.frame() or 0
 					ultS = fS
@@ -980,6 +1027,12 @@ local function wsMensaje(txt)
 		if BV.alGuardadoBlender then task.spawn(BV.alGuardadoBlender, m) end
 	elseif m.tipo == "cambio" then
 		BV._wsCambio = true
+	elseif m.tipo == "reproduce" then
+		-- le diste play o pausa en Blender (addon 1.9.5)
+		BV._repB = { si = m.si == true, frame = tonumber(m.frame) }
+	elseif m.tipo == "salto" then
+		-- regresaste al inicio (u otro frame) en Blender mientras se reproduce
+		BV._saltoB = tonumber(m.frame)
 	elseif m.tipo == "abrir" then
 		if BV.alAbrirBlender then task.spawn(BV.alAbrirBlender, m) end
 	elseif m.tipo == "abiertaEnBlender" then
@@ -1002,6 +1055,7 @@ function BV.wsConectar(sigue)
 				proximo = os.clock() + 5
 				-- primero se pregunta si hay Blender con addon 1.9 (así no se intenta conectar a la nada)
 				local okH, info = BV.pedir("/hola")
+				BV._wsVersion = okH and tonumber(info.version) or nil
 				if okH and (tonumber(info.version) or 0) >= 7 then
 					local okC, c = pcall(function()
 						return HttpService:CreateWebStreamClient(Enum.WebStreamClientType.WebSocket, { Url = BV.WS_URL })
