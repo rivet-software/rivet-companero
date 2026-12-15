@@ -260,17 +260,62 @@ class Manejador(BaseHTTPRequestHandler):
         return self.responder(200, {"ok": True, "ruta": p})
 
 
+# textos en el idioma de la compu (o el que elegiste en la app: Documentos/rivet/.idioma); si no es uno de los 6, inglés
+TEXTOS = {
+    "ocupado": {"es": "El puerto %d ya está ocupado: ¿ya tienes otro compañero abierto?", "en": "Port %d is already in use: do you already have another companion open?",
+                "pt": "A porta %d já está ocupada: você já tem outro companheiro aberto?", "fr": "Le port %d est déjà occupé : as-tu déjà un autre compagnon ouvert ?",
+                "it": "La porta %d è già occupata: hai già un altro compagno aperto?", "ru": "Порт %d уже занят: возможно, у вас уже открыт другой компаньон?"},
+    "listo": {"es": "rivet compañero listo", "en": "rivet companion ready", "pt": "Companheiro do rivet pronto", "fr": "Compagnon de rivet prêt",
+              "it": "Compagno di rivet pronto", "ru": "Компаньон rivet готов"},
+    "codigo": {"es": "Tu código de emparejamiento:", "en": "Your pairing code:", "pt": "Seu código de pareamento:", "fr": "Ton code d’appairage :",
+               "it": "Il tuo codice di abbinamento:", "ru": "Ваш код сопряжения:"},
+    "escribe": {"es": "Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.",
+                "en": "Type it in rivet (Deliver › Backups on your disk). You only need to do this once.",
+                "pt": "Digite no rivet (Entregar › Backups no seu disco). Só é pedido uma vez.",
+                "fr": "Saisis-le dans rivet (Livrer › Sauvegardes sur ton disque). Il n’est demandé qu’une fois.",
+                "it": "Scrivilo in rivet (Consegna › Backup sul tuo disco). Viene chiesto solo una volta.",
+                "ru": "Введите его в rivet (Готово › Резервные копии на диске). Это нужно сделать только один раз."},
+    "van": {"es": "Tus respaldos van a:", "en": "Your backups go to:", "pt": "Seus backups vão para:", "fr": "Tes sauvegardes vont dans :",
+            "it": "I tuoi backup vanno in:", "ru": "Резервные копии сохраняются в:"},
+    "abierto": {"es": "Déjalo abierto mientras usas rivet. Ctrl+C lo cierra.", "en": "Leave it open while you use rivet. Ctrl+C closes it.",
+                "pt": "Deixe aberto enquanto usa o rivet. Ctrl+C fecha.", "fr": "Laisse-le ouvert pendant que tu utilises rivet. Ctrl+C le ferme.",
+                "it": "Lascialo aperto mentre usi rivet. Ctrl+C lo chiude.", "ru": "Не закрывайте, пока работаете в rivet. Ctrl+C закрывает его."},
+}
+
+
+def idioma():
+    v = os.environ.get("RIVET_IDIOMA", "")
+    if v in TEXTOS["listo"]:
+        return v
+    try:
+        with open(os.path.join(CARPETA, ".idioma"), encoding="utf-8") as f:
+            v = f.read().strip()
+        if v in TEXTOS["listo"]:
+            return v
+    except OSError:
+        pass
+    import locale
+    for v in (os.environ.get("LANG", ""), (locale.getlocale()[0] or "")):
+        if v[:2].lower() in TEXTOS["listo"]:
+            return v[:2].lower()
+    return "en"
+
+
+def T(clave):
+    return TEXTOS[clave][idioma()]
+
+
 def main():
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
     except OSError:
-        print("El puerto %d ya está ocupado: ¿ya tienes otro compañero abierto?" % PUERTO)
+        print(T("ocupado") % PUERTO)
         sys.exit(1)
-    print("rivet compañero listo")
-    print("  Tu código de emparejamiento:  %s" % CODIGO)
-    print("  Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.")
-    print("  Tus respaldos van a:  %s" % RESPALDOS)
-    print("  Déjalo abierto mientras usas rivet. Ctrl+C lo cierra.")
+    print(T("listo"))
+    print("  %s  %s" % (T("codigo"), CODIGO))
+    print("  " + T("escribe"))
+    print("  %s  %s" % (T("van"), RESPALDOS))
+    print("  " + T("abierto"))
     sys.stdout.flush()
     try:
         srv.serve_forever()

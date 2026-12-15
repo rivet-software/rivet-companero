@@ -108,7 +108,7 @@ static partial class Companero
                 if (s.Length > 0) return s;
             }
             catch { }
-            return lugar.StartsWith("n_") ? lugar.Substring(2) : "Lugar " + lugar;
+            return lugar.StartsWith("n_") ? lugar.Substring(2) : T("Lugar {}", lugar);
         }
 
         // "Toma (rescate 11.13) (rescate 11.35)" → ("Toma", "rescate 11.35") · "Toma (sin guardar)" → ("Toma", "sin guardar")
@@ -157,20 +157,20 @@ static partial class Companero
         {
             if (variante != null)
             {
-                if (variante == "sin guardar") return new[] { "Cambios sin guardar", "rivet los guardó aparte cuando se cerró sin que guardaras" };
-                if (variante == "rescate") return new[] { "Rescate", "Lo que rivet rescató cuando Studio se cerró o se trabó" };
-                return new[] { "Rescate de las " + variante.Substring(8).Replace(".", ":"), "Lo que rivet rescató cuando Studio se cerró o se trabó" };
+                if (variante == "sin guardar") return new[] { T("Cambios sin guardar"), T("rivet los guardó aparte cuando se cerró sin que guardaras") };
+                if (variante == "rescate") return new[] { T("Rescate"), T("Lo que rivet rescató cuando Studio se cerró o se trabó") };
+                return new[] { T("Rescate de las {}", variante.Substring(8).Replace(".", ":")), T("Lo que rivet rescató cuando Studio se cerró o se trabó") };
             }
             switch (tipo)
             {
-                case "guardado": return new[] { "Guardaste en rivet", "Como estaba cuando le diste Guardar" };
-                case "automatica": return new[] { "Copia automática de rivet", "rivet la hace solo cada pocos minutos" };
-                case "critica": return new[] { "Rescate de rivet", "Studio se cerró, se trabó o cerraste sin guardar" };
-                case "blend": return new[] { "Guardado en Blender", "Tu .blend tal como está guardado" };
-                case "blend1": return new[] { "Guardado anterior de Blender", "Blender guarda el de antes cada vez que guardas" };
-                case "antes": return new[] { "Copia de antes de recuperar", "Lo que había antes de que eligieras otra versión" };
-                case "singuardar": return new[] { "Cambios sin guardar de Blender", "Lo que Blender tenía sin guardar al recuperar" };
-                default: return new[] { "Copia de Blender", "Blender la guardó al cambiar de archivo" };
+                case "guardado": return new[] { T("Guardaste en rivet"), T("Como estaba cuando le diste Guardar") };
+                case "automatica": return new[] { T("Copia automática de rivet"), T("rivet la hace solo cada pocos minutos") };
+                case "critica": return new[] { T("Rescate de rivet"), T("Studio se cerró, se trabó o cerraste sin guardar") };
+                case "blend": return new[] { T("Guardado en Blender"), T("Tu .blend tal como está guardado") };
+                case "blend1": return new[] { T("Guardado anterior de Blender"), T("Blender guarda el de antes cada vez que guardas") };
+                case "antes": return new[] { T("Copia de antes de recuperar"), T("Lo que había antes de que eligieras otra versión") };
+                case "singuardar": return new[] { T("Cambios sin guardar de Blender"), T("Lo que Blender tenía sin guardar al recuperar") };
+                default: return new[] { T("Copia de Blender"), T("Blender la guardó al cambiar de archivo") };
             }
         }
 
@@ -269,7 +269,7 @@ static partial class Companero
     // rivet la pide (con /pedido) en cuanto vuelves a Studio y la abre como toma nueva
     static void UsarEnRivet(Version v, string lugar)
     {
-        if (v.Ruta == null || RutaSegura(v.Ruta) == null) throw new Exception("esa versión no es de rivet");
+        if (v.Ruta == null || RutaSegura(v.Ruta) == null) throw new Exception(T("esa versión no es de rivet"));
         var d = new Dictionary<string, object> { { "ruta", v.Ruta }, { "lugar", lugar }, { "cuando", Unix() } };
         EscribirSeguro(PEDIDO_RIVET, Encoding.UTF8.GetBytes(Json().Serialize(d)));
     }
@@ -278,7 +278,7 @@ static partial class Companero
     static string UsarEnBlender(Version v, string toma)
     {
         string dest = v.Blend;
-        if (dest == null) throw new Exception("esa versión no es de Blender");
+        if (dest == null) throw new Exception(T("esa versión no es de Blender"));
         string copia = null;
         if (!v.EsActual)
         {
@@ -324,27 +324,32 @@ static partial class Companero
     }
 
     // ------------------------------------------------------------ textos de fechas
-    static readonly CultureInfo ES = CrearES();
-    static CultureInfo CrearES()
-    {
-        try { return new CultureInfo("es-MX"); } catch { return CultureInfo.InvariantCulture; }
-    }
-    static string Hora(DateTime d) { return d.ToString("h:mm tt", ES); }
+    static CultureInfo ES { get { return CulturaIdioma(); } }
+    static string Hora(DateTime d) { return d.ToString(Idioma == "es" || Idioma == "en" ? "h:mm tt" : "HH:mm", ES); }
     static string Hace(DateTime d)
     {
         var s = DateTime.Now - d;
-        if (s.TotalSeconds < 60) return "hace un momento";
-        if (s.TotalMinutes < 60) { int n = (int)s.TotalMinutes; return n == 1 ? "hace 1 minuto" : "hace " + n + " minutos"; }
-        if (s.TotalHours < 24) { int n = (int)s.TotalHours; return n == 1 ? "hace 1 hora" : "hace " + n + " horas"; }
-        if (s.TotalDays < 31) { int n = (int)s.TotalDays; return n == 1 ? "hace 1 día" : "hace " + n + " días"; }
+        if (s.TotalSeconds < 60) return T("hace un momento");
+        if (s.TotalMinutes < 60) { int n = (int)s.TotalMinutes; return n == 1 ? T("hace 1 minuto") : T("hace {} minutos", n); }
+        if (s.TotalHours < 24) { int n = (int)s.TotalHours; return n == 1 ? T("hace 1 hora") : T("hace {} horas", n); }
+        if (s.TotalDays < 31) { int n = (int)s.TotalDays; return n == 1 ? T("hace 1 día") : T("hace {} días", n); }
         int me = (int)(s.TotalDays / 30);
-        return me == 1 ? "hace 1 mes" : "hace " + me + " meses";
+        return me == 1 ? T("hace 1 mes") : T("hace {} meses", me);
     }
     static string Dia(DateTime d)
     {
-        if (d.Date == DateTime.Today) return "Hoy";
-        if (d.Date == DateTime.Today.AddDays(-1)) return "Ayer";
-        string s = d.ToString("dddd d 'de' MMMM", ES);
+        if (d.Date == DateTime.Today) return T("Hoy");
+        if (d.Date == DateTime.Today.AddDays(-1)) return T("Ayer");
+        string f;
+        switch (Idioma)
+        {
+            case "es": f = "dddd d 'de' MMMM"; break;
+            case "pt": f = "dddd, d 'de' MMMM"; break;
+            case "en": f = "dddd, MMMM d"; break;
+            case "ru": f = "dddd, d MMMM"; break;
+            default: f = "dddd d MMMM"; break;
+        }
+        string s = d.ToString(f, ES);
         return s.Length > 0 ? char.ToUpper(s[0], ES) + s.Substring(1) : s;
     }
 
@@ -477,7 +482,7 @@ static partial class Companero
             int urg = t.De(0).Count;
             int fin = Width - (urg > 0 ? 24 : 10);
             Escribir(g, t.Nombre, Fuente(13, true), new Rectangle(38, 7, fin - 38, 18), TEXTO);
-            string sub = urg > 0 ? (urg == 1 ? "Hay 1 rescate por recuperar" : "Hay " + urg + " rescates por recuperar") : Hace(t.Ultima);
+            string sub = urg > 0 ? (urg == 1 ? T("Hay 1 rescate por recuperar") : T("Hay {} rescates por recuperar", urg)) : Hace(t.Ultima);
             Escribir(g, sub, Fuente(11, urg > 0), new Rectangle(38, 26, fin - 38, 16), urg > 0 ? NARANJA : SUAVE);
             if (urg > 0) using (var b = new SolidBrush(NARANJA)) g.FillEllipse(b, Width - 18, Height / 2 - 4, 8, 8);
         }
@@ -501,18 +506,18 @@ static partial class Companero
             BackColor = FONDO;
             if (resaltar && v.Descartable)
             {
-                var b = Boton("Ignorar", false);
-                w.tip.SetToolTip(b, "Deja de avisarte. No se borra: pasa a Copias automáticas");
+                var b = Boton(T("Ignorar"), false);
+                w.tip.SetToolTip(b, T("Deja de avisarte. No se borra: pasa a Copias automáticas"));
                 b.Click += (a, e) => w.Ignorar(new List<Version> { v }, true);
                 botones.Add(b);
             }
-            var u = Boton(v.EsActual ? "Recargar" : "Usar esta", resaltar);
+            var u = Boton(v.EsActual ? T("Recargar") : T("Usar esta"), resaltar);
             u.Click += (a, e) => w.PreguntarUsar(v);
             botones.Add(u);
             if (v.Descartable)
             {
-                var b = Boton("Papelera", false);
-                w.tip.SetToolTip(b, "Mandar a la Papelera de reciclaje");
+                var b = Boton(T("Papelera"), false);
+                w.tip.SetToolTip(b, T("Mandar a la Papelera de reciclaje"));
                 b.Click += (a, e) => w.PreguntarTirar(v);
                 botones.Add(b);
             }
@@ -529,7 +534,7 @@ static partial class Companero
         {
             get
             {
-                string dia = Dia(v.Fecha) == "Hoy" ? Hace(v.Fecha) : Dia(v.Fecha);
+                string dia = v.Fecha.Date == DateTime.Today ? Hace(v.Fecha) : Dia(v.Fecha);
                 return Math.Max(Ancho(Hora(v.Fecha), Fuente(13, true)), Ancho(dia, Fuente(10, false))) + 4;
             }
         }
@@ -561,7 +566,7 @@ static partial class Companero
             // la hora, a la derecha
             int finTexto = x0Botones - 4;
             var fh = Fuente(13, true);
-            string dia = Dia(v.Fecha) == "Hoy" ? Hace(v.Fecha) : Dia(v.Fecha);
+            string dia = v.Fecha.Date == DateTime.Today ? Hace(v.Fecha) : Dia(v.Fecha);
             int anchoHora = AnchoHora;
             int yh = v.Ignorado ? 15 : 9;
             TextRenderer.DrawText(g, Hora(v.Fecha), fh, new Rectangle(finTexto - anchoHora, yh, anchoHora, 18), TEXTO, TextFormatFlags.Right | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
@@ -583,11 +588,12 @@ static partial class Companero
             Escribir(g, v.Detalle, Fuente(11, false), new Rectangle(x, 28, Math.Max(fin - x, 20), 16), SUAVE);
             if (v.Ignorado)
             {
-                int ai = Ancho("Ignorado", fm) + 12;
+                string ign = T("Ignorado"), otra = T("Avisar otra vez");
+                int ai = Ancho(ign, fm) + 12;
                 Caja(g, new Rectangle(x, 47, ai, 15), 7, Mezcla(TARJETA, TEXTO, 0.10), null);
-                TextRenderer.DrawText(g, "Ignorado", fm, new Rectangle(x, 47, ai, 15), SUAVE, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
-                rAvisar = new Rectangle(x + ai + 8, 46, Ancho("Avisar otra vez", fm) + 4, 17);
-                TextRenderer.DrawText(g, "Avisar otra vez", fm, rAvisar, AMBAR, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                TextRenderer.DrawText(g, ign, fm, new Rectangle(x, 47, ai, 15), SUAVE, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                rAvisar = new Rectangle(x + ai + 8, 46, Ancho(otra, fm) + 4, 17);
+                TextRenderer.DrawText(g, otra, fm, rAvisar, AMBAR, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             }
         }
         protected override void OnMouseMove(MouseEventArgs e)
@@ -612,7 +618,7 @@ static partial class Companero
             this.titulo = titulo;
             this.sub = sub;
             this.abierta = abierta;
-            cuenta = vs.Count == 0 ? "ninguna" : vs.Count + " · la última " + Hace(vs[0].Fecha);
+            cuenta = vs.Count == 0 ? T("ninguna") : T("{} · la última {}", vs.Count, Hace(vs[0].Fecha));
             Height = 52;
             Margin = new Padding(0, 4, 0, 6);
             Cursor = Cursors.Hand;
@@ -644,7 +650,7 @@ static partial class Companero
     // lo urgente: trabajo que no alcanzaste a guardar, más nuevo que lo último que guardaste
     class CabezaUrgentes : Pieza
     {
-        const string TX = "Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste. ¿No te importa? Dale Ignorar.";
+        static string TX { get { return T("Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste. ¿No te importa? Dale Ignorar."); } }
         readonly Button todos;
         public CabezaUrgentes(List<Version> vs, VentanaRecuperar w)
         {
@@ -653,8 +659,8 @@ static partial class Companero
             Height = 60;
             if (vs.Count > 1)
             {
-                todos = Boton("Ignorar todos", false);
-                w.tip.SetToolTip(todos, "Dejan de avisarte. No se borra nada: pasan a Copias automáticas");
+                todos = Boton(T("Ignorar todos"), false);
+                w.tip.SetToolTip(todos, T("Dejan de avisarte. No se borra nada: pasan a Copias automáticas"));
                 todos.Click += (a, e) => w.Ignorar(vs, true);
                 Controls.Add(todos);
             }
@@ -678,7 +684,7 @@ static partial class Companero
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var b = new SolidBrush(NARANJA)) g.FillPolygon(b, new[] { new PointF(22, 11), new PointF(31, 27), new PointF(13, 27) });
             TextRenderer.DrawText(g, "!", Fuente(11, true), new Rectangle(13, 13, 18, 14), FONDO, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            Escribir(g, "Por recuperar", Fuente(14, true), new Rectangle(40, 9, AnchoTexto, 20), TEXTO);
+            Escribir(g, T("Por recuperar"), Fuente(14, true), new Rectangle(40, 9, AnchoTexto, 20), TEXTO);
             TextRenderer.DrawText(g, TX, Fuente(11, false), new Rectangle(40, 30, AnchoTexto, Height - 32), SUAVE, TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
         }
     }
@@ -692,7 +698,7 @@ static partial class Companero
         public Aviso(Action alCerrar)
         {
             BackColor = FONDO;
-            ok = Boton("Entendido", false);
+            ok = Boton(T("Entendido"), false);
             ok.Click += (a, e) => alCerrar();
             Controls.Add(ok);
             Height = 64;
@@ -740,7 +746,7 @@ static partial class Companero
         public int Elegido = -1;
         public Pregunta(Version v, string titulo, string texto, string[] botones, int principal)
         {
-            Text = "rivet compañero";
+            Text = T("rivet compañero");
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -795,6 +801,18 @@ static partial class Companero
         string firma = "";
         readonly FlowLayoutPanel izq, lista;
         readonly Label lTitulo, lSub;
+        Label l1, l2, v1, v2;
+        // cambiaste de idioma en el menú del iconito
+        public void CambioDeIdioma()
+        {
+            Text = T("rivet · Recuperar trabajo");
+            l1.Text = T("Recuperar trabajo");
+            l2.Text = T("Elige una escena para ver sus versiones");
+            v1.Text = T("Todavía no hay nada que recuperar");
+            v2.Text = T("Cuando guardes en rivet o en Blender, tus versiones aparecen aquí.");
+            aviso.Visible = false;
+            Cargar(true);
+        }
         readonly Aviso aviso;
         readonly Panel vacio;
         static string ARCHIVO_LUGAR { get { return Path.Combine(CARPETA, ".ventana-recuperar.txt"); } }
@@ -812,7 +830,7 @@ static partial class Companero
 
         public VentanaRecuperar()
         {
-            Text = "rivet · Recuperar trabajo";
+            Text = T("rivet · Recuperar trabajo");
             AutoScaleMode = AutoScaleMode.None;
             BackColor = FONDO;
             ForeColor = TEXTO;
@@ -843,8 +861,8 @@ static partial class Companero
             ti.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
             ti.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             var cab = new Panel { Dock = DockStyle.Fill, BackColor = PANEL, Margin = Padding.Empty };
-            var l1 = new Label { Text = "Recuperar trabajo", Font = Fuente(17, true), ForeColor = TEXTO, AutoSize = true, Location = new Point(16, 16), UseMnemonic = false };
-            var l2 = new Label { Text = "Elige una escena para ver sus versiones", Font = Fuente(11, false), ForeColor = SUAVE, AutoSize = true, Location = new Point(16, 40), UseMnemonic = false };
+            l1 = new Label { Text = T("Recuperar trabajo"), Font = Fuente(17, true), ForeColor = TEXTO, AutoSize = true, Location = new Point(16, 16), UseMnemonic = false };
+            l2 = new Label { Text = T("Elige una escena para ver sus versiones"), Font = Fuente(11, false), ForeColor = SUAVE, AutoSize = true, Location = new Point(16, 40), UseMnemonic = false };
             cab.Controls.Add(l1);
             cab.Controls.Add(l2);
             izq = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = PANEL, Padding = new Padding(8, 0, 8, 12), Margin = Padding.Empty };
@@ -869,8 +887,8 @@ static partial class Companero
             lista = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = FONDO, Padding = new Padding(22, 4, 22, 18), Margin = Padding.Empty };
             lista.ClientSizeChanged += (a, e) => Anchos(lista);
             vacio = new Panel { BackColor = FONDO, Visible = false };
-            var v1 = new Label { Text = "Todavía no hay nada que recuperar", Font = Fuente(15, true), ForeColor = TEXTO, AutoSize = false, TextAlign = ContentAlignment.BottomCenter, Dock = DockStyle.Top, Height = 0 };
-            var v2 = new Label { Text = "Cuando guardes en rivet o en Blender, tus versiones aparecen aquí.", Font = Fuente(12, false), ForeColor = SUAVE, AutoSize = false, TextAlign = ContentAlignment.TopCenter, Dock = DockStyle.Fill };
+            v1 = new Label { Text = T("Todavía no hay nada que recuperar"), Font = Fuente(15, true), ForeColor = TEXTO, AutoSize = false, TextAlign = ContentAlignment.BottomCenter, Dock = DockStyle.Top, Height = 0 };
+            v2 = new Label { Text = T("Cuando guardes en rivet o en Blender, tus versiones aparecen aquí."), Font = Fuente(12, false), ForeColor = SUAVE, AutoSize = false, TextAlign = ContentAlignment.TopCenter, Dock = DockStyle.Fill };
             vacio.Controls.Add(v2);
             vacio.Controls.Add(v1);
             vacio.Resize += (a, e) => { v1.Height = vacio.Height / 2; };
@@ -966,7 +984,7 @@ static partial class Companero
 
             // derecha
             lTitulo.Text = t.Nombre;
-            lSub.Text = t.LugarNombre + " · " + t.Versiones.Count + " versiones · lo de ahora se guarda antes de cambiarlo";
+            lSub.Text = T("{} · {} versiones · lo de ahora se guarda antes de cambiarlo", t.LugarNombre, t.Versiones.Count);
             int yDer = lista.VerticalScroll.Value;
             lista.SuspendLayout();
             Vaciar(lista);
@@ -976,8 +994,8 @@ static partial class Companero
                 lista.Controls.Add(new CabezaUrgentes(urg, this));
                 foreach (var v in urg) lista.Controls.Add(new FilaVersion(v, true, this));
             }
-            Carpeta("auto", "Copias automáticas", "rivet y Blender las hacen solos mientras trabajas", t.De(1));
-            Carpeta("guardado", "Guardados", "Cuando le diste Guardar en rivet o en Blender", t.De(2));
+            Carpeta("auto", T("Copias automáticas"), T("rivet y Blender las hacen solos mientras trabajas"), t.De(1));
+            Carpeta("guardado", T("Guardados"), T("Cuando le diste Guardar en rivet o en Blender"), t.De(2));
             Anchos(lista);
             lista.ResumeLayout();
             if (yDer > 0) lista.AutoScrollPosition = new Point(0, yDer);
@@ -1021,22 +1039,22 @@ static partial class Companero
         public void Ignorar(List<Version> vs, bool si)
         {
             PonerIgnorados(vs.Select(v => v.Id), si);
-            if (si) Listo(vs.Count == 1 ? "Listo: ese rescate ya no te avisa" : "Listo: esos rescates ya no te avisan",
-                "No se borró nada: sigue en Copias automáticas, con la marca «Ignorado». Ahí mismo le puedes dar «Avisar otra vez».", true);
-            else Listo("Listo: vuelve a avisarte", "Si es más nuevo que lo último que guardaste, vuelve a salir en Por recuperar.", true);
+            if (si) Listo(vs.Count == 1 ? T("Listo: ese rescate ya no te avisa") : T("Listo: esos rescates ya no te avisan"),
+                T("No se borró nada: sigue en Copias automáticas, con la marca «Ignorado». Ahí mismo le puedes dar «Avisar otra vez»."), true);
+            else Listo(T("Listo: vuelve a avisarte"), T("Si es más nuevo que lo último que guardaste, vuelve a salir en Por recuperar."), true);
             Cargar();
         }
 
         public void PreguntarTirar(Version v)
         {
             aviso.Visible = false;
-            var bs = v.Ignorado ? new[] { "Cancelar", "A la Papelera" } : new[] { "Cancelar", "Mejor ignorar", "A la Papelera" };
-            using (var p = new Pregunta(v, "¿Mandar a la Papelera «" + v.Titulo + "» de las " + Hora(v.Fecha) + "?",
-                "Se va a la Papelera de reciclaje y deja de salir aquí. Mientras no vacíes la Papelera, lo puedes restaurar.\n\nSi solo no quieres que te avise, mejor dale Ignorar: así no se mueve nada.", bs, bs.Length - 1))
+            var bs = v.Ignorado ? new[] { T("Cancelar"), T("A la Papelera") } : new[] { T("Cancelar"), T("Mejor ignorar"), T("A la Papelera") };
+            using (var p = new Pregunta(v, T("¿Mandar a la Papelera «{}» de las {}?", v.Titulo, Hora(v.Fecha)),
+                T("Se va a la Papelera de reciclaje y deja de salir aquí. Mientras no vacíes la Papelera, lo puedes restaurar.") + "\n\n" + T("Si solo no quieres que te avise, mejor dale Ignorar: así no se mueve nada."), bs, bs.Length - 1))
             {
                 p.ShowDialog(this);
                 if (p.Elegido == bs.Length - 1) Tirar(v);
-                else if (bs[Math.Max(p.Elegido, 0)] == "Mejor ignorar") Ignorar(new List<Version> { v }, true);
+                else if (bs.Length == 3 && p.Elegido == 1) Ignorar(new List<Version> { v }, true);
             }
         }
 
@@ -1051,11 +1069,11 @@ static partial class Companero
                 string k = v.ClaveRescate;
                 var t = Toma;
                 if (k != null && t != null) PonerIgnorados(t.Versiones.Where(x => x.Id != v.Id && x.ClaveRescate == k && x.Fecha <= v.Fecha).Select(x => x.Id).ToList(), true);
-                Listo("Listo: se fue a la Papelera", "«" + v.Titulo + "» de las " + Hora(v.Fecha) + " está en la Papelera de reciclaje. Si te equivocaste, sácalo de ahí con «Restaurar» y vuelve a salir aquí.", true);
+                Listo(T("Listo: se fue a la Papelera"), T("«{}» de las {} está en la Papelera de reciclaje. Si te equivocaste, sácalo de ahí con «Restaurar» y vuelve a salir aquí.", v.Titulo, Hora(v.Fecha)), true);
             }
             catch (Exception e)
             {
-                Listo("No se pudo", "No pude mandarlo a la Papelera: " + e.Message, false);
+                Listo(T("No se pudo"), T("No pude mandarlo a la Papelera:") + " " + e.Message, false);
             }
             Cargar();
         }
@@ -1067,20 +1085,20 @@ static partial class Companero
             string titulo, texto;
             if (v.EsRivet)
             {
-                titulo = "¿Abrir en rivet la de las " + Hora(v.Fecha) + "?";
-                texto = "rivet la abre como una toma nueva, junto a «" + (t != null ? t.Nombre : "tu toma") + "». Tu toma de ahora no se toca ni se borra.\n\nDespués de darle aquí, regresa a Roblox Studio: rivet la abre solo.";
+                titulo = T("¿Abrir en rivet la de las {}?", Hora(v.Fecha));
+                texto = T("rivet la abre como una toma nueva, junto a «{}». Tu toma de ahora no se toca ni se borra.", t != null ? t.Nombre : T("tu toma")) + "\n\n" + T("Después de darle aquí, regresa a Roblox Studio: rivet la abre solo.");
             }
             else if (v.EsActual)
             {
-                titulo = "¿Recargar lo guardado en Blender?";
-                texto = "Blender vuelve a lo que guardaste a las " + Hora(v.Fecha) + ". Si tenía cambios sin guardar, primero los guarda como copia, por si acaso.";
+                titulo = T("¿Recargar lo guardado en Blender?");
+                texto = T("Blender vuelve a lo que guardaste a las {}. Si tenía cambios sin guardar, primero los guarda como copia, por si acaso.", Hora(v.Fecha));
             }
             else
             {
-                titulo = "¿Volver en Blender a la de las " + Hora(v.Fecha) + "?";
-                texto = "Tu .blend de ahora se guarda primero como copia (en Copias automáticas, como «Copia de antes de recuperar»), así que siempre puedes regresar.\n\nSi Blender tiene la toma abierta, se recarga solo en unos segundos. Si rivet está en vivo, lo trae solo; si no, en rivet dale Traer de Blender.";
+                titulo = T("¿Volver en Blender a la de las {}?", Hora(v.Fecha));
+                texto = T("Tu .blend de ahora se guarda primero como copia (en Copias automáticas, como «Copia de antes de recuperar»), así que siempre puedes regresar.") + "\n\n" + T("Si Blender tiene la toma abierta, se recarga solo en unos segundos. Si rivet está en vivo, lo trae solo; si no, en rivet dale Traer de Blender.");
             }
-            var bs = new[] { "Cancelar", v.EsRivet ? "Abrir en rivet" : (v.EsActual ? "Recargar" : "Volver a esta") };
+            var bs = new[] { T("Cancelar"), v.EsRivet ? T("Abrir en rivet") : (v.EsActual ? T("Recargar") : T("Volver a esta")) };
             using (var p = new Pregunta(v, titulo, texto, bs, 1))
             {
                 p.ShowDialog(this);
@@ -1097,20 +1115,20 @@ static partial class Companero
                 if (v.EsRivet)
                 {
                     UsarEnRivet(v, t.Lugar);
-                    Listo("Listo: regresa a Roblox Studio",
-                        "rivet abre «" + v.Titulo + "» de las " + Hora(v.Fecha) + " como una toma nueva en cuanto vuelvas a Studio. Tu toma de ahora no se tocó. Si es la buena, guárdala en rivet.", true);
+                    Listo(T("Listo: regresa a Roblox Studio"),
+                        T("rivet abre «{}» de las {} como una toma nueva en cuanto vuelvas a Studio. Tu toma de ahora no se tocó. Si es la buena, guárdala en rivet.", v.Titulo, Hora(v.Fecha)), true);
                 }
                 else
                 {
                     string copia = UsarEnBlender(v, v.Blend != null ? Path.GetFileNameWithoutExtension(v.Blend) : t.Nombre);
-                    Listo(v.EsActual ? "Listo: Blender recarga lo guardado" : "Listo: Blender vuelve a la de las " + Hora(v.Fecha),
-                        (copia != null ? "Lo que había antes quedó como «Copia de antes de recuperar» (en Copias automáticas). " : "")
-                        + "Si tienes la toma abierta en Blender, se recarga sola en unos segundos. Si rivet está en vivo la trae solo; si no, en rivet dale Traer de Blender.", true);
+                    Listo(v.EsActual ? T("Listo: Blender recarga lo guardado") : T("Listo: Blender vuelve a la de las {}", Hora(v.Fecha)),
+                        (copia != null ? T("Lo que había antes quedó como «Copia de antes de recuperar» (en Copias automáticas).") + " " : "")
+                        + T("Si tienes la toma abierta en Blender, se recarga sola en unos segundos. Si rivet está en vivo la trae solo; si no, en rivet dale Traer de Blender."), true);
                 }
             }
             catch (Exception e)
             {
-                Listo("No se pudo", "No pude preparar esa versión: " + e.Message, false);
+                Listo(T("No se pudo"), T("No pude preparar esa versión:") + " " + e.Message, false);
             }
             Cargar();
         }

@@ -328,38 +328,66 @@ final class App: NSObject, NSApplicationDelegate {
             let img = NSImage(named: "barra") ?? NSImage(systemSymbolName: "film.stack", accessibilityDescription: "rivet")
             img?.isTemplate = true
             b.image = img
-            b.toolTip = "rivet compañero"
+            b.toolTip = T("rivet compañero")
         }
+        armarMenu()
+        Idioma.alCambiar.append { [weak self] in self?.armarMenu() }
+        Estado.alCambiar = { [weak self] in self?.pintar() }
+        pintar()
+        arrancar()
+    }
+
+    // el menú del iconito (se vuelve a armar si cambias de idioma)
+    func armarMenu() {
+        item.button?.toolTip = T("rivet compañero")
         let menu = NSMenu()
-        menu.addItem(withTitle: "rivet compañero", action: nil, keyEquivalent: "")
-        let cod = NSMenuItem(title: "Tu código: \(CODIGO)   (clic para copiar)", action: #selector(copiarCodigo), keyEquivalent: "")
+        menu.addItem(withTitle: T("rivet compañero"), action: nil, keyEquivalent: "")
+        let cod = NSMenuItem(title: T("Tu código: {}   (clic para copiar)", CODIGO), action: #selector(copiarCodigo), keyEquivalent: "")
         cod.target = self
         menu.addItem(cod)
         lineaUltimo = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         menu.addItem(lineaUltimo)
         menu.addItem(.separator())
-        let rec = NSMenuItem(title: "Recuperar trabajo…", action: #selector(abrirRecuperar), keyEquivalent: "r")
+        let rec = NSMenuItem(title: T("Recuperar trabajo…"), action: #selector(abrirRecuperar), keyEquivalent: "r")
         rec.target = self
         menu.addItem(rec)
-        let abrir = NSMenuItem(title: "Abrir la carpeta de respaldos", action: #selector(abrirCarpeta), keyEquivalent: "")
+        let abrir = NSMenuItem(title: T("Abrir la carpeta de respaldos"), action: #selector(abrirCarpeta), keyEquivalent: "")
         abrir.target = self
         menu.addItem(abrir)
-        lineaInicio = NSMenuItem(title: "Abrir al prender la compu", action: #selector(alternarInicio), keyEquivalent: "")
+        lineaInicio = NSMenuItem(title: T("Abrir al prender la compu"), action: #selector(alternarInicio), keyEquivalent: "")
         lineaInicio.target = self
         menu.addItem(lineaInicio)
         menu.addItem(.separator())
-        let vid = NSMenuItem(title: Video.disponible ? "Video a animación: ábrelo desde rivet (Importar)" : "Video a animación: necesita macOS 14", action: nil, keyEquivalent: "")
+        let vid = NSMenuItem(title: Video.disponible ? T("Video a animación: ábrelo desde rivet (Importar)") : T("Video a animación: necesita macOS 14"), action: nil, keyEquivalent: "")
         vid.isEnabled = false
         menu.addItem(vid)
         menu.addItem(.separator())
-        let salir = NSMenuItem(title: "Cerrar el compañero", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        // Idioma: el de la compu al principio; lo que elijas aquí se queda
+        let idi = NSMenuItem(title: T("Idioma"), action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for (c, n) in Idioma.LISTA {
+            let x = NSMenuItem(title: n, action: #selector(elegirIdioma(_:)), keyEquivalent: "")
+            x.target = self
+            x.representedObject = c
+            x.state = c == Idioma.actual ? .on : .off
+            sub.addItem(x)
+        }
+        idi.submenu = sub
+        menu.addItem(idi)
+        menu.addItem(.separator())
+        let salir = NSMenuItem(title: T("Cerrar el compañero"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(salir)
         item.menu = menu
-        Estado.alCambiar = { [weak self] in self?.pintar() }
         pintar()
+    }
+    @objc func elegirIdioma(_ x: NSMenuItem) {
+        if let c = x.representedObject as? String { Idioma.poner(c) }
+    }
+
+    func arrancar() {
 
         if let error = empezarServidor() {
-            aviso("No pude abrir el compañero", "Puede que ya tengas otro abierto (el puerto \(PUERTO) está ocupado).\n\n\(error)")
+            aviso(T("No pude abrir el compañero"), T("Puede que ya tengas otro abierto (el puerto {} está ocupado).", PUERTO) + "\n\n\(error)")
             NSApp.terminate(nil)
             return
         }
@@ -367,13 +395,14 @@ final class App: NSObject, NSApplicationDelegate {
         let marca = CARPETA.appendingPathComponent(".bienvenida")
         if !fm.fileExists(atPath: marca.path) {
             try? Data().write(to: marca)
-            aviso("rivet compañero está listo",
-                  "Tu código de emparejamiento es:\n\n\(CODIGO)\n\nEscríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.\n\nEl compañero vive en el iconito de arriba. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos/rivet.")
+            aviso(T("rivet compañero está listo"),
+                  T("Tu código de emparejamiento es:") + "\n\n\(CODIGO)\n\n" + T("Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.") + "\n\n"
+                  + T("El compañero vive en el iconito de arriba. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos/rivet."))
         }
     }
 
     func pintar() {
-        lineaUltimo?.title = Estado.hoy == 0 ? "Último respaldo: todavía no" : "Último respaldo: \(Estado.ultimo)  ·  \(Estado.hoy) en esta sesión"
+        lineaUltimo?.title = Estado.hoy == 0 ? T("Último respaldo: todavía no") : T("Último respaldo: {}  ·  {} en esta sesión", Estado.ultimo, Estado.hoy)
         if #available(macOS 13.0, *) {
             lineaInicio?.state = SMAppService.mainApp.status == .enabled ? .on : .off
         } else {
@@ -401,7 +430,7 @@ final class App: NSObject, NSApplicationDelegate {
             do {
                 if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
             } catch {
-                aviso("No se pudo cambiar", "macOS no dejó cambiar el inicio automático: \(error.localizedDescription)\n\nPuedes hacerlo en Ajustes del Sistema › General › Ítems de inicio.")
+                aviso(T("No se pudo cambiar"), T("macOS no dejó cambiar el inicio automático:") + " \(error.localizedDescription)\n\n" + T("Puedes hacerlo en Ajustes del Sistema › General › Ítems de inicio."))
             }
         }
         pintar()

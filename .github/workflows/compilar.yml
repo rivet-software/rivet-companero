@@ -54,6 +54,11 @@ jobs:
           printf 'viejo' > "$F/blender/copias/Pelea 2026-12-01 09.00.00.blend"
           RIVET_PRUEBA="$F" RIVET_FOTO="fotos/recuperar.png" ./compilado/rivet-companero.exe
           cat fotos/recuperar.png.txt
+          # la misma ventana en cada idioma
+          for l in en pt fr it ru; do
+            RIVET_PRUEBA="$F" RIVET_IDIOMA=$l RIVET_FOTO="fotos/recuperar_$l.png" ./compilado/rivet-companero.exe
+            cat "fotos/recuperar_$l.png.txt"
+          done
           grep -q "urgentes=1" fotos/recuperar.png.txt
           RIVET_PRUEBA="$F" RIVET_FOTO="fotos/usar_rivet.png" RIVET_FOTO_ACCION="usar:10.00.00.000.json" ./compilado/rivet-companero.exe
           cat fotos/usar_rivet.png.txt

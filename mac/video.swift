@@ -60,9 +60,9 @@ final class Video {
         DispatchQueue.main.async {
             NSApp.activate(ignoringOtherApps: true)
             let p = NSOpenPanel()
-            p.title = "rivet · elige un video"
-            p.message = "Elige un video donde se vea una persona de cuerpo completo (máximo \(Int(VIDEO_MAX_SEGUNDOS)) segundos). Se procesa en tu compu, sin internet."
-            p.prompt = "Convertir en animación"
+            p.title = T("rivet · elige un video")
+            p.message = T("Elige un video donde se vea una persona de cuerpo completo (máximo {} segundos). Se procesa en tu compu, sin internet.", Int(VIDEO_MAX_SEGUNDOS))
+            p.prompt = T("Convertir en animación")
             p.allowedContentTypes = [.movie]
             p.allowsMultipleSelection = false
             p.canChooseDirectories = false
@@ -81,13 +81,13 @@ final class Video {
     static func procesar(_ url: URL) {
         poner { estado = "procesando"; nombre = url.deletingPathExtension().lastPathComponent }
         guard #available(macOS 14.0, *) else {
-            poner { estado = "error"; mensaje = "Necesitas macOS 14 o más nuevo" }
+            poner { estado = "error"; mensaje = T("Necesitas macOS 14 o más nuevo") }
             return
         }
         do {
             let r = try analizar(url) { a in poner { avance = a } }
             guard let hecho = bvhDesdePuntos(r.puntos, fps: r.fps) else {
-                poner { estado = "error"; mensaje = "No vi a ninguna persona en el video. Prueba con uno donde se vea el cuerpo completo." }
+                poner { estado = "error"; mensaje = T("No vi a ninguna persona en el video. Prueba con uno donde se vea el cuerpo completo.") }
                 return
             }
             try? fm.createDirectory(at: VIDEOS, withIntermediateDirectories: true)
@@ -101,7 +101,7 @@ final class Video {
         } catch let e as ErrorVideo {
             poner { estado = "error"; mensaje = e.texto }
         } catch {
-            poner { estado = "error"; mensaje = "No pude leer el video: \(error.localizedDescription)" }
+            poner { estado = "error"; mensaje = T("No pude leer el video:") + " \(error.localizedDescription)" }
         }
     }
 }
@@ -129,10 +129,10 @@ func orientacion(_ t: CGAffineTransform) -> CGImagePropertyOrientation {
 @available(macOS 14.0, *)
 func analizar(_ url: URL, avance: (Double) -> Void) throws -> (puntos: [[String: V3]?], fps: Double) {
     let asset = AVURLAsset(url: url)
-    guard let pista = asset.tracks(withMediaType: .video).first else { throw ErrorVideo(texto: "Ese archivo no trae video") }
+    guard let pista = asset.tracks(withMediaType: .video).first else { throw ErrorVideo(texto: T("Ese archivo no trae video")) }
     let dur = CMTimeGetSeconds(asset.duration)
     if dur.isFinite && dur > VIDEO_MAX_SEGUNDOS + 0.5 {
-        throw ErrorVideo(texto: "El video dura \(Int(dur)) segundos. Por ahora el máximo es \(Int(VIDEO_MAX_SEGUNDOS)): recórtalo y vuelve a intentar.")
+        throw ErrorVideo(texto: T("El video dura {} segundos. Por ahora el máximo es {}: recórtalo y vuelve a intentar.", Int(dur), Int(VIDEO_MAX_SEGUNDOS)))
     }
     let nativo = Double(pista.nominalFrameRate)
     let fps = min(VIDEO_FPS, nativo > 1 ? nativo : VIDEO_FPS)
@@ -141,7 +141,7 @@ func analizar(_ url: URL, avance: (Double) -> Void) throws -> (puntos: [[String:
     let salida = AVAssetReaderTrackOutput(track: pista, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
     salida.alwaysCopiesSampleData = false
     lector.add(salida)
-    guard lector.startReading() else { throw ErrorVideo(texto: "No pude abrir el video") }
+    guard lector.startReading() else { throw ErrorVideo(texto: T("No pude abrir el video")) }
     var puntos: [[String: V3]?] = []
     var siguiente = 0.0
     let pedido = VNDetectHumanBodyPose3DRequest()
@@ -168,7 +168,7 @@ func analizar(_ url: URL, avance: (Double) -> Void) throws -> (puntos: [[String:
         puntos.append(cuadro)
         if dur.isFinite && dur > 0 { avance(min(0.99, t / dur)) }
     }
-    if lector.status == .failed { throw ErrorVideo(texto: "Se cortó la lectura del video: \(lector.error?.localizedDescription ?? "")") }
+    if lector.status == .failed { throw ErrorVideo(texto: T("Se cortó la lectura del video:") + " \(lector.error?.localizedDescription ?? "")") }
     return (puntos, fps)
 }
 

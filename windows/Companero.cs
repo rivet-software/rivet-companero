@@ -476,50 +476,82 @@ static partial class Companero
         {
             if (!nuevo)
             {
-                MessageBox.Show("rivet compañero ya está abierto. Búscalo junto al reloj.", "rivet compañero");
+                MessageBox.Show(T("rivet compañero ya está abierto. Búscalo junto al reloj."), T("rivet compañero"));
                 return;
             }
             Application.EnableVisualStyles();
             string error = EmpezarServidor();
             if (error != null)
             {
-                MessageBox.Show("No pude abrir el compañero. Puede que el puerto " + PUERTO + " esté ocupado.\n\n" + error, "rivet compañero");
+                MessageBox.Show(T("No pude abrir el compañero.") + " " + T("Puede que ya tengas otro abierto (el puerto {} está ocupado).", PUERTO) + "\n\n" + error, T("rivet compañero"));
                 return;
             }
 
             var icono = new NotifyIcon();
             icono.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
-            icono.Text = "rivet compañero";
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("rivet compañero").Enabled = false;
-            menu.Items.Add("Tu código: " + CODIGO + "   (clic para copiar)", null, (a, b) => Clipboard.SetText(CODIGO));
-            var lineaUltimo = new ToolStripMenuItem("Último respaldo: todavía no");
-            lineaUltimo.Enabled = false;
-            menu.Items.Add(lineaUltimo);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Recuperar trabajo…", null, (a, b) => VentanaRecuperar.Mostrar());
-            menu.Items.Add("Abrir la carpeta de respaldos", null, (a, b) =>
+            ToolStripMenuItem lineaUltimo = null;
+            Action pintarUltimo = () =>
             {
-                Directory.CreateDirectory(RESPALDOS);
-                Process.Start("explorer.exe", "\"" + RESPALDOS + "\"");
-            });
-            var inicio = new ToolStripMenuItem("Abrir al prender la compu");
-            inicio.Checked = AbreAlPrender();
-            inicio.Click += (a, b) =>
-            {
-                try { CambiarInicio(!AbreAlPrender()); } catch (Exception e) { MessageBox.Show("Windows no dejó cambiarlo: " + e.Message, "rivet compañero"); }
-                inicio.Checked = AbreAlPrender();
+                if (lineaUltimo != null) lineaUltimo.Text = hoy == 0 ? T("Último respaldo: todavía no") : T("Último respaldo: {}  ·  {} en esta sesión", ultimo, hoy);
             };
-            menu.Items.Add(inicio);
-            menu.Items.Add(new ToolStripSeparator());
-            // video a animación: por ahora solo en Mac (usa el detector de cuerpo de macOS). Se ve, pero apagado.
-            var video = new ToolStripMenuItem("Video a animación (solo en Mac por ahora)");
-            video.Enabled = false;
-            video.ToolTipText = "Convierte un video tuyo en animación. Por ahora solo está disponible en Mac.";
-            menu.Items.Add(video);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Cerrar el compañero", null, (a, b) => { icono.Visible = false; Application.Exit(); });
-            icono.ContextMenuStrip = menu;
+            // el menú del iconito (se vuelve a armar si cambias de idioma)
+            Action armar = null;
+            armar = () =>
+            {
+                icono.Text = T("rivet compañero");
+                var viejo = icono.ContextMenuStrip;
+                var menu = new ContextMenuStrip();
+                menu.Items.Add(T("rivet compañero")).Enabled = false;
+                menu.Items.Add(T("Tu código: {}   (clic para copiar)", CODIGO), null, (a, b) => Clipboard.SetText(CODIGO));
+                lineaUltimo = new ToolStripMenuItem();
+                lineaUltimo.Enabled = false;
+                menu.Items.Add(lineaUltimo);
+                pintarUltimo();
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add(T("Recuperar trabajo…"), null, (a, b) => VentanaRecuperar.Mostrar());
+                menu.Items.Add(T("Abrir la carpeta de respaldos"), null, (a, b) =>
+                {
+                    Directory.CreateDirectory(RESPALDOS);
+                    Process.Start("explorer.exe", "\"" + RESPALDOS + "\"");
+                });
+                var inicio = new ToolStripMenuItem(T("Abrir al prender la compu"));
+                inicio.Checked = AbreAlPrender();
+                inicio.Click += (a, b) =>
+                {
+                    try { CambiarInicio(!AbreAlPrender()); } catch (Exception e) { MessageBox.Show(T("Windows no dejó cambiarlo:") + " " + e.Message, T("rivet compañero")); }
+                    inicio.Checked = AbreAlPrender();
+                };
+                menu.Items.Add(inicio);
+                menu.Items.Add(new ToolStripSeparator());
+                // video a animación: por ahora solo en Mac (usa el detector de cuerpo de macOS). Se ve, pero apagado.
+                var video = new ToolStripMenuItem(T("Video a animación (solo en Mac por ahora)"));
+                video.Enabled = false;
+                video.ToolTipText = T("Convierte un video tuyo en animación. Por ahora solo está disponible en Mac.");
+                menu.Items.Add(video);
+                menu.Items.Add(new ToolStripSeparator());
+                // Idioma: el de Windows al principio; lo que elijas aquí se queda
+                var idi = new ToolStripMenuItem(T("Idioma"));
+                foreach (var x in IDIOMAS)
+                {
+                    string c = x[0];
+                    var it = new ToolStripMenuItem(x[1]);
+                    it.Checked = c == Idioma;
+                    it.Click += (a, b) => PonerIdioma(c);
+                    idi.DropDownItems.Add(it);
+                }
+                menu.Items.Add(idi);
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add(T("Cerrar el compañero"), null, (a, b) => { icono.Visible = false; Application.Exit(); });
+                icono.ContextMenuStrip = menu;
+                if (viejo != null) viejo.Dispose();
+            };
+            armar();
+            alCambiarIdioma = () =>
+            {
+                armar();
+                var w = VentanaRecuperar.Actual;
+                if (w != null && !w.IsDisposed) w.CambioDeIdioma();
+            };
             icono.MouseClick += (a, b) =>
             {
                 if (b.Button == MouseButtons.Left)
@@ -529,17 +561,14 @@ static partial class Companero
                 }
             };
             var ctx = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            alCambiar = () => ctx.Post(_ =>
-            {
-                lineaUltimo.Text = "Último respaldo: " + ultimo + "  ·  " + hoy + " en esta sesión";
-            }, null);
+            alCambiar = () => ctx.Post(_ => pintarUltimo(), null);
             icono.Visible = true;
 
             string marca = Path.Combine(CARPETA, ".bienvenida");
             if (!File.Exists(marca))
             {
                 File.WriteAllText(marca, "");
-                MessageBox.Show("Tu código de emparejamiento es:\n\n" + CODIGO + "\n\nEscríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.\n\nEl compañero vive en el iconito junto al reloj. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos\\rivet.", "rivet compañero está listo");
+                MessageBox.Show(T("Tu código de emparejamiento es:") + "\n\n" + CODIGO + "\n\n" + T("Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.") + "\n\n" + T("El compañero vive en el iconito junto al reloj. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos\\rivet."), T("rivet compañero está listo"));
             }
             Application.Run();
             icono.Visible = false;

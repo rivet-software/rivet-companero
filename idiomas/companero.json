@@ -1,0 +1,940 @@
+{
+ "rivet compañero": {
+  "en": "rivet companion",
+  "pt": "Companheiro do rivet",
+  "fr": "Compagnon de rivet",
+  "it": "Compagno di rivet",
+  "ru": "Компаньон rivet"
+ },
+ "Tu código: {}   (clic para copiar)": {
+  "en": "Your code: {}   (click to copy)",
+  "pt": "Seu código: {}   (clique para copiar)",
+  "fr": "Ton code : {}   (clic pour copier)",
+  "it": "Il tuo codice: {}   (clic per copiare)",
+  "ru": "Ваш код: {}   (нажмите, чтобы скопировать)"
+ },
+ "Recuperar trabajo…": {
+  "en": "Recover work…",
+  "pt": "Recuperar trabalho…",
+  "fr": "Récupérer le travail…",
+  "it": "Recupera il lavoro…",
+  "ru": "Восстановить работу…"
+ },
+ "Abrir la carpeta de respaldos": {
+  "en": "Open the backups folder",
+  "pt": "Abrir a pasta de backups",
+  "fr": "Ouvrir le dossier des sauvegardes",
+  "it": "Apri la cartella dei backup",
+  "ru": "Открыть папку резервных копий"
+ },
+ "Abrir al prender la compu": {
+  "en": "Open when the computer starts",
+  "pt": "Abrir ao ligar o computador",
+  "fr": "Ouvrir au démarrage de l’ordinateur",
+  "it": "Apri all’avvio del computer",
+  "ru": "Открывать при включении компьютера"
+ },
+ "Video a animación: ábrelo desde rivet (Importar)": {
+  "en": "Video to animation: open it from rivet (Import)",
+  "pt": "Vídeo para animação: abra pelo rivet (Importar)",
+  "fr": "Vidéo en animation : ouvre-la depuis rivet (Importer)",
+  "it": "Video in animazione: aprilo da rivet (Importa)",
+  "ru": "Видео в анимацию: откройте из rivet (Импорт)"
+ },
+ "Video a animación: necesita macOS 14": {
+  "en": "Video to animation: needs macOS 14",
+  "pt": "Vídeo para animação: precisa do macOS 14",
+  "fr": "Vidéo en animation : nécessite macOS 14",
+  "it": "Video in animazione: richiede macOS 14",
+  "ru": "Видео в анимацию: нужна macOS 14"
+ },
+ "Idioma": {
+  "en": "Language",
+  "pt": "Idioma",
+  "fr": "Langue",
+  "it": "Lingua",
+  "ru": "Язык"
+ },
+ "Cerrar el compañero": {
+  "en": "Quit the companion",
+  "pt": "Fechar o companheiro",
+  "fr": "Quitter le compagnon",
+  "it": "Chiudi il compagno",
+  "ru": "Закрыть компаньон"
+ },
+ "No pude abrir el compañero": {
+  "en": "I couldn’t open the companion",
+  "pt": "Não consegui abrir o companheiro",
+  "fr": "Je n’ai pas pu ouvrir le compagnon",
+  "it": "Non sono riuscito ad aprire il compagno",
+  "ru": "Не удалось открыть компаньон"
+ },
+ "Puede que ya tengas otro abierto (el puerto {} está ocupado).": {
+  "en": "You may already have another one open (port {} is in use).",
+  "pt": "Talvez você já tenha outro aberto (a porta {} está ocupada).",
+  "fr": "Tu en as peut-être déjà un autre ouvert (le port {} est occupé).",
+  "it": "Forse ne hai già un altro aperto (la porta {} è occupata).",
+  "ru": "Возможно, у вас уже открыт другой (порт {} занят)."
+ },
+ "rivet compañero está listo": {
+  "en": "rivet companion is ready",
+  "pt": "O Companheiro do rivet está pronto",
+  "fr": "Le compagnon de rivet est prêt",
+  "it": "Il compagno di rivet è pronto",
+  "ru": "Компаньон rivet готов"
+ },
+ "Tu código de emparejamiento es:": {
+  "en": "Your pairing code is:",
+  "pt": "Seu código de pareamento é:",
+  "fr": "Ton code d’appairage est :",
+  "it": "Il tuo codice di abbinamento è:",
+  "ru": "Ваш код сопряжения:"
+ },
+ "Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.": {
+  "en": "Type it in rivet (Deliver › Backups on your disk). You only need to do this once.",
+  "pt": "Digite no rivet (Entregar › Backups no seu disco). Só é pedido uma vez.",
+  "fr": "Saisis-le dans rivet (Livrer › Sauvegardes sur ton disque). Il n’est demandé qu’une fois.",
+  "it": "Scrivilo in rivet (Consegna › Backup sul tuo disco). Viene chiesto solo una volta.",
+  "ru": "Введите его в rivet (Готово › Резервные копии на диске). Это нужно сделать только один раз."
+ },
+ "El compañero vive en el iconito de arriba. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos/rivet.": {
+  "en": "The companion lives in the little icon at the top. It only connects to your own computer (127.0.0.1), never to the internet, and only saves in Documents/rivet.",
+  "pt": "O companheiro fica no iconezinho lá em cima. Ele só se conecta ao seu próprio computador (127.0.0.1), nunca à internet, e só salva em Documentos/rivet.",
+  "fr": "Le compagnon vit dans la petite icône en haut. Il se connecte seulement à ton propre ordinateur (127.0.0.1), jamais à internet, et n’enregistre que dans Documents/rivet.",
+  "it": "Il compagno vive nella piccola icona in alto. Si collega solo al tuo computer (127.0.0.1), mai a internet, e salva solo in Documenti/rivet.",
+  "ru": "Компаньон живёт в значке вверху. Он подключается только к вашему компьютеру (127.0.0.1), никогда к интернету, и сохраняет только в Документы/rivet."
+ },
+ "Último respaldo: todavía no": {
+  "en": "Last backup: not yet",
+  "pt": "Último backup: ainda não",
+  "fr": "Dernière sauvegarde : pas encore",
+  "it": "Ultimo backup: non ancora",
+  "ru": "Последняя копия: ещё нет"
+ },
+ "Último respaldo: {}  ·  {} en esta sesión": {
+  "en": "Last backup: {}  ·  {} this session",
+  "pt": "Último backup: {}  ·  {} nesta sessão",
+  "fr": "Dernière sauvegarde : {}  ·  {} cette session",
+  "it": "Ultimo backup: {}  ·  {} in questa sessione",
+  "ru": "Последняя копия: {}  ·  {} за сеанс"
+ },
+ "No se pudo cambiar": {
+  "en": "Couldn’t change it",
+  "pt": "Não foi possível mudar",
+  "fr": "Impossible de changer",
+  "it": "Non è stato possibile cambiarlo",
+  "ru": "Не удалось изменить"
+ },
+ "macOS no dejó cambiar el inicio automático:": {
+  "en": "macOS didn’t allow changing the automatic start:",
+  "pt": "O macOS não deixou mudar a abertura automática:",
+  "fr": "macOS n’a pas permis de changer l’ouverture automatique :",
+  "it": "macOS non ha permesso di cambiare l’avvio automatico:",
+  "ru": "macOS не разрешила изменить автозапуск:"
+ },
+ "Puedes hacerlo en Ajustes del Sistema › General › Ítems de inicio.": {
+  "en": "You can do it in System Settings › General › Login Items.",
+  "pt": "Você pode fazer isso em Ajustes do Sistema › Geral › Itens de Início.",
+  "fr": "Tu peux le faire dans Réglages Système › Général › Ouverture.",
+  "it": "Puoi farlo in Impostazioni di Sistema › Generali › Elementi login.",
+  "ru": "Это можно сделать в Системных настройках › Основные › Объекты входа."
+ },
+ "Lugar {}": {
+  "en": "Place {}",
+  "pt": "Place {}",
+  "fr": "Place {}",
+  "it": "Place {}",
+  "ru": "Плейс {}"
+ },
+ "Cambios sin guardar": {
+  "en": "Unsaved changes",
+  "pt": "Alterações não salvas",
+  "fr": "Modifications non enregistrées",
+  "it": "Modifiche non salvate",
+  "ru": "Несохранённые изменения"
+ },
+ "rivet los guardó aparte cuando se cerró sin que guardaras": {
+  "en": "rivet kept them aside when it closed before you saved",
+  "pt": "O rivet guardou à parte quando fechou sem você salvar",
+  "fr": "rivet les a gardées à part quand il s’est fermé sans que tu enregistres",
+  "it": "rivet le ha messe da parte quando si è chiuso senza che salvassi",
+  "ru": "rivet сохранил их отдельно, когда закрылся без сохранения"
+ },
+ "Rescate": {
+  "en": "Rescue",
+  "pt": "Resgate",
+  "fr": "Sauvetage",
+  "it": "Salvataggio",
+  "ru": "Спасённая копия"
+ },
+ "Lo que rivet rescató cuando Studio se cerró o se trabó": {
+  "en": "What rivet rescued when Studio closed or froze",
+  "pt": "O que o rivet resgatou quando o Studio fechou ou travou",
+  "fr": "Ce que rivet a sauvé quand Studio s’est fermé ou a planté",
+  "it": "Quello che rivet ha salvato quando Studio si è chiuso o bloccato",
+  "ru": "То, что rivet спас, когда Studio закрылся или завис"
+ },
+ "Rescate de las {}": {
+  "en": "Rescue at {}",
+  "pt": "Resgate das {}",
+  "fr": "Sauvetage de {}",
+  "it": "Salvataggio delle {}",
+  "ru": "Спасённая копия в {}"
+ },
+ "Guardaste en rivet": {
+  "en": "You saved in rivet",
+  "pt": "Você salvou no rivet",
+  "fr": "Tu as enregistré dans rivet",
+  "it": "Hai salvato in rivet",
+  "ru": "Вы сохранили в rivet"
+ },
+ "Como estaba cuando le diste Guardar": {
+  "en": "As it was when you clicked Save",
+  "pt": "Como estava quando você clicou em Salvar",
+  "fr": "Tel quel quand tu as cliqué sur Enregistrer",
+  "it": "Com’era quando hai premuto Salva",
+  "ru": "Как было, когда вы нажали «Сохранить»"
+ },
+ "Copia automática de rivet": {
+  "en": "rivet auto copy",
+  "pt": "Cópia automática do rivet",
+  "fr": "Copie automatique de rivet",
+  "it": "Copia automatica di rivet",
+  "ru": "Автокопия rivet"
+ },
+ "rivet la hace solo cada pocos minutos": {
+  "en": "rivet makes it on its own every few minutes",
+  "pt": "O rivet faz sozinho a cada poucos minutos",
+  "fr": "rivet la fait tout seul toutes les quelques minutes",
+  "it": "rivet la fa da solo ogni pochi minuti",
+  "ru": "rivet делает её сам каждые несколько минут"
+ },
+ "Rescate de rivet": {
+  "en": "rivet rescue",
+  "pt": "Resgate do rivet",
+  "fr": "Sauvetage de rivet",
+  "it": "Salvataggio di rivet",
+  "ru": "Спасённая копия rivet"
+ },
+ "Studio se cerró, se trabó o cerraste sin guardar": {
+  "en": "Studio closed, froze, or you closed without saving",
+  "pt": "O Studio fechou, travou ou você fechou sem salvar",
+  "fr": "Studio s’est fermé, a planté ou tu as fermé sans enregistrer",
+  "it": "Studio si è chiuso, si è bloccato o hai chiuso senza salvare",
+  "ru": "Studio закрылся, завис или вы закрыли без сохранения"
+ },
+ "Guardado en Blender": {
+  "en": "Saved in Blender",
+  "pt": "Salvo no Blender",
+  "fr": "Enregistré dans Blender",
+  "it": "Salvato in Blender",
+  "ru": "Сохранено в Blender"
+ },
+ "Tu .blend tal como está guardado": {
+  "en": "Your .blend just as it’s saved",
+  "pt": "Seu .blend do jeito que está salvo",
+  "fr": "Ton .blend tel qu’il est enregistré",
+  "it": "Il tuo .blend così com’è salvato",
+  "ru": "Ваш .blend в сохранённом виде"
+ },
+ "Guardado anterior de Blender": {
+  "en": "Previous Blender save",
+  "pt": "Salvamento anterior do Blender",
+  "fr": "Enregistrement précédent de Blender",
+  "it": "Salvataggio precedente di Blender",
+  "ru": "Предыдущее сохранение Blender"
+ },
+ "Blender guarda el de antes cada vez que guardas": {
+  "en": "Blender keeps the previous one every time you save",
+  "pt": "O Blender guarda o anterior cada vez que você salva",
+  "fr": "Blender garde le précédent chaque fois que tu enregistres",
+  "it": "Blender tiene il precedente ogni volta che salvi",
+  "ru": "Blender хранит предыдущее при каждом сохранении"
+ },
+ "Copia de antes de recuperar": {
+  "en": "Copy from before recovering",
+  "pt": "Cópia de antes de recuperar",
+  "fr": "Copie d’avant la récupération",
+  "it": "Copia di prima del recupero",
+  "ru": "Копия до восстановления"
+ },
+ "Lo que había antes de que eligieras otra versión": {
+  "en": "What was there before you picked another version",
+  "pt": "O que havia antes de você escolher outra versão",
+  "fr": "Ce qu’il y avait avant que tu choisisses une autre version",
+  "it": "Quello che c’era prima che scegliessi un’altra versione",
+  "ru": "То, что было до выбора другой версии"
+ },
+ "Cambios sin guardar de Blender": {
+  "en": "Unsaved Blender changes",
+  "pt": "Alterações não salvas do Blender",
+  "fr": "Modifications non enregistrées de Blender",
+  "it": "Modifiche non salvate di Blender",
+  "ru": "Несохранённые изменения Blender"
+ },
+ "Lo que Blender tenía sin guardar al recuperar": {
+  "en": "What Blender had unsaved when recovering",
+  "pt": "O que o Blender tinha sem salvar ao recuperar",
+  "fr": "Ce que Blender avait de non enregistré lors de la récupération",
+  "it": "Quello che Blender aveva di non salvato al recupero",
+  "ru": "То, что в Blender не было сохранено при восстановлении"
+ },
+ "Copia de Blender": {
+  "en": "Blender copy",
+  "pt": "Cópia do Blender",
+  "fr": "Copie de Blender",
+  "it": "Copia di Blender",
+  "ru": "Копия Blender"
+ },
+ "Blender la guardó al cambiar de archivo": {
+  "en": "Blender saved it when switching files",
+  "pt": "O Blender salvou ao trocar de arquivo",
+  "fr": "Blender l’a enregistrée en changeant de fichier",
+  "it": "Blender l’ha salvata cambiando file",
+  "ru": "Blender сохранил её при смене файла"
+ },
+ "hace un momento": {
+  "en": "just now",
+  "pt": "agora mesmo",
+  "fr": "à l’instant",
+  "it": "proprio ora",
+  "ru": "только что"
+ },
+ "Hoy": {
+  "en": "Today",
+  "pt": "Hoje",
+  "fr": "Aujourd’hui",
+  "it": "Oggi",
+  "ru": "Сегодня"
+ },
+ "Ayer": {
+  "en": "Yesterday",
+  "pt": "Ontem",
+  "fr": "Hier",
+  "it": "Ieri",
+  "ru": "Вчера"
+ },
+ "Listo: ese rescate ya no te avisa": {
+  "en": "Done: that rescue won’t remind you anymore",
+  "pt": "Pronto: esse resgate não vai mais te avisar",
+  "fr": "C’est fait : ce sauvetage ne te préviendra plus",
+  "it": "Fatto: quel salvataggio non ti avviserà più",
+  "ru": "Готово: эта копия больше не будет напоминать"
+ },
+ "Listo: esos rescates ya no te avisan": {
+  "en": "Done: those rescues won’t remind you anymore",
+  "pt": "Pronto: esses resgates não vão mais te avisar",
+  "fr": "C’est fait : ces sauvetages ne te préviendront plus",
+  "it": "Fatto: quei salvataggi non ti avviseranno più",
+  "ru": "Готово: эти копии больше не будут напоминать"
+ },
+ "No se borró nada: sigue en Copias automáticas, con la marca «Ignorado». Ahí mismo le puedes dar «Avisar otra vez».": {
+  "en": "Nothing was deleted: it’s still in Auto copies, marked “Ignored”. Right there you can click “Remind me again”.",
+  "pt": "Nada foi apagado: continua em Cópias automáticas, com a marca «Ignorado». Ali mesmo você pode clicar em «Avisar de novo».",
+  "fr": "Rien n’a été supprimé : c’est toujours dans Copies automatiques, avec la marque « Ignoré ». Juste là, tu peux cliquer sur « Me prévenir à nouveau ».",
+  "it": "Non è stato cancellato nulla: è ancora in Copie automatiche, con il segno «Ignorato». Proprio lì puoi premere «Avvisami di nuovo».",
+  "ru": "Ничего не удалено: копия осталась в «Автокопиях» с пометкой «Скрыто». Там же можно нажать «Напоминать снова»."
+ },
+ "Listo: vuelve a avisarte": {
+  "en": "Done: it will remind you again",
+  "pt": "Pronto: vai te avisar de novo",
+  "fr": "C’est fait : il te préviendra à nouveau",
+  "it": "Fatto: ti avviserà di nuovo",
+  "ru": "Готово: снова будет напоминать"
+ },
+ "Si es más nuevo que lo último que guardaste, vuelve a salir en Por recuperar.": {
+  "en": "If it’s newer than the last thing you saved, it shows up again in To recover.",
+  "pt": "Se for mais novo que o último que você salvou, volta a aparecer em Para recuperar.",
+  "fr": "S’il est plus récent que ton dernier enregistrement, il réapparaît dans À récupérer.",
+  "it": "Se è più recente dell’ultimo salvataggio, ricompare in Da recuperare.",
+  "ru": "Если она новее вашего последнего сохранения, она снова появится в «Нужно восстановить»."
+ },
+ "Listo: se fue a la Papelera": {
+  "en": "Done: it went to the Trash",
+  "pt": "Pronto: foi para o Lixo",
+  "fr": "C’est fait : c’est dans la Corbeille",
+  "it": "Fatto: è finito nel Cestino",
+  "ru": "Готово: перемещено в Корзину"
+ },
+ "«{}» de las {} está en la Papelera de tu Mac. Si te equivocaste, sácalo de ahí con «Devolver» y vuelve a salir aquí.": {
+  "en": "“{}” from {} is in your Mac’s Trash. If that was a mistake, take it out with “Put Back” and it shows up here again.",
+  "pt": "«{}» das {} está no Lixo do seu Mac. Se foi engano, tire de lá com «Devolver» e ele volta a aparecer aqui.",
+  "fr": "« {} » de {} est dans la Corbeille de ton Mac. Si tu t’es trompé, sors-le avec « Remettre » et il réapparaît ici.",
+  "it": "«{}» delle {} è nel Cestino del tuo Mac. Se hai sbagliato, tiralo fuori con «Ripristina» e ricompare qui.",
+  "ru": "«{}» от {} в Корзине вашего Mac. Если это ошибка, верните её командой «Вернуть», и она снова появится здесь."
+ },
+ "No se pudo": {
+  "en": "Couldn’t do it",
+  "pt": "Não foi possível",
+  "fr": "Impossible",
+  "it": "Non è stato possibile",
+  "ru": "Не получилось"
+ },
+ "No pude mandarlo a la Papelera:": {
+  "en": "I couldn’t move it to the Trash:",
+  "pt": "Não consegui mandar para o Lixo:",
+  "fr": "Je n’ai pas pu le mettre à la Corbeille :",
+  "it": "Non sono riuscito a spostarlo nel Cestino:",
+  "ru": "Не удалось переместить в Корзину:"
+ },
+ "Listo: regresa a Roblox Studio": {
+  "en": "Done: go back to Roblox Studio",
+  "pt": "Pronto: volte ao Roblox Studio",
+  "fr": "C’est fait : retourne dans Roblox Studio",
+  "it": "Fatto: torna a Roblox Studio",
+  "ru": "Готово: вернитесь в Roblox Studio"
+ },
+ "rivet abre «{}» de las {} como una toma nueva en cuanto vuelvas a Studio. Tu toma de ahora no se tocó. Si es la buena, guárdala en rivet.": {
+  "en": "rivet opens “{}” from {} as a new take as soon as you go back to Studio. Your current take wasn’t touched. If it’s the right one, save it in rivet.",
+  "pt": "O rivet abre «{}» das {} como um take novo assim que você voltar ao Studio. Seu take atual não foi mexido. Se for o certo, salve no rivet.",
+  "fr": "rivet ouvre « {} » de {} comme une nouvelle prise dès que tu reviens dans Studio. Ta prise actuelle n’a pas été touchée. Si c’est la bonne, enregistre-la dans rivet.",
+  "it": "rivet apre «{}» delle {} come nuova ripresa appena torni in Studio. La tua ripresa attuale non è stata toccata. Se è quella giusta, salvala in rivet.",
+  "ru": "rivet откроет «{}» от {} как новую сцену, как только вы вернётесь в Studio. Текущая сцена не тронута. Если это нужная, сохраните её в rivet."
+ },
+ "Listo: Blender recarga lo guardado": {
+  "en": "Done: Blender reloads what’s saved",
+  "pt": "Pronto: o Blender recarrega o que está salvo",
+  "fr": "C’est fait : Blender recharge ce qui est enregistré",
+  "it": "Fatto: Blender ricarica quello salvato",
+  "ru": "Готово: Blender перезагрузит сохранённое"
+ },
+ "Listo: Blender vuelve a la de las {}": {
+  "en": "Done: Blender goes back to the one from {}",
+  "pt": "Pronto: o Blender volta para a das {}",
+  "fr": "C’est fait : Blender revient à celle de {}",
+  "it": "Fatto: Blender torna a quella delle {}",
+  "ru": "Готово: Blender вернётся к версии от {}"
+ },
+ "Lo que había antes quedó como «Copia de antes de recuperar» (en Copias automáticas).": {
+  "en": "What was there before was kept as “Copy from before recovering” (in Auto copies).",
+  "pt": "O que havia antes ficou como «Cópia de antes de recuperar» (em Cópias automáticas).",
+  "fr": "Ce qu’il y avait avant est gardé comme « Copie d’avant la récupération » (dans Copies automatiques).",
+  "it": "Quello che c’era prima è rimasto come «Copia di prima del recupero» (in Copie automatiche).",
+  "ru": "То, что было раньше, сохранено как «Копия до восстановления» (в «Автокопиях»)."
+ },
+ "Si tienes la toma abierta en Blender, se recarga sola en unos segundos. Si rivet está en vivo la trae solo; si no, en rivet dale Traer de Blender.": {
+  "en": "If you have the take open in Blender, it reloads by itself in a few seconds. If rivet is live it brings it in by itself; if not, click Bring from Blender in rivet.",
+  "pt": "Se o take estiver aberto no Blender, ele recarrega sozinho em alguns segundos. Se o rivet estiver ao vivo, ele traz sozinho; se não, no rivet clique em Trazer do Blender.",
+  "fr": "Si la prise est ouverte dans Blender, elle se recharge toute seule en quelques secondes. Si rivet est en direct, il la ramène tout seul ; sinon, dans rivet, clique sur Ramener de Blender.",
+  "it": "Se hai la ripresa aperta in Blender, si ricarica da sola in pochi secondi. Se rivet è dal vivo la porta da solo; altrimenti, in rivet premi Porta da Blender.",
+  "ru": "Если сцена открыта в Blender, она перезагрузится сама через несколько секунд. Если rivet в живом режиме, он заберёт её сам; если нет, нажмите в rivet «Забрать из Blender»."
+ },
+ "No pude preparar esa versión:": {
+  "en": "I couldn’t prepare that version:",
+  "pt": "Não consegui preparar essa versão:",
+  "fr": "Je n’ai pas pu préparer cette version :",
+  "it": "Non sono riuscito a preparare quella versione:",
+  "ru": "Не удалось подготовить эту версию:"
+ },
+ "Recuperar trabajo": {
+  "en": "Recover work",
+  "pt": "Recuperar trabalho",
+  "fr": "Récupérer le travail",
+  "it": "Recupera il lavoro",
+  "ru": "Восстановить работу"
+ },
+ "Elige una escena para ver sus versiones": {
+  "en": "Pick a take to see its versions",
+  "pt": "Escolha um take para ver as versões",
+  "fr": "Choisis une prise pour voir ses versions",
+  "it": "Scegli una ripresa per vederne le versioni",
+  "ru": "Выберите сцену, чтобы увидеть её версии"
+ },
+ "Hay 1 rescate por recuperar": {
+  "en": "1 rescue to recover",
+  "pt": "Há 1 resgate para recuperar",
+  "fr": "1 sauvetage à récupérer",
+  "it": "1 salvataggio da recuperare",
+  "ru": "1 копия ждёт восстановления"
+ },
+ "Hay {} rescates por recuperar": {
+  "en": "{} rescues to recover",
+  "pt": "Há {} resgates para recuperar",
+  "fr": "{} sauvetages à récupérer",
+  "it": "{} salvataggi da recuperare",
+  "ru": "Копий ждёт восстановления: {}"
+ },
+ "{} · {} versiones · lo de ahora se guarda antes de cambiarlo": {
+  "en": "{} · {} versions · what you have now is saved before it’s changed",
+  "pt": "{} · {} versões · o atual é salvo antes de ser trocado",
+  "fr": "{} · {} versions · l’actuel est enregistré avant d’être changé",
+  "it": "{} · {} versioni · quello attuale viene salvato prima di cambiarlo",
+  "ru": "{} · версий: {} · текущее сохраняется перед заменой"
+ },
+ "Copias automáticas": {
+  "en": "Auto copies",
+  "pt": "Cópias automáticas",
+  "fr": "Copies automatiques",
+  "it": "Copie automatiche",
+  "ru": "Автокопии"
+ },
+ "rivet y Blender las hacen solos mientras trabajas": {
+  "en": "rivet and Blender make them on their own while you work",
+  "pt": "O rivet e o Blender fazem sozinhos enquanto você trabalha",
+  "fr": "rivet et Blender les font tout seuls pendant que tu travailles",
+  "it": "rivet e Blender le fanno da soli mentre lavori",
+  "ru": "rivet и Blender делают их сами, пока вы работаете"
+ },
+ "Guardados": {
+  "en": "Saves",
+  "pt": "Salvos",
+  "fr": "Enregistrements",
+  "it": "Salvataggi",
+  "ru": "Сохранения"
+ },
+ "Cuando le diste Guardar en rivet o en Blender": {
+  "en": "When you clicked Save in rivet or Blender",
+  "pt": "Quando você clicou em Salvar no rivet ou no Blender",
+  "fr": "Quand tu as cliqué sur Enregistrer dans rivet ou Blender",
+  "it": "Quando hai premuto Salva in rivet o in Blender",
+  "ru": "Когда вы нажали «Сохранить» в rivet или Blender"
+ },
+ "Todavía no hay nada que recuperar": {
+  "en": "Nothing to recover yet",
+  "pt": "Ainda não há nada para recuperar",
+  "fr": "Rien à récupérer pour l’instant",
+  "it": "Ancora niente da recuperare",
+  "ru": "Пока нечего восстанавливать"
+ },
+ "Cuando guardes en rivet o en Blender, tus versiones aparecen aquí.": {
+  "en": "When you save in rivet or Blender, your versions show up here.",
+  "pt": "Quando você salvar no rivet ou no Blender, suas versões aparecem aqui.",
+  "fr": "Quand tu enregistres dans rivet ou Blender, tes versions apparaissent ici.",
+  "it": "Quando salvi in rivet o in Blender, le tue versioni compaiono qui.",
+  "ru": "Когда вы сохраните в rivet или Blender, версии появятся здесь."
+ },
+ "Por recuperar": {
+  "en": "To recover",
+  "pt": "Para recuperar",
+  "fr": "À récupérer",
+  "it": "Da recuperare",
+  "ru": "Нужно восстановить"
+ },
+ "Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste. ¿No te importa? Dale Ignorar.": {
+  "en": "Work you didn’t get to save. It’s newer than the last thing you saved. Don’t need it? Click Ignore.",
+  "pt": "Trabalho que você não chegou a salvar. É mais novo que o último que você salvou. Não precisa? Clique em Ignorar.",
+  "fr": "Du travail que tu n’as pas eu le temps d’enregistrer. Il est plus récent que ton dernier enregistrement. Pas besoin ? Clique sur Ignorer.",
+  "it": "Lavoro che non hai fatto in tempo a salvare. È più recente dell’ultimo salvataggio. Non ti serve? Premi Ignora.",
+  "ru": "Работа, которую вы не успели сохранить. Она новее последнего сохранения. Не нужна? Нажмите «Скрыть»."
+ },
+ "Ignorar todos": {
+  "en": "Ignore all",
+  "pt": "Ignorar todos",
+  "fr": "Tout ignorer",
+  "it": "Ignora tutti",
+  "ru": "Скрыть все"
+ },
+ "Dejan de avisarte. No se borra nada: pasan a Copias automáticas": {
+  "en": "They stop reminding you. Nothing is deleted: they move to Auto copies",
+  "pt": "Param de avisar. Nada é apagado: vão para Cópias automáticas",
+  "fr": "Ils arrêtent de te prévenir. Rien n’est supprimé : ils passent dans Copies automatiques",
+  "it": "Smettono di avvisarti. Non si cancella nulla: passano in Copie automatiche",
+  "ru": "Больше не напоминают. Ничего не удаляется: они переходят в «Автокопии»"
+ },
+ "ninguna": {
+  "en": "none",
+  "pt": "nenhuma",
+  "fr": "aucune",
+  "it": "nessuna",
+  "ru": "нет"
+ },
+ "{} · la última {}": {
+  "en": "{} · latest {}",
+  "pt": "{} · a última {}",
+  "fr": "{} · la dernière {}",
+  "it": "{} · l’ultima {}",
+  "ru": "{} · последняя {}"
+ },
+ "Entendido": {
+  "en": "Got it",
+  "pt": "Entendi",
+  "fr": "Compris",
+  "it": "Capito",
+  "ru": "Понятно"
+ },
+ "Ignorado": {
+  "en": "Ignored",
+  "pt": "Ignorado",
+  "fr": "Ignoré",
+  "it": "Ignorato",
+  "ru": "Скрыто"
+ },
+ "Avisar otra vez": {
+  "en": "Remind me again",
+  "pt": "Avisar de novo",
+  "fr": "Me prévenir à nouveau",
+  "it": "Avvisami di nuovo",
+  "ru": "Напоминать снова"
+ },
+ "Ignorar": {
+  "en": "Ignore",
+  "pt": "Ignorar",
+  "fr": "Ignorer",
+  "it": "Ignora",
+  "ru": "Скрыть"
+ },
+ "Deja de avisarte. No se borra: pasa a Copias automáticas": {
+  "en": "Stops reminding you. Nothing is deleted: it moves to Auto copies",
+  "pt": "Para de avisar. Não é apagado: vai para Cópias automáticas",
+  "fr": "Arrête de te prévenir. Rien n’est supprimé : il passe dans Copies automatiques",
+  "it": "Smette di avvisarti. Non si cancella: passa in Copie automatiche",
+  "ru": "Больше не напоминает. Не удаляется: переходит в «Автокопии»"
+ },
+ "Recargar": {
+  "en": "Reload",
+  "pt": "Recarregar",
+  "fr": "Recharger",
+  "it": "Ricarica",
+  "ru": "Перезагрузить"
+ },
+ "Usar esta": {
+  "en": "Use this one",
+  "pt": "Usar esta",
+  "fr": "Utiliser",
+  "it": "Usa questa",
+  "ru": "Использовать"
+ },
+ "Mandar a la Papelera": {
+  "en": "Move to Trash",
+  "pt": "Mandar para o Lixo",
+  "fr": "Mettre à la Corbeille",
+  "it": "Sposta nel Cestino",
+  "ru": "Переместить в Корзину"
+ },
+ "Cancelar": {
+  "en": "Cancel",
+  "pt": "Cancelar",
+  "fr": "Annuler",
+  "it": "Annulla",
+  "ru": "Отмена"
+ },
+ "Abrir en rivet": {
+  "en": "Open in rivet",
+  "pt": "Abrir no rivet",
+  "fr": "Ouvrir dans rivet",
+  "it": "Apri in rivet",
+  "ru": "Открыть в rivet"
+ },
+ "Volver a esta": {
+  "en": "Go back to this one",
+  "pt": "Voltar para esta",
+  "fr": "Revenir à celle-ci",
+  "it": "Torna a questa",
+  "ru": "Вернуться к этой"
+ },
+ "¿Mandar a la Papelera «{}» de las {}?": {
+  "en": "Move “{}” from {} to the Trash?",
+  "pt": "Mandar «{}» das {} para o Lixo?",
+  "fr": "Mettre « {} » de {} à la Corbeille ?",
+  "it": "Spostare nel Cestino «{}» delle {}?",
+  "ru": "Переместить в Корзину «{}» от {}?"
+ },
+ "Se va a la Papelera de tu Mac y deja de salir aquí. Mientras no vacíes la Papelera, lo puedes devolver.": {
+  "en": "It goes to your Mac’s Trash and stops showing here. As long as you don’t empty the Trash, you can put it back.",
+  "pt": "Vai para o Lixo do seu Mac e deixa de aparecer aqui. Enquanto você não esvaziar o Lixo, dá para devolver.",
+  "fr": "Il va dans la Corbeille de ton Mac et n’apparaît plus ici. Tant que tu ne vides pas la Corbeille, tu peux le remettre.",
+  "it": "Va nel Cestino del tuo Mac e non compare più qui. Finché non svuoti il Cestino, puoi ripristinarlo.",
+  "ru": "Она попадёт в Корзину вашего Mac и исчезнет отсюда. Пока Корзина не очищена, её можно вернуть."
+ },
+ "Si solo no quieres que te avise, mejor dale Ignorar: así no se mueve nada.": {
+  "en": "If you just don’t want it to remind you, better click Ignore: that way nothing moves.",
+  "pt": "Se você só não quer que ele avise, melhor clicar em Ignorar: assim nada sai do lugar.",
+  "fr": "Si tu veux juste qu’il arrête de te prévenir, clique plutôt sur Ignorer : comme ça, rien ne bouge.",
+  "it": "Se vuoi solo che non ti avvisi, meglio premere Ignora: così non si sposta niente.",
+  "ru": "Если вы просто не хотите напоминаний, лучше нажмите «Скрыть»: так ничего не переместится."
+ },
+ "Mejor ignorar": {
+  "en": "Ignore instead",
+  "pt": "Melhor ignorar",
+  "fr": "Plutôt ignorer",
+  "it": "Meglio ignorare",
+  "ru": "Лучше скрыть"
+ },
+ "A la Papelera": {
+  "en": "To the Trash",
+  "pt": "Para o Lixo",
+  "fr": "À la Corbeille",
+  "it": "Nel Cestino",
+  "ru": "В Корзину"
+ },
+ "¿Abrir en rivet la de las {}?": {
+  "en": "Open the one from {} in rivet?",
+  "pt": "Abrir no rivet a das {}?",
+  "fr": "Ouvrir dans rivet celle de {} ?",
+  "it": "Aprire in rivet quella delle {}?",
+  "ru": "Открыть в rivet версию от {}?"
+ },
+ "¿Recargar lo guardado en Blender?": {
+  "en": "Reload what’s saved in Blender?",
+  "pt": "Recarregar o que está salvo no Blender?",
+  "fr": "Recharger ce qui est enregistré dans Blender ?",
+  "it": "Ricaricare quello salvato in Blender?",
+  "ru": "Перезагрузить сохранённое в Blender?"
+ },
+ "¿Volver en Blender a la de las {}?": {
+  "en": "Go back in Blender to the one from {}?",
+  "pt": "Voltar no Blender para a das {}?",
+  "fr": "Revenir dans Blender à celle de {} ?",
+  "it": "Tornare in Blender a quella delle {}?",
+  "ru": "Вернуть в Blender версию от {}?"
+ },
+ "rivet la abre como una toma nueva, junto a «{}». Tu toma de ahora no se toca ni se borra.": {
+  "en": "rivet opens it as a new take, next to “{}”. Your current take isn’t touched or deleted.",
+  "pt": "O rivet abre como um take novo, junto de «{}». Seu take atual não é mexido nem apagado.",
+  "fr": "rivet l’ouvre comme une nouvelle prise, à côté de « {} ». Ta prise actuelle n’est ni touchée ni supprimée.",
+  "it": "rivet la apre come nuova ripresa, accanto a «{}». La tua ripresa attuale non viene toccata né cancellata.",
+  "ru": "rivet откроет её как новую сцену рядом с «{}». Текущая сцена не изменится и не удалится."
+ },
+ "tu toma": {
+  "en": "your take",
+  "pt": "seu take",
+  "fr": "ta prise",
+  "it": "la tua ripresa",
+  "ru": "ваша сцена"
+ },
+ "Después de darle aquí, regresa a Roblox Studio: rivet la abre solo.": {
+  "en": "After clicking here, go back to Roblox Studio: rivet opens it by itself.",
+  "pt": "Depois de clicar aqui, volte ao Roblox Studio: o rivet abre sozinho.",
+  "fr": "Après avoir cliqué ici, retourne dans Roblox Studio : rivet l’ouvre tout seul.",
+  "it": "Dopo aver premuto qui, torna a Roblox Studio: rivet la apre da solo.",
+  "ru": "После нажатия вернитесь в Roblox Studio: rivet откроет её сам."
+ },
+ "Blender vuelve a lo que guardaste a las {}. Si tenía cambios sin guardar, primero los guarda como copia, por si acaso.": {
+  "en": "Blender goes back to what you saved at {}. If it had unsaved changes, it first keeps them as a copy, just in case.",
+  "pt": "O Blender volta para o que você salvou às {}. Se havia alterações não salvas, primeiro guarda como cópia, por via das dúvidas.",
+  "fr": "Blender revient à ce que tu as enregistré à {}. S’il avait des modifications non enregistrées, il les garde d’abord en copie, au cas où.",
+  "it": "Blender torna a quello che hai salvato alle {}. Se aveva modifiche non salvate, prima le tiene come copia, per sicurezza.",
+  "ru": "Blender вернётся к тому, что вы сохранили в {}. Если были несохранённые изменения, он сначала сохранит их как копию, на всякий случай."
+ },
+ "Tu .blend de ahora se guarda primero como copia (en Copias automáticas, como «Copia de antes de recuperar»), así que siempre puedes regresar.": {
+  "en": "Your current .blend is first kept as a copy (in Auto copies, as “Copy from before recovering”), so you can always go back.",
+  "pt": "Seu .blend atual é guardado primeiro como cópia (em Cópias automáticas, como «Cópia de antes de recuperar»), então você sempre pode voltar.",
+  "fr": "Ton .blend actuel est d’abord gardé en copie (dans Copies automatiques, comme « Copie d’avant la récupération »), donc tu peux toujours revenir.",
+  "it": "Il tuo .blend attuale viene prima tenuto come copia (in Copie automatiche, come «Copia di prima del recupero»), così puoi sempre tornare indietro.",
+  "ru": "Текущий .blend сначала сохраняется как копия (в «Автокопиях», как «Копия до восстановления»), так что вернуться можно всегда."
+ },
+ "Si Blender tiene la toma abierta, se recarga solo en unos segundos. Si rivet está en vivo, lo trae solo; si no, en rivet dale Traer de Blender.": {
+  "en": "If Blender has the take open, it reloads by itself in a few seconds. If rivet is live, it brings it in by itself; if not, click Bring from Blender in rivet.",
+  "pt": "Se o Blender estiver com o take aberto, ele recarrega sozinho em alguns segundos. Se o rivet estiver ao vivo, ele traz sozinho; se não, no rivet clique em Trazer do Blender.",
+  "fr": "Si Blender a la prise ouverte, elle se recharge toute seule en quelques secondes. Si rivet est en direct, il la ramène tout seul ; sinon, dans rivet, clique sur Ramener de Blender.",
+  "it": "Se Blender ha la ripresa aperta, si ricarica da sola in pochi secondi. Se rivet è dal vivo, la porta da solo; altrimenti, in rivet premi Porta da Blender.",
+  "ru": "Если сцена открыта в Blender, она перезагрузится сама через несколько секунд. Если rivet в живом режиме, он заберёт её сам; если нет, нажмите в rivet «Забрать из Blender»."
+ },
+ "rivet · Recuperar trabajo": {
+  "en": "rivet · Recover work",
+  "pt": "rivet · Recuperar trabalho",
+  "fr": "rivet · Récupérer le travail",
+  "it": "rivet · Recupera il lavoro",
+  "ru": "rivet · Восстановить работу"
+ },
+ "rivet · elige un video": {
+  "en": "rivet · pick a video",
+  "pt": "rivet · escolha um vídeo",
+  "fr": "rivet · choisis une vidéo",
+  "it": "rivet · scegli un video",
+  "ru": "rivet · выберите видео"
+ },
+ "Elige un video donde se vea una persona de cuerpo completo (máximo {} segundos). Se procesa en tu compu, sin internet.": {
+  "en": "Pick a video showing a person’s full body (up to {} seconds). It’s processed on your computer, without internet.",
+  "pt": "Escolha um vídeo em que apareça uma pessoa de corpo inteiro (no máximo {} segundos). É processado no seu computador, sem internet.",
+  "fr": "Choisis une vidéo où l’on voit une personne en entier (maximum {} secondes). Elle est traitée sur ton ordinateur, sans internet.",
+  "it": "Scegli un video in cui si veda una persona a figura intera (massimo {} secondi). Viene elaborato sul tuo computer, senza internet.",
+  "ru": "Выберите видео, где человек виден в полный рост (до {} секунд). Обработка идёт на вашем компьютере, без интернета."
+ },
+ "Convertir en animación": {
+  "en": "Turn into animation",
+  "pt": "Converter em animação",
+  "fr": "Convertir en animation",
+  "it": "Converti in animazione",
+  "ru": "Превратить в анимацию"
+ },
+ "Necesitas macOS 14 o más nuevo": {
+  "en": "You need macOS 14 or newer",
+  "pt": "Você precisa do macOS 14 ou mais novo",
+  "fr": "Il te faut macOS 14 ou plus récent",
+  "it": "Serve macOS 14 o più recente",
+  "ru": "Нужна macOS 14 или новее"
+ },
+ "No vi a ninguna persona en el video. Prueba con uno donde se vea el cuerpo completo.": {
+  "en": "I didn’t see anyone in the video. Try one where the full body is visible.",
+  "pt": "Não vi nenhuma pessoa no vídeo. Tente um em que apareça o corpo inteiro.",
+  "fr": "Je n’ai vu personne dans la vidéo. Essaie avec une où l’on voit le corps en entier.",
+  "it": "Non ho visto nessuna persona nel video. Prova con uno in cui si veda tutto il corpo.",
+  "ru": "В видео не найден человек. Попробуйте видео, где тело видно целиком."
+ },
+ "No pude leer el video:": {
+  "en": "I couldn’t read the video:",
+  "pt": "Não consegui ler o vídeo:",
+  "fr": "Je n’ai pas pu lire la vidéo :",
+  "it": "Non sono riuscito a leggere il video:",
+  "ru": "Не удалось прочитать видео:"
+ },
+ "Ese archivo no trae video": {
+  "en": "That file has no video",
+  "pt": "Esse arquivo não tem vídeo",
+  "fr": "Ce fichier ne contient pas de vidéo",
+  "it": "Quel file non contiene video",
+  "ru": "В этом файле нет видео"
+ },
+ "El video dura {} segundos. Por ahora el máximo es {}: recórtalo y vuelve a intentar.": {
+  "en": "The video is {} seconds long. For now the maximum is {}: trim it and try again.",
+  "pt": "O vídeo tem {} segundos. Por enquanto o máximo é {}: corte e tente de novo.",
+  "fr": "La vidéo dure {} secondes. Pour l’instant, le maximum est {} : coupe-la et réessaie.",
+  "it": "Il video dura {} secondi. Per ora il massimo è {}: taglialo e riprova.",
+  "ru": "Видео длится {} с. Пока максимум — {} с: обрежьте его и попробуйте снова."
+ },
+ "No pude abrir el video": {
+  "en": "I couldn’t open the video",
+  "pt": "Não consegui abrir o vídeo",
+  "fr": "Je n’ai pas pu ouvrir la vidéo",
+  "it": "Non sono riuscito ad aprire il video",
+  "ru": "Не удалось открыть видео"
+ },
+ "Se cortó la lectura del video:": {
+  "en": "Reading the video stopped:",
+  "pt": "A leitura do vídeo foi interrompida:",
+  "fr": "La lecture de la vidéo s’est interrompue :",
+  "it": "La lettura del video si è interrotta:",
+  "ru": "Чтение видео прервалось:"
+ },
+ "rivet compañero ya está abierto. Búscalo junto al reloj.": {
+  "en": "rivet companion is already open. Look for it next to the clock.",
+  "pt": "O Companheiro do rivet já está aberto. Procure ao lado do relógio.",
+  "fr": "Le compagnon de rivet est déjà ouvert. Cherche-le à côté de l’horloge.",
+  "it": "Il compagno di rivet è già aperto. Cercalo accanto all’orologio.",
+  "ru": "Компаньон rivet уже открыт. Найдите его рядом с часами."
+ },
+ "No pude abrir el compañero.": {
+  "en": "I couldn’t open the companion.",
+  "pt": "Não consegui abrir o companheiro.",
+  "fr": "Je n’ai pas pu ouvrir le compagnon.",
+  "it": "Non sono riuscito ad aprire il compagno.",
+  "ru": "Не удалось открыть компаньон."
+ },
+ "Windows no dejó cambiarlo:": {
+  "en": "Windows didn’t allow changing it:",
+  "pt": "O Windows não deixou mudar:",
+  "fr": "Windows n’a pas permis de le changer :",
+  "it": "Windows non ha permesso di cambiarlo:",
+  "ru": "Windows не разрешила это изменить:"
+ },
+ "Video a animación (solo en Mac por ahora)": {
+  "en": "Video to animation (Mac only for now)",
+  "pt": "Vídeo para animação (só no Mac por enquanto)",
+  "fr": "Vidéo en animation (seulement sur Mac pour l’instant)",
+  "it": "Video in animazione (per ora solo su Mac)",
+  "ru": "Видео в анимацию (пока только на Mac)"
+ },
+ "Convierte un video tuyo en animación. Por ahora solo está disponible en Mac.": {
+  "en": "Turns a video of yours into animation. For now it’s only available on Mac.",
+  "pt": "Transforma um vídeo seu em animação. Por enquanto só está disponível no Mac.",
+  "fr": "Transforme une de tes vidéos en animation. Pour l’instant, c’est seulement disponible sur Mac.",
+  "it": "Trasforma un tuo video in animazione. Per ora è disponibile solo su Mac.",
+  "ru": "Превращает ваше видео в анимацию. Пока доступно только на Mac."
+ },
+ "El compañero vive en el iconito junto al reloj. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos\\rivet.": {
+  "en": "The companion lives in the little icon next to the clock. It only connects to your own computer (127.0.0.1), never to the internet, and only saves in Documents\\rivet.",
+  "pt": "O companheiro fica no iconezinho ao lado do relógio. Ele só se conecta ao seu próprio computador (127.0.0.1), nunca à internet, e só salva em Documentos\\rivet.",
+  "fr": "Le compagnon vit dans la petite icône à côté de l’horloge. Il se connecte seulement à ton propre ordinateur (127.0.0.1), jamais à internet, et n’enregistre que dans Documents\\rivet.",
+  "it": "Il compagno vive nella piccola icona accanto all’orologio. Si collega solo al tuo computer (127.0.0.1), mai a internet, e salva solo in Documenti\\rivet.",
+  "ru": "Компаньон живёт в значке рядом с часами. Он подключается только к вашему компьютеру (127.0.0.1), никогда к интернету, и сохраняет только в Документы\\rivet."
+ },
+ "esa versión no es de rivet": {
+  "en": "that version isn’t from rivet",
+  "pt": "essa versão não é do rivet",
+  "fr": "cette version ne vient pas de rivet",
+  "it": "quella versione non è di rivet",
+  "ru": "эта версия не из rivet"
+ },
+ "esa versión no es de Blender": {
+  "en": "that version isn’t from Blender",
+  "pt": "essa versão não é do Blender",
+  "fr": "cette version ne vient pas de Blender",
+  "it": "quella versione non è di Blender",
+  "ru": "эта версия не из Blender"
+ },
+ "hace 1 minuto": {
+  "en": "1 minute ago",
+  "pt": "há 1 minuto",
+  "fr": "il y a 1 minute",
+  "it": "1 minuto fa",
+  "ru": "1 мин. назад"
+ },
+ "hace {} minutos": {
+  "en": "{} minutes ago",
+  "pt": "há {} minutos",
+  "fr": "il y a {} minutes",
+  "it": "{} minuti fa",
+  "ru": "{} мин. назад"
+ },
+ "hace 1 hora": {
+  "en": "1 hour ago",
+  "pt": "há 1 hora",
+  "fr": "il y a 1 heure",
+  "it": "1 ora fa",
+  "ru": "1 ч. назад"
+ },
+ "hace {} horas": {
+  "en": "{} hours ago",
+  "pt": "há {} horas",
+  "fr": "il y a {} heures",
+  "it": "{} ore fa",
+  "ru": "{} ч. назад"
+ },
+ "hace 1 día": {
+  "en": "1 day ago",
+  "pt": "há 1 dia",
+  "fr": "il y a 1 jour",
+  "it": "1 giorno fa",
+  "ru": "1 дн. назад"
+ },
+ "hace {} días": {
+  "en": "{} days ago",
+  "pt": "há {} dias",
+  "fr": "il y a {} jours",
+  "it": "{} giorni fa",
+  "ru": "{} дн. назад"
+ },
+ "hace 1 mes": {
+  "en": "1 month ago",
+  "pt": "há 1 mês",
+  "fr": "il y a 1 mois",
+  "it": "1 mese fa",
+  "ru": "1 мес. назад"
+ },
+ "hace {} meses": {
+  "en": "{} months ago",
+  "pt": "há {} meses",
+  "fr": "il y a {} mois",
+  "it": "{} mesi fa",
+  "ru": "{} мес. назад"
+ },
+ "Papelera": {
+  "en": "Recycle Bin",
+  "pt": "Lixeira",
+  "fr": "Corbeille",
+  "it": "Cestino",
+  "ru": "Корзина"
+ },
+ "Mandar a la Papelera de reciclaje": {
+  "en": "Move to the Recycle Bin",
+  "pt": "Mandar para a Lixeira",
+  "fr": "Mettre à la Corbeille",
+  "it": "Sposta nel Cestino",
+  "ru": "Переместить в Корзину"
+ },
+ "Se va a la Papelera de reciclaje y deja de salir aquí. Mientras no vacíes la Papelera, lo puedes restaurar.": {
+  "en": "It goes to the Recycle Bin and stops showing here. As long as you don’t empty the Recycle Bin, you can restore it.",
+  "pt": "Vai para a Lixeira e deixa de aparecer aqui. Enquanto você não esvaziar a Lixeira, dá para restaurar.",
+  "fr": "Il va dans la Corbeille et n’apparaît plus ici. Tant que tu ne vides pas la Corbeille, tu peux le restaurer.",
+  "it": "Va nel Cestino e non compare più qui. Finché non svuoti il Cestino, puoi ripristinarlo.",
+  "ru": "Она попадёт в Корзину и исчезнет отсюда. Пока Корзина не очищена, её можно восстановить."
+ },
+ "«{}» de las {} está en la Papelera de reciclaje. Si te equivocaste, sácalo de ahí con «Restaurar» y vuelve a salir aquí.": {
+  "en": "“{}” from {} is in the Recycle Bin. If that was a mistake, take it out with “Restore” and it shows up here again.",
+  "pt": "«{}» das {} está na Lixeira. Se foi engano, tire de lá com «Restaurar» e ele volta a aparecer aqui.",
+  "fr": "« {} » de {} est dans la Corbeille. Si tu t’es trompé, sors-le avec « Restaurer » et il réapparaît ici.",
+  "it": "«{}» delle {} è nel Cestino. Se hai sbagliato, tiralo fuori con «Ripristina» e ricompare qui.",
+  "ru": "«{}» от {} в Корзине. Если это ошибка, верните её командой «Восстановить», и она снова появится здесь."
+ }
+}

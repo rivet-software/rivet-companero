@@ -85,7 +85,7 @@ enum Buscar {
            !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return s.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return lugar.hasPrefix("n_") ? String(lugar.dropFirst(2)) : "Lugar \(lugar)"
+        return lugar.hasPrefix("n_") ? String(lugar.dropFirst(2)) : T("Lugar {}", lugar)
     }
     // "Toma (rescate 11.13) (rescate 11.35)" → ("Toma", "rescate 11.35") · "Toma (sin guardar)" → ("Toma", "sin guardar")
     static let reVariante = try! NSRegularExpression(pattern: " \\((rescate \\d{1,2}\\.\\d{2}|sin guardar)\\)$")
@@ -123,19 +123,19 @@ enum Buscar {
 
     static func textos(_ tipo: String, _ variante: String?) -> (String, String) {
         if let v = variante {
-            if v == "sin guardar" { return ("Cambios sin guardar", "rivet los guardó aparte cuando se cerró sin que guardaras") }
-            if v == "rescate" { return ("Rescate", "Lo que rivet rescató cuando Studio se cerró o se trabó") }
-            return ("Rescate de las \(v.dropFirst(8).replacingOccurrences(of: ".", with: ":"))", "Lo que rivet rescató cuando Studio se cerró o se trabó")
+            if v == "sin guardar" { return (T("Cambios sin guardar"), T("rivet los guardó aparte cuando se cerró sin que guardaras")) }
+            if v == "rescate" { return (T("Rescate"), T("Lo que rivet rescató cuando Studio se cerró o se trabó")) }
+            return (T("Rescate de las {}", v.dropFirst(8).replacingOccurrences(of: ".", with: ":")), T("Lo que rivet rescató cuando Studio se cerró o se trabó"))
         }
         switch tipo {
-        case "guardado": return ("Guardaste en rivet", "Como estaba cuando le diste Guardar")
-        case "automatica": return ("Copia automática de rivet", "rivet la hace solo cada pocos minutos")
-        case "critica": return ("Rescate de rivet", "Studio se cerró, se trabó o cerraste sin guardar")
-        case "blend": return ("Guardado en Blender", "Tu .blend tal como está guardado")
-        case "blend1": return ("Guardado anterior de Blender", "Blender guarda el de antes cada vez que guardas")
-        case "antes": return ("Copia de antes de recuperar", "Lo que había antes de que eligieras otra versión")
-        case "singuardar": return ("Cambios sin guardar de Blender", "Lo que Blender tenía sin guardar al recuperar")
-        default: return ("Copia de Blender", "Blender la guardó al cambiar de archivo")
+        case "guardado": return (T("Guardaste en rivet"), T("Como estaba cuando le diste Guardar"))
+        case "automatica": return (T("Copia automática de rivet"), T("rivet la hace solo cada pocos minutos"))
+        case "critica": return (T("Rescate de rivet"), T("Studio se cerró, se trabó o cerraste sin guardar"))
+        case "blend": return (T("Guardado en Blender"), T("Tu .blend tal como está guardado"))
+        case "blend1": return (T("Guardado anterior de Blender"), T("Blender guarda el de antes cada vez que guardas"))
+        case "antes": return (T("Copia de antes de recuperar"), T("Lo que había antes de que eligieras otra versión"))
+        case "singuardar": return (T("Cambios sin guardar de Blender"), T("Lo que Blender tenía sin guardar al recuperar"))
+        default: return (T("Copia de Blender"), T("Blender la guardó al cambiar de archivo"))
         }
     }
 
@@ -283,18 +283,22 @@ struct Desplazable<C: View>: View {
 }
 
 enum Texto {
-    static let es = Locale(identifier: "es_MX")
-    static let fHora: DateFormatter = { let f = DateFormatter(); f.locale = es; f.dateFormat = "h:mm a"; return f }()
-    static let fDia: DateFormatter = { let f = DateFormatter(); f.locale = es; f.dateFormat = "EEEE d 'de' MMMM"; return f }()
-    static let rel: RelativeDateTimeFormatter = { let f = RelativeDateTimeFormatter(); f.locale = es; f.unitsStyle = .full; return f }()
+    // en el idioma elegido (se arman cada vez: si cambias de idioma, cambian)
+    static var fHora: DateFormatter { let f = DateFormatter(); f.locale = Idioma.locale; f.setLocalizedDateFormatFromTemplate("jmm"); return f }
+    static var fDia: DateFormatter {
+        let f = DateFormatter(); f.locale = Idioma.locale
+        if Idioma.actual == "es" { f.dateFormat = "EEEE d 'de' MMMM" } else { f.setLocalizedDateFormatFromTemplate("EEEEdMMMM") }
+        return f
+    }
+    static var rel: RelativeDateTimeFormatter { let f = RelativeDateTimeFormatter(); f.locale = Idioma.locale; f.unitsStyle = .full; return f }
     static func hora(_ d: Date) -> String { fHora.string(from: d) }
     static func hace(_ d: Date) -> String {
-        Date().timeIntervalSince(d) < 60 ? "hace un momento" : rel.localizedString(for: d, relativeTo: Date())
+        Date().timeIntervalSince(d) < 60 ? T("hace un momento") : rel.localizedString(for: d, relativeTo: Date())
     }
     static func dia(_ d: Date) -> String {
         let c = Calendar.current
-        if c.isDateInToday(d) { return "Hoy" }
-        if c.isDateInYesterday(d) { return "Ayer" }
+        if c.isDateInToday(d) { return T("Hoy") }
+        if c.isDateInYesterday(d) { return T("Ayer") }
         let s = fDia.string(from: d)
         return s.prefix(1).uppercased() + s.dropFirst()
     }
@@ -317,9 +321,9 @@ final class Modelo: ObservableObject {
 
     func ignorar(_ vs: [Version], _ si: Bool) {
         Ignorados.poner(vs.map(\.id), si)
-        listo = si ? (vs.count == 1 ? "Listo: ese rescate ya no te avisa" : "Listo: esos rescates ya no te avisan",
-                      "No se borró nada: sigue en Copias automáticas, con la marca «Ignorado». Ahí mismo le puedes dar «Avisar otra vez».", true)
-                   : ("Listo: vuelve a avisarte", "Si es más nuevo que lo último que guardaste, vuelve a salir en Por recuperar.", true)
+        listo = si ? (vs.count == 1 ? T("Listo: ese rescate ya no te avisa") : T("Listo: esos rescates ya no te avisan"),
+                      T("No se borró nada: sigue en Copias automáticas, con la marca «Ignorado». Ahí mismo le puedes dar «Avisar otra vez»."), true)
+                   : (T("Listo: vuelve a avisarte"), T("Si es más nuevo que lo último que guardaste, vuelve a salir en Por recuperar."), true)
         cargar()
     }
 
@@ -333,9 +337,9 @@ final class Modelo: ObservableObject {
             let k = v.claveRescate
             let hermanos = (toma?.versiones ?? []).filter { $0.id != v.id && k != nil && $0.claveRescate == k && $0.fecha <= v.fecha }
             Ignorados.poner(hermanos.map(\.id), true)
-            listo = ("Listo: se fue a la Papelera", "«\(v.titulo)» de las \(Texto.hora(v.fecha)) está en la Papelera de tu Mac. Si te equivocaste, sácalo de ahí con «Devolver» y vuelve a salir aquí.", true)
+            listo = (T("Listo: se fue a la Papelera"), T("«{}» de las {} está en la Papelera de tu Mac. Si te equivocaste, sácalo de ahí con «Devolver» y vuelve a salir aquí.", v.titulo, Texto.hora(v.fecha)), true)
         } catch {
-            listo = ("No se pudo", "No pude mandarlo a la Papelera: \(error.localizedDescription)", false)
+            listo = (T("No se pudo"), T("No pude mandarlo a la Papelera:") + " \(error.localizedDescription)", false)
         }
         cargar()
     }
@@ -346,16 +350,16 @@ final class Modelo: ObservableObject {
         do {
             if v.fuente == .rivet {
                 try Usar.enRivet(v, lugar: t.lugar)
-                listo = ("Listo: regresa a Roblox Studio",
-                         "rivet abre «\(v.titulo)» de las \(Texto.hora(v.fecha)) como una toma nueva en cuanto vuelvas a Studio. Tu toma de ahora no se tocó. Si es la buena, guárdala en rivet.", true)
+                listo = (T("Listo: regresa a Roblox Studio"),
+                         T("rivet abre «{}» de las {} como una toma nueva en cuanto vuelvas a Studio. Tu toma de ahora no se tocó. Si es la buena, guárdala en rivet.", v.titulo, Texto.hora(v.fecha)), true)
             } else {
                 let copia = try Usar.enBlender(v, toma: (v.blend?.deletingPathExtension().lastPathComponent) ?? t.nombre)
-                listo = (v.esActual ? "Listo: Blender recarga lo guardado" : "Listo: Blender vuelve a la de las \(Texto.hora(v.fecha))",
-                         (copia != nil ? "Lo que había antes quedó como «Copia de antes de recuperar» (en Copias automáticas). " : "")
-                         + "Si tienes la toma abierta en Blender, se recarga sola en unos segundos. Si rivet está en vivo la trae solo; si no, en rivet dale Traer de Blender.", true)
+                listo = (v.esActual ? T("Listo: Blender recarga lo guardado") : T("Listo: Blender vuelve a la de las {}", Texto.hora(v.fecha)),
+                         (copia != nil ? T("Lo que había antes quedó como «Copia de antes de recuperar» (en Copias automáticas).") + " " : "")
+                         + T("Si tienes la toma abierta en Blender, se recarga sola en unos segundos. Si rivet está en vivo la trae solo; si no, en rivet dale Traer de Blender."), true)
             }
         } catch {
-            listo = ("No se pudo", "No pude preparar esa versión: \(error.localizedDescription)", false)
+            listo = (T("No se pudo"), T("No pude preparar esa versión:") + " \(error.localizedDescription)", false)
         }
         cargar()
     }
@@ -380,8 +384,8 @@ struct VistaRecuperar: View {
     var lista: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Recuperar trabajo").font(.system(size: 17, weight: .bold))
-                Text("Elige una escena para ver sus versiones").font(.system(size: 11)).foregroundColor(.suave)
+                Text(T("Recuperar trabajo")).font(.system(size: 17, weight: .bold))
+                Text(T("Elige una escena para ver sus versiones")).font(.system(size: 11)).foregroundColor(.suave)
             }
             .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 10)
             Desplazable {
@@ -413,7 +417,7 @@ struct VistaRecuperar: View {
             Image(systemName: "film.stack").font(.system(size: 14)).foregroundColor(sel ? .ambar : .suave).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.nombre).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text(urg > 0 ? (urg == 1 ? "Hay 1 rescate por recuperar" : "Hay \(urg) rescates por recuperar") : Texto.hace(t.ultima))
+                Text(urg > 0 ? (urg == 1 ? T("Hay 1 rescate por recuperar") : T("Hay {} rescates por recuperar", urg)) : Texto.hace(t.ultima))
                     .font(.system(size: 11, weight: urg > 0 ? .medium : .regular))
                     .foregroundColor(urg > 0 ? .naranjaBlender : .suave).lineLimit(1)
             }
@@ -432,7 +436,7 @@ struct VistaRecuperar: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(t.nombre).font(.system(size: 20, weight: .bold)).lineLimit(1)
-                    Text("\(t.lugarNombre) · \(t.versiones.count) versiones · lo de ahora se guarda antes de cambiarlo")
+                    Text(T("{} · {} versiones · lo de ahora se guarda antes de cambiarlo", t.lugarNombre, t.versiones.count))
                         .font(.system(size: 12)).foregroundColor(.suave).lineLimit(1)
                 }
                 .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 10)
@@ -440,9 +444,9 @@ struct VistaRecuperar: View {
                 Desplazable {
                     VStack(alignment: .leading, spacing: 10) {
                         if !t.urgentes.isEmpty { urgentes(t.urgentes) }
-                        carpeta("auto", "Copias automáticas", "clock.arrow.circlepath",
-                                "rivet y Blender las hacen solos mientras trabajas", t.automaticos)
-                        carpeta("guardado", "Guardados", "tray.full", "Cuando le diste Guardar en rivet o en Blender", t.guardados)
+                        carpeta("auto", T("Copias automáticas"), "clock.arrow.circlepath",
+                                T("rivet y Blender las hacen solos mientras trabajas"), t.automaticos)
+                        carpeta("guardado", T("Guardados"), "tray.full", T("Cuando le diste Guardar en rivet o en Blender"), t.guardados)
                     }
                     .padding(.horizontal, 22).padding(.top, 4).padding(.bottom, 18)
                 }
@@ -450,8 +454,8 @@ struct VistaRecuperar: View {
         } else {
             VStack(spacing: 10) {
                 Image(systemName: "tray").font(.system(size: 34)).foregroundColor(.suave)
-                Text("Todavía no hay nada que recuperar").font(.system(size: 15, weight: .semibold))
-                Text("Cuando guardes en rivet o en Blender, tus versiones aparecen aquí.").font(.system(size: 12)).foregroundColor(.suave)
+                Text(T("Todavía no hay nada que recuperar")).font(.system(size: 15, weight: .semibold))
+                Text(T("Cuando guardes en rivet o en Blender, tus versiones aparecen aquí.")).font(.system(size: 12)).foregroundColor(.suave)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -463,14 +467,14 @@ struct VistaRecuperar: View {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.naranjaBlender)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Por recuperar").font(.system(size: 14, weight: .bold))
-                    Text("Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste. ¿No te importa? Dale Ignorar.")
+                    Text(T("Por recuperar")).font(.system(size: 14, weight: .bold))
+                    Text(T("Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste. ¿No te importa? Dale Ignorar."))
                         .font(.system(size: 11)).foregroundColor(.suave).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 if vs.count > 1 {
-                    Button("Ignorar todos") { m.ignorar(vs, true) }.buttonStyle(EstiloBoton())
-                        .help("Dejan de avisarte. No se borra nada: pasan a Copias automáticas")
+                    Button(T("Ignorar todos")) { m.ignorar(vs, true) }.buttonStyle(EstiloBoton())
+                        .help(T("Dejan de avisarte. No se borra nada: pasan a Copias automáticas"))
                 }
             }
             ForEach(vs) { v in filaVersion(v, resaltar: true) }
@@ -493,7 +497,7 @@ struct VistaRecuperar: View {
                     Text(sub).font(.system(size: 11)).foregroundColor(.suave)
                 }
                 Spacer()
-                Text(vs.isEmpty ? "ninguna" : "\(vs.count) · la última \(Texto.hace(vs[0].fecha))")
+                Text(vs.isEmpty ? T("ninguna") : T("{} · la última {}", vs.count, Texto.hace(vs[0].fecha)))
                     .font(.system(size: 11)).foregroundColor(.suave)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
@@ -527,7 +531,7 @@ struct VistaRecuperar: View {
                 Text(l.texto).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Button("Entendido") { m.listo = nil }.buttonStyle(EstiloBoton())
+            Button(T("Entendido")) { m.listo = nil }.buttonStyle(EstiloBoton())
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill((l.bien ? Color.hex(0x6FAE66) : Color.ambar).opacity(0.14)))
@@ -557,9 +561,9 @@ struct VistaRecuperar: View {
                 Text(v.detalle).font(.system(size: 11)).foregroundColor(.suave).lineLimit(1)
                 if v.ignorado {
                     HStack(spacing: 6) {
-                        Text("Ignorado").font(.system(size: 10, weight: .semibold)).foregroundColor(.suave)
+                        Text(T("Ignorado")).font(.system(size: 10, weight: .semibold)).foregroundColor(.suave)
                             .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Color.texto.opacity(0.08)))
-                        Text("Avisar otra vez").font(.system(size: 10, weight: .semibold)).foregroundColor(.ambar)
+                        Text(T("Avisar otra vez")).font(.system(size: 10, weight: .semibold)).foregroundColor(.ambar)
                             .onTapGesture { m.ignorar([v], false) }
                     }
                 }
@@ -567,16 +571,16 @@ struct VistaRecuperar: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Texto.hora(v.fecha)).font(.system(size: 13, weight: .medium)).monospacedDigit()
-                Text(Texto.dia(v.fecha) == "Hoy" ? Texto.hace(v.fecha) : Texto.dia(v.fecha)).font(.system(size: 10)).foregroundColor(.suave)
+                Text(Calendar.current.isDateInToday(v.fecha) ? Texto.hace(v.fecha) : Texto.dia(v.fecha)).font(.system(size: 10)).foregroundColor(.suave)
             }
             if resaltar && v.descartable {
-                Button("Ignorar") { m.ignorar([v], true) }.buttonStyle(EstiloBoton())
-                    .help("Deja de avisarte. No se borra: pasa a Copias automáticas")
+                Button(T("Ignorar")) { m.ignorar([v], true) }.buttonStyle(EstiloBoton())
+                    .help(T("Deja de avisarte. No se borra: pasa a Copias automáticas"))
             }
-            Button(v.esActual ? "Recargar" : "Usar esta") { m.listo = nil; m.confirmar = v }.buttonStyle(EstiloBoton(principal: resaltar))
+            Button(v.esActual ? T("Recargar") : T("Usar esta")) { m.listo = nil; m.confirmar = v }.buttonStyle(EstiloBoton(principal: resaltar))
             if v.descartable {
                 Button { m.listo = nil; m.borrar = v } label: { Image(systemName: "trash").font(.system(size: 12)) }
-                    .buttonStyle(EstiloBoton()).help("Mandar a la Papelera")
+                    .buttonStyle(EstiloBoton()).help(T("Mandar a la Papelera"))
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
@@ -597,8 +601,8 @@ struct VistaRecuperar: View {
                     Text(textoConfirmar(v)).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Spacer()
-                        Button("Cancelar") { m.confirmar = nil }.buttonStyle(EstiloBoton())
-                        Button(v.fuente == .rivet ? "Abrir en rivet" : (v.esActual ? "Recargar" : "Volver a esta")) { m.usar(v) }
+                        Button(T("Cancelar")) { m.confirmar = nil }.buttonStyle(EstiloBoton())
+                        Button(v.fuente == .rivet ? T("Abrir en rivet") : (v.esActual ? T("Recargar") : T("Volver a esta"))) { m.usar(v) }
                             .buttonStyle(EstiloBoton(principal: true))
                     }
                     .padding(.top, 4)
@@ -621,15 +625,15 @@ struct VistaRecuperar: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
                         icono(v)
-                        Text("¿Mandar a la Papelera «\(v.titulo)» de las \(Texto.hora(v.fecha))?").font(.system(size: 15, weight: .bold))
+                        Text(T("¿Mandar a la Papelera «{}» de las {}?", v.titulo, Texto.hora(v.fecha))).font(.system(size: 15, weight: .bold))
                     }
-                    Text("Se va a la Papelera de tu Mac y deja de salir aquí. Mientras no vacíes la Papelera, lo puedes devolver.\n\nSi solo no quieres que te avise, mejor dale Ignorar: así no se mueve nada.")
+                    Text(T("Se va a la Papelera de tu Mac y deja de salir aquí. Mientras no vacíes la Papelera, lo puedes devolver.") + "\n\n" + T("Si solo no quieres que te avise, mejor dale Ignorar: así no se mueve nada."))
                         .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Spacer()
-                        Button("Cancelar") { m.borrar = nil }.buttonStyle(EstiloBoton())
-                        if !v.ignorado { Button("Mejor ignorar") { m.borrar = nil; m.ignorar([v], true) }.buttonStyle(EstiloBoton()) }
-                        Button("A la Papelera") { m.tirar(v) }.buttonStyle(EstiloBoton(principal: true))
+                        Button(T("Cancelar")) { m.borrar = nil }.buttonStyle(EstiloBoton())
+                        if !v.ignorado { Button(T("Mejor ignorar")) { m.borrar = nil; m.ignorar([v], true) }.buttonStyle(EstiloBoton()) }
+                        Button(T("A la Papelera")) { m.tirar(v) }.buttonStyle(EstiloBoton(principal: true))
                     }
                     .padding(.top, 4)
                 }
@@ -644,17 +648,17 @@ struct VistaRecuperar: View {
     }
 
     func tituloConfirmar(_ v: Version) -> String {
-        if v.fuente == .rivet { return "¿Abrir en rivet la de las \(Texto.hora(v.fecha))?" }
-        return v.esActual ? "¿Recargar lo guardado en Blender?" : "¿Volver en Blender a la de las \(Texto.hora(v.fecha))?"
+        if v.fuente == .rivet { return T("¿Abrir en rivet la de las {}?", Texto.hora(v.fecha)) }
+        return v.esActual ? T("¿Recargar lo guardado en Blender?") : T("¿Volver en Blender a la de las {}?", Texto.hora(v.fecha))
     }
     func textoConfirmar(_ v: Version) -> String {
         if v.fuente == .rivet {
-            return "rivet la abre como una toma nueva, junto a «\(m.toma?.nombre ?? "tu toma")». Tu toma de ahora no se toca ni se borra.\n\nDespués de darle aquí, regresa a Roblox Studio: rivet la abre solo."
+            return T("rivet la abre como una toma nueva, junto a «{}». Tu toma de ahora no se toca ni se borra.", m.toma?.nombre ?? T("tu toma")) + "\n\n" + T("Después de darle aquí, regresa a Roblox Studio: rivet la abre solo.")
         }
         if v.esActual {
-            return "Blender vuelve a lo que guardaste a las \(Texto.hora(v.fecha)). Si tenía cambios sin guardar, primero los guarda como copia, por si acaso."
+            return T("Blender vuelve a lo que guardaste a las {}. Si tenía cambios sin guardar, primero los guarda como copia, por si acaso.", Texto.hora(v.fecha))
         }
-        return "Tu .blend de ahora se guarda primero como copia (en Copias automáticas, como «Copia de antes de recuperar»), así que siempre puedes regresar.\n\nSi Blender tiene la toma abierta, se recarga solo en unos segundos. Si rivet está en vivo, lo trae solo; si no, en rivet dale Traer de Blender."
+        return T("Tu .blend de ahora se guarda primero como copia (en Copias automáticas, como «Copia de antes de recuperar»), así que siempre puedes regresar.") + "\n\n" + T("Si Blender tiene la toma abierta, se recarga solo en unos segundos. Si rivet está en vivo, lo trae solo; si no, en rivet dale Traer de Blender.")
     }
 }
 
@@ -677,7 +681,7 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
         ventana = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 580),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
-        ventana.title = "rivet · Recuperar trabajo"
+        ventana.title = T("rivet · Recuperar trabajo")
         ventana.isReleasedWhenClosed = false
         ventana.appearance = NSAppearance(named: .darkAqua) // el tema rivet es oscuro
         ventana.backgroundColor = NSColor(red: 0x22 / 255.0, green: 0x23 / 255.0, blue: 0x1F / 255.0, alpha: 1)
@@ -697,6 +701,12 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
         ventana.setFrameAutosaveName("rivetRecuperar2") // recuerda el tamaño y lugar que le dejes
         if !ventana.setFrameUsingName("rivetRecuperar2") { ventana.center() }
         ventana.delegate = self
+        Idioma.alCambiar.append { [weak self] in
+            guard let self = self else { return }
+            self.ventana.title = T("rivet · Recuperar trabajo")
+            self.modelo.listo = nil
+            self.modelo.cargar()
+        }
     }
 
     func windowDidBecomeKey(_ n: Notification) { modelo.cargar() }
