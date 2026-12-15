@@ -23,6 +23,7 @@ MAX = 8 * 1024 * 1024
 estado = {"codigo": "", "cliente": None, "rivet": {}, "conectado_en": 0.0}
 _lock = threading.Lock()
 _al_rivet = []  # funciones a llamar (hilo de Blender) cuando rivet cuenta qué toma tiene
+_al_conectar = []  # cada conexión nueva (aunque reemplace a otra, como al recargar el plugin)
 _al_cerrar = []  # funciones a llamar (en el hilo de Blender) cuando rivet se desconecta
 _pendientes = []  # trabajos para el hilo principal (lo atiende el temporizador de __init__)
 
@@ -150,6 +151,8 @@ def _atender(s, f):
                 pass
         enviar({"tipo": "listo"})
         _anotar("conexión directa con rivet lista")
+        for fn in _al_conectar:
+            _pendientes.append(fn)
         for fn in _al_rivet:
             _pendientes.append(fn)
         while True:

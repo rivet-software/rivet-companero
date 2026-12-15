@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 9, 6),
+    "version": (1, 9, 7),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -779,6 +779,8 @@ ws._al_rivet.append(_redibujar)
 ws._al_rivet.append(_auto_vivo)
 ws._al_cerrar.append(_redibujar)
 ws._al_cerrar.append(lambda: _auto.update(pedida=None))
+# rivet se volvió a conectar (recargaste el plugin, o lo cerraste y abriste): Blender vuelve a preguntar
+ws._al_conectar.append(lambda: _auto.update(pedida=None))
 
 
 @bpy.app.handlers.persistent
