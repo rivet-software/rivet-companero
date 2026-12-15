@@ -43,6 +43,8 @@ jobs:
           bash pruebas/ataques.sh "$C"
       - name: Foto de la ventana Recuperar trabajo
         shell: bash
+        env:
+          RIVET_IDIOMA: es  # las pruebas buscan los textos en español (la máquina de GitHub está en inglés)
         run: |
           F="$(cygpath -m "$RUNNER_TEMP")/f"
           R="$F/respaldos/n_Prueba/Pelea"
