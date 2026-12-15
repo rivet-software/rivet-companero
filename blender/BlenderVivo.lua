@@ -313,6 +313,79 @@ function BV.datos(t, op)
 			end
 		end
 	end
+	-- las cámaras de rivet (Workspace.rivet_camaras) van como cámaras de Blender: posición, giro y zoom.
+	-- Los cortes van como marcadores de cámara de Blender (cambia de cámara en el mismo frame que en rivet).
+	local camB, cortesB, activaB = {}, nil, nil
+	local Ca = nil
+	pcall(function() Ca = require(script.Parent.Camara) end)
+	if Ca and Ca.camaras then
+		local function pistaDe(inst, prop) local x = inst and porInst[inst] return x and x[prop] end
+		for _, m in ipairs(Ca.camaras()) do
+			local lente = Ca.lente(m)
+			if lente then
+				local propias = {}
+				for inst, props in pairs(porInst) do
+					if inst == m or inst:IsDescendantOf(m) then
+						for _, p in pairs(props) do hecho[p] = true table.insert(propias, p) end
+					end
+				end
+				local pZ = pistaDe(Ca.ajuste(m, "Zoom"), "Value")
+				local ft = pZ and clavesDe(pZ, function(v) return Ca.fovDeMM(tonumber(v) or 35) end)
+					or { { 0, Ca.fov(m), "CONSTANT", "AUTO" } }
+				local ks
+				local pL = pistaDe(lente, "CFrame")
+				if Ca.tipo(m) ~= "pro" or not Ca._lenteCalculado then
+					ks = pL and clavesDe(pL, function(v) return lista(typeof(v) == "CFrame" and v or lente.CFrame) end)
+						or { { 0, lista(lente.CFrame), "CONSTANT", "AUTO" } }
+				else
+					-- cámara profesional: la lente cuelga del tripié (paneo, inclinación…): se calcula frame a frame
+					local raiz = m:FindFirstChild("Raiz")
+					local motores = {}
+					for _, j in ipairs(m:GetDescendants()) do if j:IsA("Motor6D") then table.insert(motores, j) end end
+					local a, b
+					for _, p in ipairs(propias) do
+						for _, k in ipairs(p.k or {}) do a = math.min(a or k.f, k.f) b = math.max(b or k.f, k.f) end
+					end
+					local function lenteEn(f)
+						local pr = pistaDe(raiz, "CFrame")
+						local rcf = raiz and ((pr and pr:en(f)) or raiz.CFrame) or m:GetPivot()
+						local c1 = {}
+						for _, j in ipairs(motores) do local pj = pistaDe(j, "C1") c1[j.Name] = (pj and pj:en(f)) or j.C1 end
+						local okL, L = pcall(Ca._lenteCalculado, m, rcf, c1)
+						return (okL and L) or lente.CFrame
+					end
+					ks = {}
+					if a == nil then
+						ks[1] = { 0, lista(lenteEn(0)), "CONSTANT", "AUTO" }
+					else
+						local todos, firmas = {}, {}
+						for f = a, b do
+							local L = lista(lenteEn(f))
+							table.insert(todos, { f, L, "LINEAR", "AUTO" })
+							table.insert(firmas, table.concat(L, ","))
+							if (f - a) % 400 == 399 then task.wait() end
+						end
+						-- sin repetir los frames en que no se mueve
+						for i, x in ipairs(todos) do
+							if i == 1 or i == #todos or firmas[i] ~= firmas[i - 1] or firmas[i] ~= firmas[i + 1] then table.insert(ks, x) end
+						end
+					end
+				end
+				res.claves += #ks + #ft
+				table.insert(camB, { n = m.Name, cam = true, t = { 1, 1, 1 }, k = ks, fov = ft })
+			end
+		end
+		local c, v = Ca.cortes(false)
+		if c then for _, p in pairs(porInst[c] or {}) do hecho[p] = true end end
+		local pC = pistaDe(v, "Value")
+		if pC then
+			hecho[pC] = true
+			cortesB = {}
+			for _, k in ipairs(pC.k or {}) do table.insert(cortesB, { k.f, tostring(k.v) }) end
+		end
+		local act = Ca.activa()
+		activaB = act and act.Name or nil
+	end
 	local sueltos = {}
 	for inst, props in pairs(porInst) do
 		local p = props.CFrame
@@ -331,6 +404,7 @@ function BV.datos(t, op)
 			table.insert(sueltos, { n = inst.Name, cam = esCam, t = { num(sz.X), num(sz.Y), num(sz.Z) }, k = ks, fov = ft })
 		end
 	end
+	for _, x in ipairs(camB) do table.insert(sueltos, x) end
 	for _, p in ipairs(t.pistas) do
 		if not hecho[p] then
 			local inst = p:objetivo()
@@ -341,7 +415,8 @@ function BV.datos(t, op)
 	-- el lugar: Blender guarda lo que animes en la misma carpeta del compañero que los respaldos de esta toma
 	local lugar = nil
 	pcall(function() lugar = require(script.Parent.Companero).lugar() end)
-	return { nombre = tostring(t.nombre), lugar = lugar, lugarNombre = game.Name, fps = t.fps or 60, largo = t.largo or 0, actores = actores, sueltos = sueltos }, res
+	return { nombre = tostring(t.nombre), lugar = lugar, lugarNombre = game.Name, fps = t.fps or 60, largo = t.largo or 0, actores = actores, sueltos = sueltos,
+		cortes = cortesB, camaraActiva = activaB }, res
 end
 
 function BV.mandar(t, op)

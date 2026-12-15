@@ -877,6 +877,7 @@ def recibir(d):
                 o.data.angle_y = math.radians(v)
                 o.data.keyframe_insert("lens", frame=f)
         res["sueltos"] += 1
+    poner_cortes(sc, d)
     # de qué place viene cada personaje (para crear tomas nuevas desde Blender en ese place)
     if d.get("lugar"):
         nombres = {a["nombre"] for a in d.get("actores", [])}
@@ -1280,6 +1281,27 @@ def enfocar(obs):
                     ar.tag_redraw()
     except Exception:  # noqa: BLE001 — en segundo plano no hay vista
         pass
+
+
+def poner_cortes(sc, d):
+    """Los cortes de rivet = marcadores de cámara de Blender (en ese frame se cambia a esa cámara)."""
+    cortes = d.get("cortes")
+    activa = d.get("camaraActiva")
+    if cortes is None and not activa:
+        return
+    for mk in list(sc.timeline_markers):
+        if mk.name.startswith("rivet ") and mk.camera is not None:
+            sc.timeline_markers.remove(mk)
+    primera = None
+    for (f, n) in sorted(cortes or [], key=lambda x: x[0]):
+        cam = bpy.data.objects.get("rivet " + str(n))
+        if cam is not None and cam.type == "CAMERA":
+            mk = sc.timeline_markers.new("rivet " + str(n), frame=int(f))
+            mk.camera = cam
+            primera = primera or cam
+    cam = primera or bpy.data.objects.get("rivet " + str(activa or ""))
+    if cam is not None and cam.type == "CAMERA":
+        sc.camera = cam
 
 
 def mostrar_todas_las_partes():
