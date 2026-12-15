@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 10, 4),
+    "version": (1, 10, 5),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -745,6 +745,9 @@ def _vista_camara():
                     r3 = ar.spaces.active.region_3d
                     if r3.view_perspective == "CAMERA":
                         continue
+                    _vista["antes"] = [x for x in _vista.get("antes", []) if x[0] != r3]
+                    _vista["antes"].append((r3, r3.view_perspective, r3.view_location.copy(), r3.view_rotation.copy(),
+                                            r3.view_distance))
                     r3.view_perspective = "CAMERA"
                     # que el recuadro de la cámara llene la vista (como en rivet), no chiquito en medio
                     reg = next((rg for rg in ar.regions if rg.type == "WINDOW"), None)
@@ -755,9 +758,22 @@ def _vista_camara():
                         except Exception:  # noqa: BLE001
                             pass
                     ar.tag_redraw()
-        _vista.update(si=True)
+        _vista.update(si=True, puesta=True)
     elif _vista["si"] and not moviendo:
         _vista.update(si=False)
+    if not quiere and _vista.get("puesta"):
+        # cambiaste la cámara a "rivet" (o ninguna): la vista de Blender sale de la cámara
+        # (regresa a donde estabas viendo antes de entrar a la cámara)
+        _vista["puesta"] = False
+        for r3, per, loc, rot, dist in _vista.get("antes", []):
+            try:
+                if r3.view_perspective == "CAMERA":
+                    r3.view_perspective = per
+                    r3.view_location, r3.view_rotation, r3.view_distance = loc, rot, dist
+            except (ReferenceError, AttributeError):
+                pass
+        _vista["antes"] = []
+        _redibujar()
 
 
 def _ws_tick():

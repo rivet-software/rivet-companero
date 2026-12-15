@@ -9,6 +9,7 @@ import time
 import bpy
 
 SILENCIO = 6.0  # segundos sin saber de rivet (estando en vivo) para darlo por cerrado
+SILENCIO_CONECTADO = 45.0  # lo mismo, pero con la conexión directa todavía abierta (Studio trabado, no cerrado)
 
 estado = {"vivo": False, "ultimo": 0.0}
 
@@ -116,7 +117,16 @@ def latido():
 
 def revisar(huella_fn):
     """Temporizador: si rivet estaba en vivo y dejó de contestar, se da por cerrado."""
-    if estado["vivo"] and time.monotonic() - estado["ultimo"] > SILENCIO:
+    # con la conexión directa abierta, Studio sigue vivo aunque se trabe un rato (p. ej. cuando guarda su copia
+    # de auto-recovery): se le espera más. Si Studio se cierra o truena, la conexión se cae y cuenta lo normal.
+    limite = SILENCIO
+    try:
+        from . import ws
+        if ws.conectado():
+            limite = SILENCIO_CONECTADO
+    except Exception:  # noqa: BLE001
+        pass
+    if estado["vivo"] and time.monotonic() - estado["ultimo"] > limite:
         try:
             cerrar("rivet dejó de contestar", huella_fn(None))
         except Exception as e:  # noqa: BLE001
