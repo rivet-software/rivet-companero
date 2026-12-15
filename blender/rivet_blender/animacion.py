@@ -15,6 +15,19 @@ INTERP_OK = {"LINEAR", "CONSTANT", "SINE", "QUAD", "CUBIC", "QUART", "QUINT", "E
 
 
 # ---------------------------------------------------------------- curvas de una acción (Blender 4.4+ y anteriores)
+def _curvas_id(idb):
+    """Las curvas de la acción de cualquier cosa animable (p. ej. los datos de una cámara)."""
+    ad = getattr(idb, "animation_data", None)
+    if not ad or not ad.action:
+        return []
+    try:
+        from bpy_extras import anim_utils
+        cb = anim_utils.action_get_channelbag_for_slot(ad.action, ad.action_slot)
+        return list(cb.fcurves) if cb else []
+    except Exception:  # noqa: BLE001
+        return list(getattr(ad.action, "fcurves", []))
+
+
 def curvas_de(ob):
     ad = ob.animation_data
     if not ad or not ad.action:
@@ -875,10 +888,30 @@ def recibir(d):
         accion_de_toma(o, toma, "%s · %s" % (toma, s["n"]), vivo)
         claves_objeto(o, s["k"], bool(s.get("cam")))
         if s.get("cam") and o.type == "CAMERA":
+            cd = o.data
+            for fc in _curvas_id(cd):
+                fc.keyframe_points.clear()
+            tipos = {}
             for (f, v, ip, ea) in s.get("fov", []):
-                o.data.angle_y = math.radians(v)
-                o.data.keyframe_insert("lens", frame=f)
+                cd.angle_y = math.radians(v)
+                cd.keyframe_insert("lens", frame=f)
+                tipos[int(f)] = ip
+            # el zoom cambia como en rivet (de golpe si allá es de golpe), no con la curva suave de Blender
+            for fc in _curvas_id(cd):
+                for kp in fc.keyframe_points:
+                    ip = tipos.get(int(round(kp.co.x)))
+                    if ip in ("CONSTANT", "LINEAR"):
+                        kp.interpolation = ip
         res["sueltos"] += 1
+    # lo que ya no viene en esta toma (p. ej. la pieza "Vista" de una cámara, de antes de que las cámaras
+    # llegaran como cámaras): se esconde. Si no, la cámara queda metida dentro de esa caja y solo se ve gris.
+    llegaron = {s["n"] for s in d.get("sueltos", [])}
+    for o in list(col.objects):
+        n = o.get("rivet_suelto")
+        if n is not None and n not in llegaron and not o.hide_get():
+            o.hide_set(True)
+            o.hide_render = True
+            res.setdefault("escondidos", []).append(o.name)
     poner_cortes(sc, d)
     # de qué place viene cada personaje (para crear tomas nuevas desde Blender en ese place)
     if d.get("lugar"):
