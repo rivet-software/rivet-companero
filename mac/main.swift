@@ -421,6 +421,23 @@ if let j = ProcessInfo.processInfo.environment["RIVET_BVH_PRUEBA"] {
 if let foto = ProcessInfo.processInfo.environment["RIVET_FOTO"] {
     MainActor.assumeIsolated { fotoDeVentana(foto, confirmar: ProcessInfo.processInfo.environment["RIVET_FOTO_CONFIRMAR"]) }
 }
+// pruebas: abre la ventana de recuperar, dice su tamaño, intenta achicarla y agrandarla, y sale
+if PRUEBA != nil, ProcessInfo.processInfo.environment["RIVET_PROBAR_TAMANO"] != nil {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    DispatchQueue.main.async {
+        VentanaRecuperar.mostrar()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            guard let w = VentanaRecuperar.actual?.ventana else { exit(1) }
+            print("al abrir", w.frame.size, "pantalla", NSScreen.main?.visibleFrame.size ?? .zero, "redimensionable", w.styleMask.contains(.resizable))
+            w.setContentSize(NSSize(width: 700, height: 450)); print("achicada", w.frame.size)
+            w.setContentSize(NSSize(width: 1000, height: 700)); print("agrandada", w.frame.size)
+            w.setContentSize(NSSize(width: 300, height: 200)); print("muy chica", w.frame.size)
+            exit(0)
+        }
+    }
+    app.run()
+}
 if PRUEBA != nil {
     if let e = empezarServidor() { print("error: \(e)"); exit(1) }
     print("prueba lista \(CODIGO)")

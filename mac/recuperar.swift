@@ -671,10 +671,21 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
         ventana.isReleasedWhenClosed = false
         ventana.appearance = NSAppearance(named: .darkAqua) // el tema rivet es oscuro
         ventana.backgroundColor = NSColor(red: 0x22 / 255.0, green: 0x23 / 255.0, blue: 0x1F / 255.0, alpha: 1)
-        ventana.minSize = NSSize(width: 720, height: 440)
-        ventana.contentViewController = NSHostingController(rootView: VistaRecuperar(m: modelo))
-        ventana.setContentSize(NSSize(width: 860, height: 580))
-        ventana.center()
+        ventana.minSize = NSSize(width: 640, height: 400)
+        // el tamaño lo manda la ventana (no el contenido): si no, SwiftUI la estira al alto de toda la lista
+        // y no se puede achicar
+        let hc = NSHostingController(rootView: VistaRecuperar(m: modelo).frame(minWidth: 640, minHeight: 400))
+        hc.sizingOptions = []
+        ventana.contentViewController = hc
+        // tamaño cómodo al abrir: 820×540, y nunca más grande que la pantalla
+        var tam = NSSize(width: 820, height: 540)
+        if let p = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+            tam.width = min(tam.width, p.width - 80)
+            tam.height = min(tam.height, p.height - 80)
+        }
+        ventana.setContentSize(tam)
+        ventana.setFrameAutosaveName("rivetRecuperar2") // recuerda el tamaño y lugar que le dejes
+        if !ventana.setFrameUsingName("rivetRecuperar2") { ventana.center() }
         ventana.delegate = self
     }
 
