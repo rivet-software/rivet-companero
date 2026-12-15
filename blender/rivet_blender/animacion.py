@@ -888,6 +888,8 @@ def recibir(d):
     sc.frame_set(f0)
     if res["nuevos"]:
         enfocar([bpy.data.objects.get(n) for n in res["nuevos"]])
+    if res["nuevos"] or not vivo:
+        mostrar_todas_las_partes()
     if vivo:
         # que tu Cmd+Z en Blender no se salte lo que llegó de rivet
         try:
@@ -1277,6 +1279,21 @@ def enfocar(obs):
                         sh.color_type = "TEXTURE"
                     ar.tag_redraw()
     except Exception:  # noqa: BLE001 — en segundo plano no hay vista
+        pass
+
+
+def mostrar_todas_las_partes():
+    """Como en rivet: la línea de tiempo enseña todas las partes, no solo lo que tienes seleccionado.
+    Solo cuando llega una toma (si lo vuelves a prender en medio, se respeta)."""
+    try:
+        for w in bpy.context.window_manager.windows:
+            for ar in w.screen.areas:
+                if ar.type in ("DOPESHEET_EDITOR", "GRAPH_EDITOR"):
+                    ds = getattr(ar.spaces.active, "dopesheet", None)
+                    if ds is not None and ds.show_only_selected:
+                        ds.show_only_selected = False
+                        ar.tag_redraw()
+    except Exception:  # noqa: BLE001 — en segundo plano no hay ventanas
         pass
 
 
