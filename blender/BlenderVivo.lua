@@ -769,8 +769,12 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 			-- guardaste en rivet: también se guarda el .blend de esa toma (addon 1.8)
 			local sucia = t and t.sucia == true or false
 			if t and t == tomaSucia and sucia0 and not sucia and version and version >= 6 then
-				local nt = nombreToma(t)
-				task.spawn(function() BV.pedir("/guardar", { toma = nt }) end)
+				if BV._guardadoDesdeBlender then
+					BV._guardadoDesdeBlender = nil -- lo guardó Blender: no se le pide que vuelva a guardar
+				else
+					local nt = nombreToma(t)
+					task.spawn(function() BV.pedir("/guardar", { toma = nt }) end)
+				end
 			end
 			tomaSucia, sucia0 = t, sucia
 			if habiaToma and not t then
@@ -969,6 +973,10 @@ local function wsMensaje(txt)
 		BV._wsListo = true
 		BV._wsNo = nil
 		BV._wsMandado = nil
+		if BV.alConectar then task.spawn(BV.alConectar) end
+	elseif m.tipo == "guardado" then
+		-- guardaste en Blender estando en vivo: rivet también guarda la toma
+		if BV.alGuardadoBlender then task.spawn(BV.alGuardadoBlender, m) end
 	elseif m.tipo == "cambio" then
 		BV._wsCambio = true
 	elseif m.tipo == "abrir" then

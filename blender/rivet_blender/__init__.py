@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 9, 1),
+    "version": (1, 9, 2),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -213,9 +213,9 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
         description=("Tu rig R6 IK (R6IKFIX.blend). Los personajes R6 que mande rivet llegan con este rig. "
                      "Si lo dejas vacío, se busca en Descargas, Documentos y Escritorio"))
     vivo_auto: bpy.props.BoolProperty(
-        name="En vivo solo", default=True,
-        description=("Con rivet y Blender abiertos, Blender abre el .blend de la toma que tienes en rivet y entran en vivo "
-                     "sin darle a ningún botón (si los dos tienen cambios distintos, rivet te pregunta quién manda)"))
+        name="Ofrecer en vivo al conectar", default=True,
+        description=("Cuando rivet y Blender se encuentran, Blender te pregunta si quieres trabajar en vivo la toma que tienes "
+                     "en rivet (si los dos tienen cambios distintos, rivet te pregunta quién manda)"))
 
     def draw(self, context):
         self.layout.prop(self, "rig_r6")
@@ -572,6 +572,13 @@ CLASES = (RIVET_preferencias, RIVET_OT_en_vivo, RIVET_OT_nueva_toma, RIVET_OT_ab
 def _al_guardar(*_a):
     # Cmd+S: lo de la toma también queda para rivet (en la carpeta del compañero), aunque cierres Blender
     try:
+        rv = ws.estado.get("rivet") or {}
+        actual = blends.de_rivet()
+        if ws.conectado() and rv.get("vivo") and not blends.por_rivet() and actual and actual[1] == rv.get("toma"):
+            ws.enviar({"tipo": "guardado", "toma": actual[1]})
+    except Exception as e:  # noqa: BLE001
+        print("rivet: avisar guardado", e)
+    try:
         n = tomas.guardar_para_rivet(huella)
         if n:
             print("rivet: guardado para rivet", n)
@@ -619,13 +626,65 @@ def _auto_vivo():
     if _auto["pedida"] == clave or not ws.conectado():
         return
     _auto["pedida"] = clave
+    if bpy.app.background:
+        _entrar_vivo(clave[0], clave[1])
+        return
+    # Blender te pregunta (una vez por toma): nunca cambia de archivo sin que digas que sí
+    wm = bpy.context.window_manager
+    win = wm.windows[0] if wm.windows else None
+    if win is None:
+        return
     try:
-        blends.asegurar(clave[0], clave[1])
+        with bpy.context.temp_override(window=win, screen=win.screen):
+            bpy.ops.rivet.preguntar_vivo("INVOKE_DEFAULT", toma=clave[1], lugar=clave[0], sucia=bool(rv.get("sucia")))
+    except Exception as e:  # noqa: BLE001
+        print("rivet: preguntar en vivo", e)
+
+
+def _entrar_vivo(lugar, toma):
+    try:
+        blends.asegurar(lugar, toma)
     except Exception as e:  # noqa: BLE001
         servidor.anotar("no pude abrir el .blend de %s: %s" % (toma, e))
-        return
+        return False
     pedir_vivo()
     servidor.anotar("entrando en vivo con %s" % toma)
+    return True
+
+
+class RIVET_OT_preguntar_vivo(bpy.types.Operator):
+    bl_idname = "rivet.preguntar_vivo"
+    bl_label = "rivet está abierto"
+    bl_description = "Trabajar en vivo con la toma que tienes abierta en rivet"
+    bl_options = {"INTERNAL"}
+    toma: bpy.props.StringProperty()
+    lugar: bpy.props.StringProperty()
+    sucia: bpy.props.BoolProperty()
+
+    def invoke(self, context, event):
+        try:
+            return context.window_manager.invoke_props_dialog(self, width=380, title="rivet está abierto", confirm_text="Sí, en vivo")
+        except TypeError:  # Blender viejo: sin título ni texto del botón
+            return context.window_manager.invoke_props_dialog(self, width=380)
+
+    def draw(self, context):
+        L = self.layout
+        L.label(text="En rivet tienes abierta «%s»%s." % (self.toma, " (sin guardar)" if self.sucia else ""), icon="LINKED")
+        L.label(text="¿Trabajarla en vivo aquí?")
+        actual = blends.de_rivet()
+        if actual != (self.lugar, self.toma):
+            L.label(text="Blender guarda lo que tienes y abre el .blend de esa toma.", icon="FILE_BLEND")
+
+    def execute(self, context):
+        if not ws.conectado():
+            self.report({"ERROR"}, "rivet ya no está conectado")
+            return {"CANCELLED"}
+        if _entrar_vivo(self.lugar, self.toma):
+            self.report({"INFO"}, "En vivo con rivet: «%s»" % self.toma)
+        return {"FINISHED"}
+
+
+CLASES = CLASES + (RIVET_OT_preguntar_vivo,)
 
 
 def _redibujar():

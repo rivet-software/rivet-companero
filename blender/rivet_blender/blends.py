@@ -77,5 +77,17 @@ def guardar(toma=None):
     r = de_rivet()
     if not r or not bpy.data.filepath or (toma and r[1] != toma):
         return False
-    bpy.ops.wm.save_mainfile()
+    _por_rivet["si"] = True
+    try:
+        bpy.ops.wm.save_mainfile()
+    finally:
+        _por_rivet["si"] = False
     return True
+
+
+_por_rivet = {"si": False}
+
+
+def por_rivet():
+    """True mientras se guarda porque rivet guardó (así no se le avisa de vuelta)."""
+    return _por_rivet["si"]
