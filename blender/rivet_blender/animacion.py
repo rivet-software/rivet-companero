@@ -976,7 +976,7 @@ def recibir_r6(a, col, vivo, toma, res):
     # o cuando en vivo cambias un personaje, los demás no tardan nada (no hay nada que guardar aparte: es igual)
     hd = huella_datos(a)
     ad0 = rig.animation_data
-    if (not nuevo and rig.get("rivet_toma") == toma and rig.get("rivet_huella_datos") == hd and ad0 and ad0.action
+    if (not nuevo and rig.get("rivet_r6_cabeza") and rig.get("rivet_toma") == toma and rig.get("rivet_huella_datos") == hd and ad0 and ad0.action
             and ad0.action.get("rivet_toma") == toma and rig.get("rivet_huella_accion") == huella_accion(rig)):
         res["igual"] = res.get("igual", 0) + 1
         return True
@@ -1040,16 +1040,32 @@ def recibir_r6(a, col, vivo, toma, res):
     for pb in rig.pose.bones:
         pb.matrix_basis = Matrix.Identity(4)
         pb.rotation_mode = "QUATERNION"
+    if not rig.get("rivet_r6_cabeza"):
+        # rigs traídos antes: la cabeza venía chueca (ver r6ik.enderezar_cabeza); se endereza en descanso
+        bpy.context.view_layer.update()
+        r6ik.enderezar_cabeza(rig)
     d = r6ik._datos(rig)
     valores = {}
+    # lo que ya se acomodó en esta sesión: un frame donde rivet pone todo igual que la vez pasada no se vuelve
+    # a acomodar (en vivo, al cambiar unas claves solo se resuelven los frames que cambiaron)
+    clave_cache = (rig.name, rig.get("rivet_r6_off"))
+    cache = _CACHE_R6.get(clave_cache)
+    if cache is None:
+        _CACHE_R6.clear()
+        cache = _CACHE_R6.setdefault(clave_cache, {})
     for f in (todos or [sc.frame_current]):
         sc.frame_set(f)
         W, R = r6ik.partes_de_fuente(fu, d)
-        r6ik.acomodar(rig, W, R)
+        firma = _firma_pose(W, R)
+        hecho = cache.get(firma)
+        if hecho is None:
+            r6ik.acomodar(rig, W, R)
+            hecho = {c: (rig.pose.bones[c].location.copy(), rig.pose.bones[c].rotation_quaternion.copy())
+                     for c in ctrl if c in rig.pose.bones}
+            cache[firma] = hecho
         for c, frs in ctrl.items():
-            if f in frs and c in rig.pose.bones:
-                pb = rig.pose.bones[c]
-                valores[(c, f)] = (pb.location.copy(), pb.rotation_quaternion.copy())
+            if f in frs and c in hecho:
+                valores[(c, f)] = hecho[c]
     ad.action = act
     tabla = {}
     n = 0
@@ -1075,6 +1091,20 @@ def recibir_r6(a, col, vivo, toma, res):
     rig["rivet_huella_accion"] = huella_accion(rig)
     res["claves"] += n
     return True
+
+
+_CACHE_R6 = {}
+
+
+def _firma_pose(W, R):
+    """Dónde pone rivet cada parte y la raíz en un frame (redondeado): si es igual, el rig queda igual."""
+    xs = []
+    for p in sorted(W):
+        for fila in W[p]:
+            xs.extend(round(x, 4) for x in fila)
+    for fila in R:
+        xs.extend(round(x, 4) for x in fila)
+    return tuple(xs)
 
 
 def huella_datos(a):

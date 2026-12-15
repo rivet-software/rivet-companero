@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 10, 1),
+    "version": (1, 10, 2),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -726,14 +726,24 @@ def _vista_camara():
             for ar in w.screen.areas:
                 if ar.type == "VIEW_3D":
                     r3 = ar.spaces.active.region_3d
-                    antes.append((r3, r3.view_perspective))
+                    antes.append((r3, r3.view_perspective, r3.view_camera_zoom, tuple(r3.view_camera_offset)))
                     r3.view_perspective = "CAMERA"
+                    # que el recuadro de la cámara llene la vista (como en rivet), no chiquito en medio
+                    reg = next((rg for rg in ar.regions if rg.type == "WINDOW"), None)
+                    if reg is not None:
+                        try:
+                            with bpy.context.temp_override(window=w, area=ar, region=reg):
+                                bpy.ops.view3d.view_center_camera()
+                        except Exception:  # noqa: BLE001
+                            pass
                     ar.tag_redraw()
         _vista.update(si=True, antes=antes)
     elif _vista["si"] and not jugando:
-        for r3, per in _vista["antes"]:
+        for r3, per, zoom, desp in _vista["antes"]:
             try:
                 r3.view_perspective = per
+                r3.view_camera_zoom = zoom
+                r3.view_camera_offset = desp
             except (ReferenceError, AttributeError):
                 pass
         _vista.update(si=False, antes=[])

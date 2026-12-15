@@ -164,7 +164,33 @@ def traer_rig(a, col):
         "huesos": {h["n"]: {"papa": h.get("papa"), "B": h["B"]} for h in a["huesos"]},
         "cajas": {p: caja_de(a, p)["cf"] for p in PARTES}})
     rig["rivet_r6_base"] = [list(r) for r in rig.matrix_world]
+    bpy.context.view_layer.update()
+    enderezar_cabeza(rig)
     return rig
+
+
+def enderezar_cabeza(rig):
+    """La malla de la cabeza del rig R6 IK viene girada en el archivo del rig (quedó así guardada): en descanso
+    se ve volteando hacia arriba. Con el rig en descanso, se endereza igual que el torso (girándola en su centro)
+    y se vuelve a medir su relación con la parte de rivet. Se hace una sola vez por rig."""
+    if rig.get("rivet_r6_cabeza"):
+        return False
+    mallas = _mallas(rig)
+    cab, tor = mallas.get("Head"), mallas.get("Torso")
+    if cab is None or tor is None:
+        return False
+    off = json.loads(rig["rivet_r6_off"])
+    Mc = cab.matrix_world.copy()
+    wp = Mc @ _M(off["Head"])  # la cabeza de rivet en descanso
+    Rd = (tor.matrix_world.to_quaternion() @ Mc.to_quaternion().inverted()).to_matrix().to_4x4()
+    c = wp.translation
+    Mdes = Matrix.Translation(c) @ Rd @ Matrix.Translation(-c) @ Mc
+    cab.matrix_basis = cab.matrix_basis @ (Mc.inverted() @ Mdes)
+    bpy.context.view_layer.update()
+    off["Head"] = [list(r) for r in (cab.matrix_world.inverted() @ wp)]
+    rig["rivet_r6_off"] = json.dumps(off)
+    rig["rivet_r6_cabeza"] = 1
+    return True
 
 
 def _M(l):
