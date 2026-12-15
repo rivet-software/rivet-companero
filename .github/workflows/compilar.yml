@@ -133,4 +133,4 @@ jobs:
             blender/rivet_blender.zip \
             sumas/SHA256SUMS.txt \
             --title "rivet companion $GITHUB_REF_NAME" \
-            --notes-file LEEME.md
+            --notes-file README.md
