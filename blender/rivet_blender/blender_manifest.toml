@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "rivet_blender"
-version = "1.11.21"
+version = "1.11.22"
 name = "rivet · Blender"
 tagline = "Connects Blender with rivet, the Roblox Studio animator"
 maintainer = "rivet"
@@ -14,5 +14,5 @@ license = ["SPDX:GPL-3.0-or-later"]
 tags = ["Animation", "Import-Export", "Rigging"]
 
 [permissions]
-network = "Solo habla con rivet en tu compu (127.0.0.1), nunca internet"
-files = "Lee lo que exportas de Studio, tu rig R6 IK (R6IKFIX.blend) y guarda el .fbx de tu malla"
+network = "Talks only to rivet on this computer (127.0.0.1)"
+files = "Reads Studio exports and your R6 rig, saves your mesh as FBX"

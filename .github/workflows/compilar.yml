@@ -98,11 +98,30 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with:
           path: descargas
+      - name: Huellas SHA-256
+        run: |
+          mkdir -p sumas
+          cp descargas/mac/rivet-companion-mac.zip descargas/windows/rivet-companion.exe python/rivet_companion.py blender/rivet_blender.zip sumas/
+          (cd sumas && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      # Constancia de origen firmada por GitHub: cualquiera puede comprobar que cada archivo salió de este código
+      # y de esta compilación con: gh attestation verify <archivo> --repo rivet-software/rivet-companero
+      # (GitHub solo la da gratis en repos públicos.)
+      - uses: actions/attest@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: |
+            sumas/rivet-companion-mac.zip
+            sumas/rivet-companion.exe
+            sumas/rivet_companion.py
+            sumas/rivet_blender.zip
       - name: Publicar la versión
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -112,5 +131,6 @@ jobs:
             descargas/windows/rivet-companion.exe \
             python/rivet_companion.py \
             blender/rivet_blender.zip \
+            sumas/SHA256SUMS.txt \
             --title "rivet companion $GITHUB_REF_NAME" \
             --notes-file LEEME.md
