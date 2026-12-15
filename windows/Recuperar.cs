@@ -523,30 +523,46 @@ static partial class Companero
             }
         }
         int x0Botones = 0;
+        bool dosPisos;
+        int AltoBase { get { return v.Ignorado ? 68 : 54; } }
+        int AnchoHora
+        {
+            get
+            {
+                string dia = Dia(v.Fecha) == "Hoy" ? Hace(v.Fecha) : Dia(v.Fecha);
+                return Math.Max(Ancho(Hora(v.Fecha), Fuente(13, true)), Ancho(dia, Fuente(10, false))) + 4;
+            }
+        }
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
+            int anchoBotones = 12;
+            foreach (var b in botones) anchoBotones += b.Width + 6;
+            // si los botones no dejan lugar para leer qué es (ventana angosta), van abajo, en su propio renglón
+            dosPisos = Width - anchoBotones - AnchoHora - 56 - 10 < 190;
+            int alto = AltoBase + (dosPisos ? 38 : 0);
+            if (Height != alto) { Height = alto; return; }
             int x = Width - 12;
             for (int i = botones.Count - 1; i >= 0; i--)
             {
                 var b = botones[i];
                 x -= b.Width;
-                b.Location = new Point(x, (Height - b.Height) / 2);
+                b.Location = new Point(x, dosPisos ? Height - b.Height - 10 : (AltoBase - b.Height) / 2);
                 x -= 6;
             }
-            x0Botones = x;
+            x0Botones = dosPisos ? Width - 6 : x;
         }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
             var r = new Rectangle(0, 0, Width - 1, Height - 1);
             Caja(g, r, 10, resaltar ? Mezcla(TARJETA, NARANJA, 0.10) : TARJETA, resaltar ? Mezcla(TARJETA, NARANJA, 0.40) : RAYA);
-            Icono(g, v, 12, (Height - 32) / 2 - (v.Ignorado ? 7 : 0));
+            Icono(g, v, 12, (AltoBase - 32) / 2 - (v.Ignorado ? 7 : 0));
             // la hora, a la derecha
             int finTexto = x0Botones - 4;
             var fh = Fuente(13, true);
             string dia = Dia(v.Fecha) == "Hoy" ? Hace(v.Fecha) : Dia(v.Fecha);
-            int anchoHora = Math.Max(Ancho(Hora(v.Fecha), fh), Ancho(dia, Fuente(10, false))) + 4;
+            int anchoHora = AnchoHora;
             int yh = v.Ignorado ? 15 : 9;
             TextRenderer.DrawText(g, Hora(v.Fecha), fh, new Rectangle(finTexto - anchoHora, yh, anchoHora, 18), TEXTO, TextFormatFlags.Right | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             TextRenderer.DrawText(g, dia, Fuente(10, false), new Rectangle(finTexto - anchoHora, yh + 19, anchoHora, 16), SUAVE, TextFormatFlags.Right | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
@@ -652,7 +668,7 @@ static partial class Companero
                 todos.BackColor = Mezcla(Mezcla(FONDO, NARANJA, 0.10), TEXTO, 0.08);
                 todos.Location = new Point(Width - 12 - todos.Width, 14);
             }
-            int h = Math.Max(56, 32 + AltoTexto(TX, Fuente(11, false), AnchoTexto) + 10);
+            int h = Math.Max(56, 30 + AltoTexto(TX, Fuente(11, false), AnchoTexto) + 12);
             if (Height != h) Height = h;
         }
         protected override void OnPaint(PaintEventArgs e)
@@ -682,11 +698,19 @@ static partial class Companero
             Height = 64;
         }
         Color Tinte { get { return Mezcla(FONDO, Bien ? VERDE : AMBAR, 0.14); } }
-        int AnchoTexto { get { return Width - 44 - 22 - ok.Width - 22; } }
+        int AnchoTexto { get { return AnchoPara(Width); } }
+        int AnchoPara(int w) { return w - 44 - 22 - ok.Width - 22; }
+        int AltoPara(int w) { return Math.Max(56, 31 + AltoTexto(Texto, Fuente(11, false), AnchoPara(w)) + 6 + 7); }
+        public override Size GetPreferredSize(Size propuesto)
+        {
+            int w = propuesto.Width > 0 && propuesto.Width < 10000 ? propuesto.Width : Width;
+            return new Size(w, AltoPara(w));
+        }
         public void Ajustar()
         {
-            int h = Math.Max(56, 12 + 20 + AltoTexto(Texto, Fuente(11, false), AnchoTexto) + 12);
+            int h = AltoPara(Width);
             if (Height != h) Height = h;
+            if (Parent != null) Parent.PerformLayout();
             Invalidate();
         }
         protected override void OnLayout(LayoutEventArgs e)

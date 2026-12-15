@@ -13,7 +13,7 @@ jobs:
   mac:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compilar
         run: bash mac/compilar.sh
       - name: Probar (incluye ataques)
@@ -23,7 +23,7 @@ jobs:
           bash pruebas/ataques.sh "$C"
       - name: Empacar
         run: ditto -c -k --keepParent "compilado/rivet compañero.app" compilado/rivet-companero-mac.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: mac
           path: compilado/rivet-companero-mac.zip
@@ -31,7 +31,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compilar
         shell: pwsh
         run: ./windows/compilar.ps1
@@ -65,11 +65,11 @@ jobs:
           test "$(cat "$F/blender/n_Prueba/Pelea.blend")" = "viejo"
           RIVET_PRUEBA="$F" RIVET_FOTO="fotos/ignorar.png" RIVET_FOTO_ACCION="ignorar:.000.json" RIVET_FOTO_TOMA="Pelea" ./compilado/rivet-companero.exe
           cat fotos/ignorar.png.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: windows
           path: compilado/rivet-companero.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: fotos-windows
@@ -78,7 +78,7 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Probar (incluye ataques)
         run: |
           C="$RUNNER_TEMP/c"
@@ -92,8 +92,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with:
           path: descargas
       - name: Publicar la versión
