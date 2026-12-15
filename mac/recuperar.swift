@@ -3,7 +3,8 @@
 // sus rescates y tus .blend (el guardado, el anterior y las copias). Eliges la buena y le das "Usar esta":
 //   · una de rivet: rivet la abre como toma nueva la próxima vez que vuelvas a Studio (tu toma no se toca)
 //   · una de Blender: el .blend de ahora se guarda antes como copia, se pone la elegida y Blender la recarga solo
-// Nada se borra. La ventana solo vive mientras está abierta; al cerrarla el compañero vuelve a ser el iconito.
+// Nada se borra solo. Un rescate que no te importa lo puedes "Ignorar" (deja de avisar, sigue guardado, se puede
+// deshacer) o "Borrar" (se va a la Papelera de tu Mac, de ahí lo puedes sacar). La ventana solo vive mientras está abierta; al cerrarla el compañero vuelve a ser el iconito.
 import AppKit
 import SwiftUI
 
@@ -25,6 +26,25 @@ struct Version: Identifiable {
     let blend: URL?   // Blender: el .blend de la toma (a donde se recupera)
     let esActual: Bool
     var grupo: Grupo = .automatico
+    var ignorado = false
+    // lo que se puede descartar: un rescate o una copia "sin guardar" (nunca tu guardado ni el .blend de ahora)
+    var descartable: Bool { !esActual && (tipo == "critica" || variante != nil || tipo == "singuardar") }
+}
+
+// los rescates que dijiste "Ignorar": ya no salen en Por recuperar (siguen en Copias automáticas)
+enum Ignorados {
+    static let ARCHIVO = CARPETA.appendingPathComponent(".ignorados.json")
+    static func leer() -> Set<String> {
+        guard let d = try? Data(contentsOf: ARCHIVO), let a = try? JSONSerialization.jsonObject(with: d) as? [String] else { return [] }
+        return Set(a)
+    }
+    static func poner(_ ids: [String], _ si: Bool) {
+        var s = leer()
+        for i in ids { if si { s.insert(i) } else { s.remove(i) } }
+        // los que ya no existen se olvidan
+        s = s.filter { fm.fileExists(atPath: $0) }
+        if let d = try? JSONSerialization.data(withJSONObject: Array(s).sorted()) { try? d.write(to: ARCHIVO, options: .atomic) }
+    }
 }
 
 // una escena (toma) con todo lo suyo: sus rescates y su copia "sin guardar" van adentro, no como otra escena
@@ -159,8 +179,10 @@ enum Buscar {
         }
         // a qué carpeta va cada versión. Urgente = trabajo que no alcanzaste a guardar y que es más nuevo que lo
         // último que guardaste (si guardaste después, ya no urge y se va con las automáticas)
+        let ign = Ignorados.leer()
         return m.values.map { t -> TomaR in
             var t = t
+            for i in t.versiones.indices where ign.contains(t.versiones[i].id) { t.versiones[i].ignorado = true }
             let ultRivet = t.versiones.filter { $0.fuente == .rivet && $0.tipo == "guardado" && $0.variante == nil }.map(\.fecha).max() ?? .distantPast
             let ultBlender = t.versiones.filter { $0.esActual }.map(\.fecha).max() ?? .distantPast
             t.versiones.sort { $0.fecha > $1.fecha }
@@ -168,8 +190,9 @@ enum Buscar {
             for i in t.versiones.indices {
                 let v = t.versiones[i]
                 let rescate = v.fuente == .rivet && (v.tipo == "critica" || v.variante != nil)
-                if rescate && v.fecha > ultRivet.addingTimeInterval(5) && visto.insert(v.variante ?? "critica").inserted { t.versiones[i].grupo = .urgente }
-                else if v.tipo == "singuardar" && v.fecha > ultBlender { t.versiones[i].grupo = .urgente }
+                // uno ignorado no urge (y tampoco los más viejos que él)
+                if rescate && v.fecha > ultRivet.addingTimeInterval(5) && visto.insert(v.variante ?? "critica").inserted && !v.ignorado { t.versiones[i].grupo = .urgente }
+                else if v.tipo == "singuardar" && v.fecha > ultBlender && !v.ignorado { t.versiones[i].grupo = .urgente }
                 else if (v.tipo == "guardado" && v.variante == nil) || v.tipo == "blend" || v.tipo == "blend1" { t.versiones[i].grupo = .guardado }
                 else { t.versiones[i].grupo = .automatico }
             }
@@ -275,6 +298,7 @@ final class Modelo: ObservableObject {
     @Published var tomas: [TomaR] = []
     @Published var elegida: String?
     @Published var confirmar: Version?
+    @Published var borrar: Version?
     @Published var listo: (titulo: String, texto: String, bien: Bool)?
     @Published var abiertas: Set<String> = ["guardado"] // carpetas abiertas (Copias automáticas empieza cerrada)
 
@@ -283,6 +307,27 @@ final class Modelo: ObservableObject {
     func cargar() {
         tomas = Buscar.todo()
         if elegida == nil || !tomas.contains(where: { $0.id == elegida }) { elegida = tomas.first?.id }
+    }
+
+    func ignorar(_ vs: [Version], _ si: Bool) {
+        Ignorados.poner(vs.map(\.id), si)
+        listo = si ? (vs.count == 1 ? "Listo: ese rescate ya no te avisa" : "Listo: esos rescates ya no te avisan",
+                      "No se borró nada: sigue en Copias automáticas, con la marca «Ignorado». Ahí mismo le puedes dar «Avisar otra vez».", true)
+                   : ("Listo: vuelve a avisarte", "Si es más nuevo que lo último que guardaste, vuelve a salir en Por recuperar.", true)
+        cargar()
+    }
+
+    func tirar(_ v: Version) {
+        borrar = nil
+        guard v.descartable else { return }
+        do {
+            try fm.trashItem(at: v.archivo, resultingItemURL: nil)
+            Ignorados.poner([], true)
+            listo = ("Listo: se fue a la Papelera", "«\(v.titulo)» de las \(Texto.hora(v.fecha)) está en la Papelera de tu Mac. Si te equivocaste, sácalo de ahí con «Devolver» y vuelve a salir aquí.", true)
+        } catch {
+            listo = ("No se pudo", "No pude mandarlo a la Papelera: \(error.localizedDescription)", false)
+        }
+        cargar()
     }
 
     func usar(_ v: Version) {
@@ -318,6 +363,7 @@ struct VistaRecuperar: View {
         .background(Color.fondo)
         .foregroundColor(.texto)
         .overlay(confirmacion)
+        .overlay(confirmarBorrar)
     }
 
     // ------------------------------------------------ izquierda: tus escenas, por juego
@@ -376,7 +422,7 @@ struct VistaRecuperar: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(t.nombre).font(.system(size: 20, weight: .bold)).lineLimit(1)
-                    Text("\(t.lugarNombre) · \(t.versiones.count) versiones · nada se borra: lo de ahora se guarda antes de cambiarlo")
+                    Text("\(t.lugarNombre) · \(t.versiones.count) versiones · lo de ahora se guarda antes de cambiarlo")
                         .font(.system(size: 12)).foregroundColor(.suave).lineLimit(1)
                 }
                 .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 10)
@@ -408,8 +454,13 @@ struct VistaRecuperar: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.naranjaBlender)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Por recuperar").font(.system(size: 14, weight: .bold))
-                    Text("Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste.")
-                        .font(.system(size: 11)).foregroundColor(.suave)
+                    Text("Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste. ¿No te importa? Dale Ignorar.")
+                        .font(.system(size: 11)).foregroundColor(.suave).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if vs.count > 1 {
+                    Button("Ignorar todos") { m.ignorar(vs, true) }.buttonStyle(EstiloBoton())
+                        .help("Dejan de avisarte. No se borra nada: pasan a Copias automáticas")
                 }
             }
             ForEach(vs) { v in filaVersion(v, resaltar: true) }
@@ -494,13 +545,29 @@ struct VistaRecuperar: View {
                         .background(Capsule().fill((v.fuente == .rivet ? Color.moradoRivet : Color.naranjaBlender).opacity(0.12)))
                 }
                 Text(v.detalle).font(.system(size: 11)).foregroundColor(.suave).lineLimit(1)
+                if v.ignorado {
+                    HStack(spacing: 6) {
+                        Text("Ignorado").font(.system(size: 10, weight: .semibold)).foregroundColor(.suave)
+                            .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Color.texto.opacity(0.08)))
+                        Text("Avisar otra vez").font(.system(size: 10, weight: .semibold)).foregroundColor(.ambar)
+                            .onTapGesture { m.ignorar([v], false) }
+                    }
+                }
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Texto.hora(v.fecha)).font(.system(size: 13, weight: .medium)).monospacedDigit()
                 Text(Texto.dia(v.fecha) == "Hoy" ? Texto.hace(v.fecha) : Texto.dia(v.fecha)).font(.system(size: 10)).foregroundColor(.suave)
             }
+            if resaltar && v.descartable {
+                Button("Ignorar") { m.ignorar([v], true) }.buttonStyle(EstiloBoton())
+                    .help("Deja de avisarte. No se borra: pasa a Copias automáticas")
+            }
             Button(v.esActual ? "Recargar" : "Usar esta") { m.listo = nil; m.confirmar = v }.buttonStyle(EstiloBoton(principal: resaltar))
+            if v.descartable {
+                Button { m.listo = nil; m.borrar = v } label: { Image(systemName: "trash").font(.system(size: 12)) }
+                    .buttonStyle(EstiloBoton()).help("Mandar a la Papelera")
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.tarjeta))
@@ -523,6 +590,36 @@ struct VistaRecuperar: View {
                         Button("Cancelar") { m.confirmar = nil }.buttonStyle(EstiloBoton())
                         Button(v.fuente == .rivet ? "Abrir en rivet" : (v.esActual ? "Recargar" : "Volver a esta")) { m.usar(v) }
                             .buttonStyle(EstiloBoton(principal: true))
+                    }
+                    .padding(.top, 4)
+                }
+                .padding(20)
+                .frame(width: 430)
+                .foregroundColor(.texto)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Color.panelR))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.raya, lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+            }
+        }
+    }
+
+    // ------------------------------------------------ "¿la mando a la Papelera?"
+    @ViewBuilder var confirmarBorrar: some View {
+        if let v = m.borrar {
+            ZStack {
+                Color.black.opacity(0.45).onTapGesture { m.borrar = nil }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        icono(v)
+                        Text("¿Mandar a la Papelera «\(v.titulo)» de las \(Texto.hora(v.fecha))?").font(.system(size: 15, weight: .bold))
+                    }
+                    Text("Se va a la Papelera de tu Mac y deja de salir aquí. Mientras no vacíes la Papelera, lo puedes devolver.\n\nSi solo no quieres que te avise, mejor dale Ignorar: así no se mueve nada.")
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Spacer()
+                        Button("Cancelar") { m.borrar = nil }.buttonStyle(EstiloBoton())
+                        if !v.ignorado { Button("Mejor ignorar") { m.borrar = nil; m.ignorar([v], true) }.buttonStyle(EstiloBoton()) }
+                        Button("A la Papelera") { m.tirar(v) }.buttonStyle(EstiloBoton(principal: true))
                     }
                     .padding(.top, 4)
                 }
@@ -604,6 +701,19 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
         let fin = String(c.dropFirst(5))
         for t in m.tomas { if let v = t.versiones.first(where: { $0.archivo.path.hasSuffix(fin) }) { m.elegida = t.id; m.usar(v); break } }
         print("listo: \(m.listo?.titulo ?? "nada") | \(m.listo?.texto ?? "")")
+    }
+    if let c = confirmar, c.hasPrefix("ignorar:") || c.hasPrefix("tirar:") || c.hasPrefix("borrar:") {
+        // prueba: ignora / tira / pregunta por la versión cuyo archivo termina así
+        let fin = String(c.drop(while: { $0 != ":" }).dropFirst())
+        for t in m.tomas {
+            if let v = t.versiones.first(where: { $0.archivo.path.hasSuffix(fin) }) {
+                m.elegida = t.id
+                if c.hasPrefix("ignorar:") { m.ignorar([v], true) } else if c.hasPrefix("tirar:") { m.tirar(v) } else { m.borrar = v }
+                break
+            }
+        }
+        m.abiertas.insert("auto")
+        print("listo: \(m.listo?.titulo ?? "nada") | urgentes=\(m.toma?.urgentes.count ?? -1) ignorados=\(m.toma?.versiones.filter(\.ignorado).count ?? -1)")
     }
     if confirmar == "listo" { m.listo = ("Listo: Blender vuelve a la de las 8:13 p.m.", "Lo que había antes quedó como «Copia de antes de recuperar» (sale en esta lista). Si tienes la toma abierta en Blender, se recarga sola en unos segundos.", true) }
     let r = ImageRenderer(content: VistaRecuperar(m: m).frame(width: 860, height: 580))
