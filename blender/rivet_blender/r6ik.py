@@ -10,7 +10,7 @@
 import os
 import json
 import bpy
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 from .conversion import de_roblox, a_roblox
 
 PARTES = ("Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg")
@@ -169,27 +169,48 @@ def traer_rig(a, col):
     return rig
 
 
+def _mover_mundo(ob, D):
+    """Mueve el objeto D (en el mundo). La malla va pegada al hueso con restricciones (no con padre): se cambia su
+    matrix_basis, que es lo que queda debajo de ellas."""
+    Mc = ob.matrix_world.copy()
+    ob.matrix_basis = ob.matrix_basis @ (Mc.inverted() @ D @ Mc)
+    bpy.context.view_layer.update()
+
+
+CABEZA_V = 2  # 1: solo se enderezaba el giro; 2: además queda centrada encima del torso, como en Roblox
+
+
 def enderezar_cabeza(rig):
-    """La malla de la cabeza del rig R6 IK viene girada en el archivo del rig (quedó así guardada): en descanso
-    se ve volteando hacia arriba. Con el rig en descanso, se endereza igual que el torso (girándola en su centro)
-    y se vuelve a medir su relación con la parte de rivet. Se hace una sola vez por rig."""
-    if rig.get("rivet_r6_cabeza"):
+    """La malla de la cabeza del rig R6 IK viene girada y movida en el archivo del rig (quedó así guardada): en
+    descanso se ve volteando hacia arriba y un poco de lado. Con el rig en descanso, se endereza igual que el torso
+    y se pone centrada encima de él (como un R6 de Roblox: 1.5 arriba del centro del torso), y se vuelve a medir su
+    relación con la parte de rivet. Se hace una sola vez por rig."""
+    if (rig.get("rivet_r6_cabeza") or 0) >= CABEZA_V:
         return False
     mallas = _mallas(rig)
     cab, tor = mallas.get("Head"), mallas.get("Torso")
     if cab is None or tor is None:
         return False
     off = json.loads(rig["rivet_r6_off"])
+    # dónde va la cabeza de rivet en descanso: arriba del torso de rivet
+    wpT = tor.matrix_world @ _M(off["Torso"])
+    wp = wpT @ de_roblox([STD["Head"][0], STD["Head"][1], STD["Head"][2], 1, 0, 0, 0, 1, 0, 0, 0, 1])
+    # 1) el giro: igual que el del torso
     Mc = cab.matrix_world.copy()
-    wp = Mc @ _M(off["Head"])  # la cabeza de rivet en descanso
     Rd = (tor.matrix_world.to_quaternion() @ Mc.to_quaternion().inverted()).to_matrix().to_4x4()
-    c = wp.translation
-    Mdes = Matrix.Translation(c) @ Rd @ Matrix.Translation(-c) @ Mc
-    cab.matrix_basis = cab.matrix_basis @ (Mc.inverted() @ Mdes)
-    bpy.context.view_layer.update()
+    c = Mc.translation.copy()
+    _mover_mundo(cab, Matrix.Translation(c) @ Rd @ Matrix.Translation(-c))
+    # 2) el lugar: el centro de la malla en el centro de la cabeza de rivet
+    M = cab.matrix_world
+    vs = [M @ v.co for v in cab.data.vertices]
+    if vs:
+        mn = [min(v[i] for v in vs) for i in range(3)]
+        mx = [max(v[i] for v in vs) for i in range(3)]
+        centro = Vector([(mn[i] + mx[i]) / 2 for i in range(3)])
+        _mover_mundo(cab, Matrix.Translation(wp.translation - centro))
     off["Head"] = [list(r) for r in (cab.matrix_world.inverted() @ wp)]
     rig["rivet_r6_off"] = json.dumps(off)
-    rig["rivet_r6_cabeza"] = 1
+    rig["rivet_r6_cabeza"] = CABEZA_V
     return True
 
 

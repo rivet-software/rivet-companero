@@ -978,7 +978,7 @@ def recibir_r6(a, col, vivo, toma, res):
     # o cuando en vivo cambias un personaje, los demás no tardan nada (no hay nada que guardar aparte: es igual)
     hd = huella_datos(a)
     ad0 = rig.animation_data
-    if (not nuevo and rig.get("rivet_r6_cabeza") and rig.get("rivet_toma") == toma and rig.get("rivet_huella_datos") == hd and ad0 and ad0.action
+    if (not nuevo and (rig.get("rivet_r6_cabeza") or 0) >= r6ik.CABEZA_V and rig.get("rivet_toma") == toma and rig.get("rivet_huella_datos") == hd and ad0 and ad0.action
             and ad0.action.get("rivet_toma") == toma and rig.get("rivet_huella_accion") == huella_accion(rig)):
         res["igual"] = res.get("igual", 0) + 1
         return True
@@ -1047,7 +1047,7 @@ def recibir_r6(a, col, vivo, toma, res):
     for pb in rig.pose.bones:
         pb.matrix_basis = Matrix.Identity(4)
         pb.rotation_mode = "QUATERNION"
-    if not rig.get("rivet_r6_cabeza"):
+    if (rig.get("rivet_r6_cabeza") or 0) < r6ik.CABEZA_V:
         # rigs traídos antes: la cabeza venía chueca (ver r6ik.enderezar_cabeza); se endereza en descanso
         bpy.context.view_layer.update()
         r6ik.enderezar_cabeza(rig)
