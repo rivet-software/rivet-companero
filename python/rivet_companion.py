@@ -1,4 +1,4 @@
-# rivet compañero
+# rivet companion (compañero, compagnon…): la versión en Python
 # Un programa chico que corre en TU computadora para que rivet (el plugin de Roblox Studio) pueda guardar
 # respaldos y archivos en una carpeta tuya. Un plugin de Roblox no puede escribir en tu disco: este programa sí.
 #

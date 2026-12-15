@@ -28,8 +28,8 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 // el nombre que enseña Windows (Administrador de tareas, propiedades del archivo)
-[assembly: System.Reflection.AssemblyTitle("rivet compañero")]
-[assembly: System.Reflection.AssemblyProduct("rivet compañero")]
+[assembly: System.Reflection.AssemblyTitle("rivet companion")]
+[assembly: System.Reflection.AssemblyProduct("rivet companion")]
 
 static partial class Companero
 {

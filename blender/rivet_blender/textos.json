@@ -880,5 +880,12 @@
   "fr": "Place",
   "it": "Place",
   "ru": "Плейс"
+ },
+ "Conecta Blender con rivet, el animador de Roblox Studio": {
+  "en": "Connects Blender with rivet, the Roblox Studio animator",
+  "pt": "Conecta o Blender ao rivet, o animador do Roblox Studio",
+  "fr": "Relie Blender à rivet, l’animateur de Roblox Studio",
+  "it": "Collega Blender a rivet, l’animatore di Roblox Studio",
+  "ru": "Связывает Blender с rivet — аниматором для Roblox Studio"
  }
 }

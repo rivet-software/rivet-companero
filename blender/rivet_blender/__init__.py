@@ -23,12 +23,12 @@ _cargado = True
 from . import conversion  # noqa: E402
 
 bl_info = {
-    "name": "rivet para Blender",
+    "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 11, 19),
+    "version": (1, 11, 20),
     "blender": (4, 2, 0),
-    "location": "Vista 3D › barra lateral (N) › rivet",
-    "description": "Conecta Blender con rivet, el animador de Roblox Studio",
+    "location": "3D Viewport › Sidebar (N) › rivet",
+    "description": "Connects Blender with rivet, the Roblox Studio animator",
     "category": "Animation",
 }
 
@@ -264,6 +264,8 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
 
     def draw(self, context):
         L = self.layout
+        # el nombre y la descripción de Blender no se pueden traducir: aquí van en tu idioma
+        L.label(text=T("Conecta Blender con rivet, el animador de Roblox Studio"), icon="LINKED")
         L.prop(self, "idioma", text=T("Idioma"))
         L.prop(self, "rig_r6", text=T("Rig R6"))
         L.prop(self, "vivo_auto", text=T("Ofrecer en vivo al conectar"))

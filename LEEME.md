@@ -1,4 +1,4 @@
-# rivet compañero
+# rivet companion (rivet compañero)
 
 **rivet compañero**, el compañero de **rivet** (el animador para Roblox Studio) guarda respaldos de tus animaciones en tu propia compu.
 Un plugin de Roblox no puede escribir archivos en tu disco; este programa chiquito sí.
@@ -7,9 +7,9 @@ Un plugin de Roblox no puede escribir archivos en tu disco; este programa chiqui
 
 Bájalo **solo** de aquí, en **Releases**:
 
-- **Mac:** `rivet-companero-mac.zip` → descomprímelo y arrastra `rivet compañero` a Aplicaciones.
-- **Windows:** `rivet-companero.exe` → ábrelo con doble clic.
-- **Versión con Python** (para quien la prefiera): `rivet_companero.py` → `python3 rivet_companero.py`
+- **Mac:** `rivet-companion-mac.zip` → descomprímelo y arrastra `rivet companion` a Aplicaciones (en tu Mac se ve con su nombre en tu idioma).
+- **Windows:** `rivet-companion.exe` → ábrelo con doble clic.
+- **Versión con Python** (para quien la prefiera): `rivet_companion.py` → `python3 rivet_companion.py`
 
 La primera vez te muestra un **código de 6 números**. Escríbelo en rivet: *Entregar › Respaldos en tu disco*.
 Studio te pedirá permiso para **127.0.0.1**: acepta solo si dice esa dirección.
@@ -30,8 +30,10 @@ Cada versión se compila y se ataca a propósito en las máquinas de GitHub ante
 **English:** rivet's companion app saves dated backups of your Roblox Studio animations on your own computer.
 It only listens on 127.0.0.1, requires a 6-digit pairing code, rejects browser requests, and only touches
 the Documents/rivet folder. Download it only from this repository's Releases.
+The companion and the Blender add-on come in English, Spanish, Portuguese, French, Italian and Russian: they pick your
+language on their own and you can change it (companion: Language menu; add-on: its preferences).
 
-## rivet para Blender (addon)
+## rivet · Blender (addon)
 
 `blender/rivet_blender.zip` es el addon que conecta Blender con rivet en tu propia compu (127.0.0.1, puerto 34875).
 Instálalo en Blender 4.2 o más nuevo: Edit › Preferences › Get Extensions › flechita de arriba › Install from Disk.

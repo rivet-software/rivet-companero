@@ -19,14 +19,14 @@ jobs:
       - name: Probar (incluye ataques)
         run: |
           C="$RUNNER_TEMP/c"
-          RIVET_PRUEBA="$C" "compilado/rivet compañero.app/Contents/MacOS/rivet-companero" &
+          RIVET_PRUEBA="$C" "compilado/rivet companion.app/Contents/MacOS/rivet-companero" &
           bash pruebas/ataques.sh "$C"
       - name: Empacar
-        run: ditto -c -k --keepParent "compilado/rivet compañero.app" compilado/rivet-companero-mac.zip
+        run: ditto -c -k --keepParent "compilado/rivet companion.app" compilado/rivet-companion-mac.zip
       - uses: actions/upload-artifact@v6
         with:
           name: mac
-          path: compilado/rivet-companero-mac.zip
+          path: compilado/rivet-companion-mac.zip
 
   windows:
     runs-on: windows-latest
@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           C="$(cygpath -m "$RUNNER_TEMP")/c"
-          RIVET_PRUEBA="$C" ./compilado/rivet-companero.exe &
+          RIVET_PRUEBA="$C" ./compilado/rivet-companion.exe &
           bash pruebas/ataques.sh "$C"
       - name: Foto de la ventana Recuperar trabajo
         shell: bash
@@ -54,28 +54,28 @@ jobs:
           echo '{"v":1,"datos":{}}' > "$R/Críticos/$(date '+%Y-%m-%d %H.%M.%S').000.json"
           printf 'blend' > "$F/blender/n_Prueba/Pelea.blend"
           printf 'viejo' > "$F/blender/copias/Pelea 2026-12-01 09.00.00.blend"
-          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/recuperar.png" ./compilado/rivet-companero.exe
+          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/recuperar.png" ./compilado/rivet-companion.exe
           cat fotos/recuperar.png.txt
           # la misma ventana en cada idioma
           for l in en pt fr it ru; do
-            RIVET_PRUEBA="$F" RIVET_IDIOMA=$l RIVET_FOTO="fotos/recuperar_$l.png" ./compilado/rivet-companero.exe
+            RIVET_PRUEBA="$F" RIVET_IDIOMA=$l RIVET_FOTO="fotos/recuperar_$l.png" ./compilado/rivet-companion.exe
             cat "fotos/recuperar_$l.png.txt"
           done
           grep -q "urgentes=1" fotos/recuperar.png.txt
-          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/usar_rivet.png" RIVET_FOTO_ACCION="usar:10.00.00.000.json" ./compilado/rivet-companero.exe
+          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/usar_rivet.png" RIVET_FOTO_ACCION="usar:10.00.00.000.json" ./compilado/rivet-companion.exe
           cat fotos/usar_rivet.png.txt
           grep -q "regresa a Roblox Studio" fotos/usar_rivet.png.txt
           test -f "$F/.pedido.json"
-          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/usar_blender.png" RIVET_FOTO_ACCION="usar:09.00.00.blend" ./compilado/rivet-companero.exe
+          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/usar_blender.png" RIVET_FOTO_ACCION="usar:09.00.00.blend" ./compilado/rivet-companion.exe
           cat fotos/usar_blender.png.txt
           grep -q "Blender vuelve" fotos/usar_blender.png.txt
           test "$(cat "$F/blender/n_Prueba/Pelea.blend")" = "viejo"
-          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/ignorar.png" RIVET_FOTO_ACCION="ignorar:.000.json" RIVET_FOTO_TOMA="Pelea" ./compilado/rivet-companero.exe
+          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/ignorar.png" RIVET_FOTO_ACCION="ignorar:.000.json" RIVET_FOTO_TOMA="Pelea" ./compilado/rivet-companion.exe
           cat fotos/ignorar.png.txt
       - uses: actions/upload-artifact@v6
         with:
           name: windows
-          path: compilado/rivet-companero.exe
+          path: compilado/rivet-companion.exe
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -89,7 +89,7 @@ jobs:
       - name: Probar (incluye ataques)
         run: |
           C="$RUNNER_TEMP/c"
-          python3 python/rivet_companero.py --carpeta="$C" &
+          python3 python/rivet_companion.py --carpeta="$C" &
           bash pruebas/ataques.sh "$C"
 
   publicar:
@@ -108,9 +108,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            descargas/mac/rivet-companero-mac.zip \
-            descargas/windows/rivet-companero.exe \
-            python/rivet_companero.py \
+            descargas/mac/rivet-companion-mac.zip \
+            descargas/windows/rivet-companion.exe \
+            python/rivet_companion.py \
             blender/rivet_blender.zip \
-            --title "rivet compañero $GITHUB_REF_NAME" \
+            --title "rivet companion $GITHUB_REF_NAME" \
             --notes-file LEEME.md
