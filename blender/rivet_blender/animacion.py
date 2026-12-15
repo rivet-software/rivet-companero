@@ -924,8 +924,11 @@ def recibir(d):
     sc.frame_set(f0)
     if res["nuevos"]:
         enfocar([bpy.data.objects.get(n) for n in res["nuevos"]])
-    if res["nuevos"] or not vivo:
+    # la primera vez que llega esta toma a este archivo (en esta sesión de Blender), o al mandarla a mano
+    ya = (bpy.data.filepath, toma)
+    if res["nuevos"] or not vivo or ya not in _MOSTRADAS:
         mostrar_todas_las_partes()
+        _MOSTRADAS.add(ya)
     if vivo:
         # que tu Cmd+Z en Blender no se salte lo que llegó de rivet
         try:
@@ -1399,6 +1402,9 @@ def poner_cortes(sc, d):
     cam = primera or bpy.data.objects.get("rivet " + str(activa or ""))
     if cam is not None and cam.type == "CAMERA":
         sc.camera = cam
+
+
+_MOSTRADAS = set()
 
 
 def mostrar_todas_las_partes():
