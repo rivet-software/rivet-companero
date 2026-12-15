@@ -164,6 +164,9 @@ def traer_rig(a, col):
         "huesos": {h["n"]: {"papa": h.get("papa"), "B": h["B"]} for h in a["huesos"]},
         "cajas": {p: caja_de(a, p)["cf"] for p in PARTES}})
     rig["rivet_r6_base"] = [list(r) for r in rig.matrix_world]
+    cc = caja_de(a, "Head")
+    if cc and cc.get("t"):
+        rig["rivet_r6_cab_t"] = [float(x) for x in cc["t"]]
     bpy.context.view_layer.update()
     enderezar_cabeza(rig)
     return rig
@@ -177,14 +180,15 @@ def _mover_mundo(ob, D):
     bpy.context.view_layer.update()
 
 
-CABEZA_V = 2  # 1: solo se enderezaba el giro; 2: además queda centrada encima del torso, como en Roblox
+CABEZA_V = 3  # 1: solo se enderezaba el giro; 2: además centrada encima del torso; 3: y del tamaño de la de rivet
 
 
-def enderezar_cabeza(rig):
+def enderezar_cabeza(rig, tam=None):
     """La malla de la cabeza del rig R6 IK viene girada y movida en el archivo del rig (quedó así guardada): en
     descanso se ve volteando hacia arriba y un poco de lado. Con el rig en descanso, se endereza igual que el torso
     y se pone centrada encima de él (como un R6 de Roblox: 1.5 arriba del centro del torso), y se vuelve a medir su
-    relación con la parte de rivet. Se hace una sola vez por rig."""
+    relación con la parte de rivet. tam: lo que mide la cabeza en rivet (1.25 en un R6 normal; otra si el
+    personaje trae otra cabeza): la malla se agranda o achica a esa medida. Se hace una sola vez por rig."""
     if (rig.get("rivet_r6_cabeza") or 0) >= CABEZA_V:
         return False
     mallas = _mallas(rig)
@@ -208,6 +212,20 @@ def enderezar_cabeza(rig):
         mx = [max(v[i] for v in vs) for i in range(3)]
         centro = Vector([(mn[i] + mx[i]) / 2 for i in range(3)])
         _mover_mundo(cab, Matrix.Translation(wp.translation - centro))
+        # 3) el tamaño: el de la cabeza en rivet (la del rig mide 1.20; la de Roblox, 1.25)
+        t = tam or rig.get("rivet_r6_cab_t")
+        if t:
+            try:
+                t = [float(x) for x in t]
+                M = cab.matrix_world
+                ls = [M.to_3x3() @ v.co for v in cab.data.vertices]
+                med = max(max(v[i] for v in ls) - min(v[i] for v in ls) for i in range(3))
+                k = max(t) / med if med > 1e-6 else 1.0
+                if 0.2 < k < 5 and abs(k - 1) > 1e-3:
+                    c2 = wp.translation
+                    _mover_mundo(cab, Matrix.Translation(c2) @ Matrix.Scale(k, 4) @ Matrix.Translation(-c2))
+            except (TypeError, ValueError):
+                pass
     off["Head"] = [list(r) for r in (cab.matrix_world.inverted() @ wp)]
     rig["rivet_r6_off"] = json.dumps(off)
     rig["rivet_r6_cabeza"] = CABEZA_V

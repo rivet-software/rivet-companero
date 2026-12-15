@@ -1050,7 +1050,8 @@ def recibir_r6(a, col, vivo, toma, res):
     if (rig.get("rivet_r6_cabeza") or 0) < r6ik.CABEZA_V:
         # rigs traídos antes: la cabeza venía chueca (ver r6ik.enderezar_cabeza); se endereza en descanso
         bpy.context.view_layer.update()
-        r6ik.enderezar_cabeza(rig)
+        cc = r6ik.caja_de(a, "Head")
+        r6ik.enderezar_cabeza(rig, cc.get("t") if cc else None)
     d = r6ik._datos(rig)
     valores = {}
     # lo que ya se acomodó en esta sesión: un frame donde rivet pone todo igual que la vez pasada no se vuelve
