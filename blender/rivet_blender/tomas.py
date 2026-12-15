@@ -126,6 +126,8 @@ def limpio(nombre, maximo=80):
 def anotar_rivet(huella_actual):
     """Lo que hay ahora en Blender ya lo tiene rivet (llegó de rivet o rivet lo trajo)."""
     bpy.context.scene["rivet_huella_rivet"] = str(huella_actual)
+    # cuándo quedaron iguales por última vez: si rivet abre una toma guardada antes de esto, la de Blender es más nueva
+    bpy.context.scene["rivet_sinc_cuando"] = time.time()
 
 
 def guardar_para_rivet(huella_fn, forzar=False, motivo=None):

@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 11, 8),
+    "version": (1, 11, 9),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -122,6 +122,7 @@ def _estado(args, cuerpo):
     if cuerpo.get("vivo"):
         def abrir():
             r = sesion.abrir(cuerpo.get("toma") or "", huella(None))
+            r["sinc"] = float(bpy.context.scene.get("rivet_sinc_cuando") or 0)
             animacion.mostrar_una_vez(cuerpo.get("toma") or "")
             return r
         r = servidor.en_blender(abrir, espera=10)
@@ -526,7 +527,8 @@ def pedir_vivo(tipo="abrir"):
     cambios = bool(hr) and str(huella(None)) != hr
     guardado = time.strftime("%H:%M", time.localtime(os.path.getmtime(bpy.data.filepath))) if bpy.data.filepath and os.path.exists(bpy.data.filepath) else ""
     return ws.enviar({"tipo": tipo, "toma": str(toma or ""), "lugar": str(sc.get("rivet_lugar") or ""),
-                      "cambios": cambios, "guardado": guardado, "sinGuardar": bool(bpy.data.is_dirty)})
+                      "cambios": cambios, "guardado": guardado, "sinGuardar": bool(bpy.data.is_dirty),
+                      "sinc": float(sc.get("rivet_sinc_cuando") or 0)})
 
 
 class RIVET_OT_en_vivo(bpy.types.Operator):

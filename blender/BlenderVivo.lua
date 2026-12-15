@@ -816,6 +816,21 @@ BV.QUIETO = 0.25 -- cuánto tiempo sin cambios en rivet antes de mandar las clav
 -- (para no moverlos por accidente). Al volver, si en Blender algo cambió sin rivet, nada se sincroniza solo: rivet avisa
 -- (alAviso) y esperas a que elijas Traer de Blender o Mandar a Blender. Si cambias de toma en rivet, Blender cambia a esa.
 local function nombreToma(t) return t and tostring(t.nombre) or "" end
+-- ¿Blender tiene algo más nuevo que lo que rivet tiene guardado? sinc = cuándo quedaron iguales por última vez
+-- (addon 1.11.9). Si la toma abierta se guardó antes de eso y no tiene cambios, lo bueno está en Blender:
+-- pasa al recargar el plugin o al volver después de un cierre sin guardar.
+function BV.blenderMasNuevo(t, sinc)
+	sinc = tonumber(sinc)
+	if not (t and sinc and sinc > 0) or t.sucia == true then return false end
+	local mod
+	pcall(function()
+		local raiz = game:GetService("ServerStorage"):FindFirstChild("rivet_tomas")
+		for _, f in ipairs(raiz and raiz:GetDescendants() or {}) do
+			if f:IsA("Folder") and f.Name == t.nombre and f:GetAttribute("Modificada") then mod = f:GetAttribute("Modificada") break end
+		end
+	end)
+	return mod ~= nil and mod < sinc - 5
+end
 function BV.avisarCierre(t, motivo)
 	task.spawn(function() BV.pedir("/estado", { vivo = false, toma = nombreToma(t), motivo = motivo }) end)
 end
@@ -840,13 +855,14 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 		local function abrirBlender(t)
 			local okE, e = BV.pedir("/estado", { vivo = true, toma = nombreToma(t) })
 			abierto = true
-			if okE and e.cambios and not t.sucia then
+			if okE and (e.cambios or BV.blenderMasNuevo(t, e.sinc)) and not t.sucia then
 				-- rivet no tiene nada tuyo sin guardar: no hay nada que perder aquí, se trae lo de Blender
 				-- (y se puede deshacer con el deshacer de rivet)
 				local okT, n = BV.traerTodo(t)
 				if okT then
 					BV._firma, BV._firmaPend = BV.firma(t), nil
-					aviso(("Blender tenía cambios de las %s hechos sin rivet: ya los traje (%d claves). Si no los querías, deshaz."):format(tostring(e.cambios), tonumber(n) or 0))
+					aviso(e.cambios and ("Blender tenía cambios de las %s hechos sin rivet: ya los traje (%d claves). Si no los querías, deshaz."):format(tostring(e.cambios), tonumber(n) or 0)
+						or ("Blender tenía lo más nuevo de esta toma: ya lo traje (%d claves). Si no lo querías, deshaz."):format(tonumber(n) or 0))
 					return
 				end
 			end
