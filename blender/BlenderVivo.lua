@@ -819,6 +819,7 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 		local version = nil
 		local abierto, tomaAvisada, habiaToma = false, nil, false
 		local tomaSucia, sucia0 = nil, false
+		local guardadas0 = (E and E.Linea and E.Linea.guardadas) or 0
 		-- rivet "abre" Blender: desbloquea, y si hubo cambios allá sin rivet, no se manda nada encima
 		local function abrirBlender(t)
 			local okE, e = BV.pedir("/estado", { vivo = true, toma = nombreToma(t) })
@@ -894,7 +895,11 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 			end
 			-- guardaste en rivet: también se guarda el .blend de esa toma (addon 1.8)
 			local sucia = t and t.sucia == true or false
-			if t and t == tomaSucia and sucia0 and not sucia and version and version >= 6 then
+			-- (también si le diste Guardar sin cambios en rivet: Blender pudo tener cambios suyos)
+			local guardadas = (Li and Li.guardadas) or 0
+			local guardaste = guardadas ~= guardadas0
+			guardadas0 = guardadas
+			if t and t == tomaSucia and ((sucia0 and not sucia) or guardaste) and version and version >= 6 then
 				if BV._guardadoDesdeBlender then
 					BV._guardadoDesdeBlender = nil -- lo guardó Blender: no se le pide que vuelva a guardar
 				else
