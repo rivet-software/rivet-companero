@@ -878,8 +878,10 @@ def recibir(d):
             res["claves"] += claves_objeto(ob, a["raiz"])
         pl = {}
         for h in a["huesos"]:
-            for (f, dx, dy, dz) in (h.get("placas") or []):
-                pl.setdefault(h["n"], {})[f] = (dx, dy, dz)
+            for q in (h.get("placas") or []):
+                f, dx, dy, dz = q[:4]
+                if abs(dx) + abs(dy) + abs(dz) > 1e-6:
+                    pl.setdefault(h["n"], {})[f] = (dx, dy, dz)
         ob["rivet_placas"] = json.dumps({n: {str(f): list(v) for f, v in t.items()} for n, t in pl.items()})
         if ik_prendido(ob):
             fr, curv = set(), {}
@@ -1084,17 +1086,26 @@ def recibir_r6(a, col, vivo, toma, res):
     # placas de los pies: en las claves donde el pie de rivet no alcanzaba su placa (colgaba arriba de ella),
     # el IKTarget va corrido eso, como en rivet (rivet lo manda en el espacio de la raíz, en Roblox)
     placas = {}
+    # y cómo está girada cada placa (rivet 0.505+): el IKTarget gira igual y con él el polo de la rodilla
+    giros_pl = {}
     for h in a["huesos"]:
-        for (f, dx, dy, dz) in (h.get("placas") or []):
-            placas[(h["n"], f)] = (dx, dy, dz)
+        for q in (h.get("placas") or []):
+            f, dx, dy, dz = q[:4]
+            if abs(dx) + abs(dy) + abs(dz) > 1e-6:
+                placas[(h["n"], f)] = (dx, dy, dz)
+            if len(q) >= 13:
+                giros_pl[(h["n"], f)] = tuple(round(x, 5) for x in q[4:13])
     for f in (todos or [sc.frame_current]):
         sc.frame_set(f)
         W, R = r6ik.partes_de_fuente(fu, d)
         corridas = tuple((p, placas[(p, f)]) for p in ("Left Leg", "Right Leg") if (p, f) in placas)
-        firma = (_firma_pose(W, R), corridas)
+        giradas = tuple((p, giros_pl[(p, f)]) for p in ("Left Leg", "Right Leg") if (p, f) in giros_pl)
+        firma = (_firma_pose(W, R), corridas, giradas)
         hecho = cache.get(firma)
         if hecho is None:
             r6ik.acomodar(rig, W, R)
+            for p, g9 in giradas:
+                r6ik.girar_placa(rig, p, W, R, Matrix((g9[0:3], g9[3:6], g9[6:9])))
             for p, dlt in corridas:
                 c = r6ik.CTRL.get(p)
                 if c in rig.pose.bones:
@@ -1221,9 +1232,9 @@ def traer_r6(rig, hornear=False):
         for p in ("Left Leg", "Right Leg"):
             if f not in porParte.get(p, ()):
                 continue
-            dlt = _falta_placa(rig, p, R)
-            if dlt is not None:
-                placas.setdefault(p, []).append([f, dlt[0], dlt[1], dlt[2]])
+            dlt = _falta_placa(rig, p, R) or (0.0, 0.0, 0.0)
+            g = r6ik.giro_placa(rig, p, R)
+            placas.setdefault(p, []).append([f, dlt[0], dlt[1], dlt[2]] + ([x for fila in g for x in fila] if g else []))
         for p, fr in porParte.items():
             if f not in fr:
                 continue

@@ -11,7 +11,7 @@ import os
 import json
 import bpy
 from mathutils import Matrix, Vector
-from .conversion import de_roblox, a_roblox
+from .conversion import K, de_roblox, a_roblox
 
 PARTES = ("Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg")
 CTRL = {"Torso": "Torso", "Head": "Head", "Left Arm": "LeftUpperArm", "Right Arm": "RightUpperArm",
@@ -354,6 +354,55 @@ def acomodar(rig, W, R):
             pb.matrix_basis = mejor[1]
             vl.update()
         _errores[p] = max(_errores.get(p, 0.0), mejor[0])
+
+
+def _rest_llevado(rig, pb, R):
+    """Cómo estaría girado el control si su placa estuviera derecha: el descanso movido con la raíz (R)."""
+    d = _datos(rig)
+    R0 = de_roblox(d["raiz0"])
+    return (R @ R0.inverted() @ rig.matrix_world @ pb.bone.matrix_local).to_3x3().normalized()
+
+
+def girar_placa(rig, p, W, R, g):
+    """Gira el IKTarget de la pierna p como la placa de rivet (g: giro de Roblox en el espacio de la raíz) y lo
+    acomoda para que la malla quede en W[p]. Como en el rig, el polo de la rodilla es hijo de la placa."""
+    c = CTRL.get(p)
+    pb = rig.pose.bones.get(c) if c else None
+    mallas = _mallas(rig)
+    if pb is None or p not in W or p not in mallas:
+        return
+    off = {q: _M(v) for q, v in json.loads(rig["rivet_r6_off"]).items()}
+    Rr = R.to_3x3().normalized()
+    Gw = Rr @ K @ g @ K @ Rr.inverted()
+    rot = (Gw @ _rest_llevado(rig, pb, R)).to_4x4()
+    vl = bpy.context.view_layer
+    vl.update()
+    S = Matrix.Translation((rig.matrix_world @ pb.matrix).translation) @ rot
+    mejor = None
+    for _ in range(8):
+        _poner_ctrl(rig, pb, S)
+        vl.update()
+        A = mallas[p].matrix_world @ off[p]
+        e = (W[p].translation - A.translation).length
+        if mejor is None or e < mejor[0]:
+            mejor = (e, pb.matrix_basis.copy())
+        if e < 1e-5:
+            break
+        S = Matrix.Translation(W[p].translation - A.translation) @ S
+    pb.matrix_basis = mejor[1]
+    vl.update()
+
+
+def giro_placa(rig, p, R):
+    """El giro del IKTarget de la pierna p como lo guarda rivet (3x3 de Roblox en el espacio de la raíz)."""
+    c = CTRL.get(p)
+    pb = rig.pose.bones.get(c) if c else None
+    if pb is None:
+        return None
+    Rr = R.to_3x3().normalized()
+    Gw = (rig.matrix_world @ pb.matrix).to_3x3().normalized() @ _rest_llevado(rig, pb, R).inverted()
+    g = K @ Rr.inverted() @ Gw @ Rr @ K
+    return [[round(g[i][j], 6) for j in range(3)] for i in range(3)]
 
 
 # ---------------------------------------------------------------- del rig a rivet

@@ -271,10 +271,12 @@ function BV.datos(t, op)
 								if okC and hcf and tcf then
 									local pieK = hcf:PointToObjectSpace(tcf * mo.C0 * k.v:Inverse() * Vector3.new(0, -mo.Part1.Size.Y / 2 + 0.1, 0))
 									local d = k.pie - pieK
-									if d.Magnitude > 0.05 then
-										placas = placas or {}
-										table.insert(placas, { k.f, d.X, d.Y, d.Z })
-									end
+									if d.Magnitude <= 0.05 then d = Vector3.zero end
+									-- y cómo está girada la placa (el polo de la rodilla va con ella, como el IKTarget de Blender)
+									local g = typeof(k.pg) == "CFrame" and k.pg or CFrame.identity
+									local _, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22 = g:GetComponents()
+									placas = placas or {}
+									table.insert(placas, { k.f, d.X, d.Y, d.Z, r00, r01, r02, r10, r11, r12, r20, r21, r22 })
 								end
 							end
 						end
@@ -553,16 +555,23 @@ function BV.aplicar(t, d, op)
 			for _, x in ipairs(plan) do
 				local mo = not x.raiz and x.pista and TomaP.piernaDe and TomaP.piernaDe(x.pista)
 				if mo and x.pista.k then
-					local falta = {}
+					local falta, giro = {}, {}
 					for _, q in ipairs((type(d.placas) == "table" and d.placas[mo.Part1.Name]) or {}) do
-						if type(q) == "table" and #q >= 4 then falta[math.round(q[1] * esc)] = Vector3.new(q[2], q[3], q[4]) end
+						if type(q) == "table" and #q >= 4 then
+							local fq = math.round(q[1] * esc)
+							falta[fq] = Vector3.new(q[2], q[3], q[4])
+							if #q >= 13 then
+								local okG, g = pcall(CFrame.new, 0, 0, 0, q[5], q[6], q[7], q[8], q[9], q[10], q[11], q[12], q[13])
+								if okG then giro[fq] = g.Rotation end
+							end
+						end
 					end
 					for _, k in ipairs(x.pista.k) do
 						if k.pie and k.pv == k.v and typeof(k.v) == "CFrame" then
 							local okC, hcf, tcf = pcall(TomaP.cuerpoEn, x.pista, mo, k.f)
 							if okC and hcf and tcf then
 								local pieK = hcf:PointToObjectSpace(tcf * mo.C0 * k.v:Inverse() * Vector3.new(0, -mo.Part1.Size.Y / 2 + 0.1, 0))
-								x.pista:ponerPie(k.f, pieK + (falta[k.f] or Vector3.zero))
+								x.pista:ponerPie(k.f, pieK + (falta[k.f] or Vector3.zero), giro[k.f])
 							end
 						end
 					end
