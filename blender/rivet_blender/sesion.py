@@ -60,6 +60,13 @@ def cerrar(motivo, huella):
     sc["rivet_motivo"] = motivo
     sc["rivet_huella_cierre"] = str(huella)
     _bloquear(True)
+    # el .blend de la toma se guarda solo: así puedes cerrar Blender sin que te pregunte (tu trabajo ya quedó)
+    try:
+        from . import blends
+        if blends.de_rivet() and bpy.data.filepath and bpy.data.is_dirty:
+            blends.guardar()
+    except Exception as e:  # noqa: BLE001
+        print("rivet: guardar al cerrar", e)
     for w in bpy.context.window_manager.windows:
         for ar in w.screen.areas:
             ar.tag_redraw()
