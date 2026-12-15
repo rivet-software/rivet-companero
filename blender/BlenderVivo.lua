@@ -824,6 +824,34 @@ function BV.ponerPose(t, d)
 				hrp.CFrame = r
 				puestos += 1
 			end
+			-- placas de los pies (IK) de ahorita en Blender: mientras mueves el IKTarget allá, la placa de rivet va
+			-- con él (antes se quedaba pegada al pie hasta que soltabas y llegaban las claves)
+			local Li = E and E.Linea
+			local f = Li and Li.frame and Li.frame()
+			if hrp and f and E.placasIK and type(a.placas) == "table" then
+				-- dónde queda cada parte con los motores de ahorita (en Studio sin Play las partes no siempre
+				-- se han movido todavía)
+				local porParte = {}
+				for _, mo in pairs(mots) do porParte[mo.Part1] = mo end
+				local function mundo(pt, n)
+					if pt == hrp or n > 12 then return pt.CFrame end
+					local mo = porParte[pt]
+					if not (mo and mo.Part0) then return pt.CFrame end
+					return mundo(mo.Part0, n + 1) * mo.C0 * mo.C1:Inverse()
+				end
+				for _, mo in pairs(mots) do
+					local p1 = mo.Part1
+					local q = p1 and a.placas[p1.Name]
+					if type(q) == "table" and #q >= 15 and (not E.placaFija or E.placaFija(m, mo)) then
+						local okG, g = pcall(CFrame.new, 0, 0, 0, q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11], q[12])
+						local pie = hrp.CFrame:PointToObjectSpace(mundo(p1, 0) * Vector3.new(0, -p1.Size.Y / 2 + 0.1, 0))
+						local cad = Vector3.new(q[13], q[14], q[15])
+						E.placasIK[mo] = { f = f, pos = pie + Vector3.new(q[1], q[2], q[3]), giro = okG and g.Rotation or nil,
+							cad = cad.Magnitude > 1e-4 and cad or nil, c1 = mo.C1 }
+						puestos += 1
+					end
+				end
+			end
 		end
 	end
 	return puestos

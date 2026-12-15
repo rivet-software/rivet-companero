@@ -806,9 +806,12 @@ def recibir(d):
     d["vivo"]: viene sola de rivet en vivo; reescribe la acción que ya tiene cada Armature (no hace una nueva)
     y no te saca del modo en que estás si no hace falta armar uno nuevo."""
     vivo = bool(d.get("vivo"))
+    # (el rig R6 IK no tiene huesos con los nombres de rivet: si ya existe, no hay que armar nada. Antes esto
+    # contaba como "hay que armar" y cada cosa que movías en rivet te sacaba a Object Mode)
     hay_que_armar = any(
-        armadura_de(a["nombre"]) is None
-        or any(h["n"] not in armadura_de(a["nombre"]).data.bones for h in a["huesos"])
+        (r6ik.rig_de(a["nombre"]) is None)
+        and (armadura_de(a["nombre"]) is None
+             or any(h["n"] not in armadura_de(a["nombre"]).data.bones for h in a["huesos"]))
         for a in d.get("actores", []))
     if not vivo or hay_que_armar:
         modo_objeto()
@@ -1405,8 +1408,20 @@ def pose_ahora():
         if r6ik.es_rig(ob):
             R, B = r6ik.giros(ob)
             fu = fuente_de(ob.get("rivet_actor"))
+            # las placas (IKTarget) de ahorita, como en las claves: cuánto le falta al pie, su giro y la cadera. Así,
+            # mientras mueves el IKTarget aquí, la placa de rivet va con él
+            placas = {}
+            for p in ("Left Leg", "Right Leg"):
+                try:
+                    dlt = _falta_placa(ob, p, R) or (0.0, 0.0, 0.0)
+                    g = r6ik.giro_placa(ob, p, R) or [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+                    cad = r6ik.cadera_de(ob, p, R) or [0.0, 0.0, 0.0]
+                    placas[p] = [round(x, 4) for x in list(dlt) + [x for fila in g for x in fila] + list(cad)]
+                except Exception:  # noqa: BLE001
+                    pass
             actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(R),
-                            "huesos": {n: a_roblox(m) for n, m in B.items()}, "c1": c1_guardados(fu) if fu else {}})
+                            "huesos": {n: a_roblox(m) for n, m in B.items()}, "c1": c1_guardados(fu) if fu else {},
+                            "placas": placas})
             continue
         actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)),
                         "huesos": {pb.name: a_roblox(matriz_hueso(ob, pb)) for pb in ob.pose.bones if not es_control(pb.name)},
