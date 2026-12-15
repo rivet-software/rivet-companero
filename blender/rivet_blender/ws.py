@@ -181,6 +181,7 @@ def _atender(s, f):
     finally:
         if yo is not None and estado["cliente"] is yo:
             estado["cliente"] = None
+            estado["rivet_antes"] = estado.get("rivet") or {}  # lo último que contó rivet (¿tenía cambios sin guardar?)
             estado["rivet"] = {}
             for fn in _al_cerrar:
                 _pendientes.append(fn)

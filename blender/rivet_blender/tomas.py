@@ -128,13 +128,15 @@ def anotar_rivet(huella_actual):
     bpy.context.scene["rivet_huella_rivet"] = str(huella_actual)
 
 
-def guardar_para_rivet(huella_fn):
+def guardar_para_rivet(huella_fn, forzar=False, motivo=None):
+    """Deja lo de la toma para rivet (en la carpeta del compañero). forzar: aunque rivet ya lo tenga
+    (rivet se cerró de golpe estando en vivo: al volver a abrir, rivet puede cargar esto en vez de su copia)."""
     sc = bpy.context.scene
     toma, lugar = sc.get("rivet_toma_vivo"), sc.get("rivet_lugar")
     if not toma or not lugar:
         return None
     h = str(huella_fn(None))
-    if h == str(sc.get("rivet_huella_rivet")) or _ultima.get((lugar, toma)) == h:
+    if not forzar and (h == str(sc.get("rivet_huella_rivet")) or _ultima.get((lugar, toma)) == h):
         return None  # nada nuevo de Blender
     actores = {}
     f0 = sc.frame_current
@@ -162,7 +164,7 @@ def guardar_para_rivet(huella_fn):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"v": 1, "toma": toma, "lugar": lugar, "cuando": ahora, "huella": h, "archivo_blend": bpy.data.filepath,
                    "fps": sc.render.fps, "largo": sc.frame_end, "nueva": bool(sc.get("rivet_toma_nueva")),
-                   "actores": actores}, f, ensure_ascii=False)
+                   "motivo": motivo, "actores": actores}, f, ensure_ascii=False)
     os.replace(tmp, os.path.join(c, nombre))
     for x in sorted(x for x in os.listdir(c) if x.endswith(".json"))[:-GUARDAR]:
         try:

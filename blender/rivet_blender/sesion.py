@@ -53,6 +53,7 @@ def cerrado():
 def cerrar(motivo, huella):
     """rivet se fue: bloquea y anota la huella de ahorita."""
     sc = bpy.context.scene
+    estaba_vivo = estado.get("vivo")
     estado["vivo"] = False
     if sc.get("rivet_cerrado"):
         return
@@ -67,6 +68,20 @@ def cerrar(motivo, huella):
             blends.guardar()
     except Exception as e:  # noqa: BLE001
         print("rivet: guardar al cerrar", e)
+    # rivet se cerró de golpe estando en vivo (no lo apagaste tú): lo de aquí queda para rivet, aunque Blender
+    # también se cierre después. Al volver a abrir rivet, te ofrece cargar esto en vez de su copia de recuperación.
+    try:
+        from . import ws
+        rv = ws.estado.get("rivet") or ws.estado.get("rivet_antes") or {}
+    except Exception:  # noqa: BLE001
+        rv = {}
+    # (si rivet contó que tenía todo guardado, no hace falta)
+    if estaba_vivo and motivo not in ("en vivo apagado", "toma cerrada") and rv.get("sucia") is not False:
+        try:
+            from . import tomas
+            tomas.guardar_para_rivet(lambda _x: huella, forzar=True, motivo="rivet se cerró")
+        except Exception as e:  # noqa: BLE001
+            print("rivet: respaldo para rivet", e)
     for w in bpy.context.window_manager.windows:
         for ar in w.screen.areas:
             ar.tag_redraw()
