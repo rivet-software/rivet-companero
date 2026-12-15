@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 9, 7),
+    "version": (1, 9, 8),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -207,6 +207,18 @@ def _rig(args, cuerpo):
 
 
 # ---------------------------------------------------------------- preferencias
+_cam = {"desde_rivet": False}
+CAMARA_EN = {"RIVET": (True, False), "BLENDER": (False, True), "AMBOS": (True, True), "NINGUNA": (False, False)}
+
+
+def _camara_cambio(self, _context):
+    # elegiste aquí qué cámara se ve al reproducir: rivet lo pone igual en su barra de abajo
+    if _cam["desde_rivet"]:
+        return
+    r, b = CAMARA_EN.get(self.camara_en, (True, False))
+    ws.enviar({"tipo": "camara", "rivet": r, "blender": b})
+
+
 class RIVET_preferencias(bpy.types.AddonPreferences):
     bl_idname = __package__
     rig_r6: bpy.props.StringProperty(
@@ -218,9 +230,19 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
         description=("Cuando rivet y Blender se encuentran, Blender te pregunta si quieres trabajar en vivo la toma que tienes "
                      "en rivet (si los dos tienen cambios distintos, rivet te pregunta quién manda)"))
 
+    camara_en: bpy.props.EnumProperty(
+        name="Cámara al reproducir",
+        description="Qué cámara ves al reproducir la toma (se pone igual en rivet, abajo a la derecha)",
+        items=(("RIVET", "rivet", "rivet mira por su cámara; Blender se queda con tu vista"),
+               ("BLENDER", "Blender", "Blender mira por la cámara de la toma; rivet se queda con tu vista"),
+               ("AMBOS", "rivet y Blender", "Los dos miran por la cámara"),
+               ("NINGUNA", "Ninguna", "Los dos se quedan con tu vista")),
+        default="RIVET", update=_camara_cambio)
+
     def draw(self, context):
         self.layout.prop(self, "rig_r6")
         self.layout.prop(self, "vivo_auto")
+        self.layout.prop(self, "camara_en")
         r = r6ik.ruta_rig()
         self.layout.label(text=("Se usa: " + r) if r else "No encontré R6IKFIX.blend: los R6 llegan con el rig de rivet",
                           icon="CHECKMARK" if r else "INFO")
@@ -268,6 +290,7 @@ class RIVET_PT_panel(bpy.types.Panel):
                 caja.operator("rivet.en_vivo", icon="PLAY")
             p = _prefs()
             if p is not None:
+                caja.prop(p, "camara_en", text="Cámara")
                 caja.prop(p, "vivo_auto")
         L.separator()
         L.label(text="Sin internet o sin Studio:")
@@ -670,10 +693,58 @@ ws._al_mensaje["reproducir"] = _rivet_reproducir
 ws._al_mensaje["salto"] = _rivet_salto
 
 
+def _camara_de_rivet():
+    """rivet contó qué cámara se ve al reproducir: el panel de aquí se pone igual."""
+    rv = ws.estado.get("rivet") or {}
+    if "camRivet" not in rv or rv.get("camRivet") is None:
+        return
+    clave = {v: k for k, v in CAMARA_EN.items()}.get((bool(rv.get("camRivet")), bool(rv.get("camBlender"))))
+    p = _prefs()
+    if p is None or clave is None or p.camara_en == clave:
+        return
+    _cam["desde_rivet"] = True
+    try:
+        p.camara_en = clave
+    finally:
+        _cam["desde_rivet"] = False
+    _redibujar()
+
+
+_vista = {"si": False, "antes": []}
+
+
+def _vista_camara():
+    """Con "Blender" (o los dos): al reproducir, la vista 3D mira por la cámara de la toma; al parar, regresa."""
+    p = _prefs()
+    quiere = p is not None and CAMARA_EN.get(p.camara_en, (True, False))[1]
+    jugando = _reproduciendo()
+    if jugando and quiere and not _vista["si"]:
+        if bpy.context.scene.camera is None:
+            return
+        antes = []
+        for w in bpy.context.window_manager.windows:
+            for ar in w.screen.areas:
+                if ar.type == "VIEW_3D":
+                    r3 = ar.spaces.active.region_3d
+                    antes.append((r3, r3.view_perspective))
+                    r3.view_perspective = "CAMERA"
+                    ar.tag_redraw()
+        _vista.update(si=True, antes=antes)
+    elif _vista["si"] and not jugando:
+        for r3, per in _vista["antes"]:
+            try:
+                r3.view_perspective = per
+            except (ReferenceError, AttributeError):
+                pass
+        _vista.update(si=False, antes=[])
+        _redibujar()
+
+
 def _ws_tick():
     try:
         ws.atender()
         _vigilar_play()
+        _vista_camara()
     except Exception as e:  # noqa: BLE001
         print("rivet: ws", e)
     return 0.03
@@ -777,6 +848,7 @@ def _redibujar():
 
 ws._al_rivet.append(_redibujar)
 ws._al_rivet.append(_auto_vivo)
+ws._al_rivet.append(_camara_de_rivet)
 ws._al_cerrar.append(_redibujar)
 ws._al_cerrar.append(lambda: _auto.update(pedida=None))
 # rivet se volvió a conectar (recargaste el plugin, o lo cerraste y abriste): Blender vuelve a preguntar

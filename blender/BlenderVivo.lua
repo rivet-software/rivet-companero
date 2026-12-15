@@ -1087,7 +1087,10 @@ function BV.infoRivet()
 	local t = Li and Li.toma and Li.toma()
 	local lugar = nil
 	pcall(function() lugar = require(script.Parent.Companero).lugar() end)
-	return { toma = t and nombreToma(t) or nil, sucia = t and t.sucia == true or false, vivo = BV._vivo == true, lugar = lugar, lugarNombre = game.Name }
+	-- qué cámara se ve al reproducir: en rivet (Ver por la cámara) y/o en Blender (vista de cámara)
+	local cfg = E and type(E.cfg) == "table" and E.cfg or {}
+	return { toma = t and nombreToma(t) or nil, sucia = t and t.sucia == true or false, vivo = BV._vivo == true, lugar = lugar, lugarNombre = game.Name,
+		camRivet = cfg.rivetVerAuto ~= false, camBlender = cfg.rivetCamaraBlender == true }
 end
 local function wsMensaje(txt)
 	local ok, m = pcall(HttpService.JSONDecode, HttpService, txt)
@@ -1102,6 +1105,11 @@ local function wsMensaje(txt)
 		if BV.alGuardadoBlender then task.spawn(BV.alGuardadoBlender, m) end
 	elseif m.tipo == "cambio" then
 		BV._wsCambio = true
+	elseif m.tipo == "camara" then
+		-- elegiste en Blender qué cámara se ve al reproducir: rivet lo guarda igual
+		local function guardar(k, v) if E and E.guardar then E.guardar(k, v) elseif E and type(E.cfg) == "table" then E.cfg[k] = v end end
+		guardar("rivetVerAuto", m.rivet == true)
+		guardar("rivetCamaraBlender", m.blender == true)
 	elseif m.tipo == "reproduce" then
 		-- le diste play o pausa en Blender (addon 1.9.5)
 		BV._repB = { si = m.si == true, frame = tonumber(m.frame) }
