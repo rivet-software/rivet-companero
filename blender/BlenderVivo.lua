@@ -840,6 +840,16 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 		local function abrirBlender(t)
 			local okE, e = BV.pedir("/estado", { vivo = true, toma = nombreToma(t) })
 			abierto = true
+			if okE and e.cambios and not t.sucia then
+				-- rivet no tiene nada tuyo sin guardar: no hay nada que perder aquí, se trae lo de Blender
+				-- (y se puede deshacer con el deshacer de rivet)
+				local okT, n = BV.traerTodo(t)
+				if okT then
+					BV._firma, BV._firmaPend = BV.firma(t), nil
+					aviso(("Blender tenía cambios de las %s hechos sin rivet: ya los traje (%d claves). Si no los querías, deshaz."):format(tostring(e.cambios), tonumber(n) or 0))
+					return
+				end
+			end
 			if okE and e.cambios then
 				BV._mandada = nil
 				BV._rev = nil
