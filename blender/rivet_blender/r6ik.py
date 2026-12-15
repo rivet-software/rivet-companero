@@ -183,6 +183,36 @@ def _mover_mundo(ob, D):
 CABEZA_V = 3  # 1: solo se enderezaba el giro; 2: además centrada encima del torso; 3: y del tamaño de la de rivet
 
 
+def enderezar_existentes():
+    """Los rigs R6 que ya estaban en este archivo (de antes de la cabeza centrada y de su tamaño): se arreglan al
+    abrir la toma en vivo, aunque rivet no mande nada (si rivet trae de Blender, la toma no llega). En descanso, como
+    al recibirla; la pose y la animación se quedan igual."""
+    hechos = 0
+    for rig in [o for o in bpy.data.objects if o.type == "ARMATURE" and o.get("rivet_r6_off")]:
+        if (rig.get("rivet_r6_cabeza") or 0) >= CABEZA_V:
+            continue
+        pose = {pb.name: (pb.matrix_basis.copy(), pb.rotation_mode) for pb in rig.pose.bones}
+        ad = rig.animation_data
+        accion = ad.action if ad else None
+        try:
+            if ad:
+                ad.action = None
+            for pb in rig.pose.bones:
+                pb.matrix_basis = Matrix.Identity(4)
+            bpy.context.view_layer.update()
+            if enderezar_cabeza(rig, rig.get("rivet_r6_cab_t") or [1.25, 1.25, 1.25]):
+                hechos += 1
+        finally:
+            if ad:
+                ad.action = accion
+            for pb in rig.pose.bones:
+                if pb.name in pose:
+                    pb.rotation_mode = pose[pb.name][1]
+                    pb.matrix_basis = pose[pb.name][0]
+            bpy.context.view_layer.update()
+    return hechos
+
+
 def enderezar_cabeza(rig, tam=None):
     """La malla de la cabeza del rig R6 IK viene girada y movida en el archivo del rig (quedó así guardada): en
     descanso se ve volteando hacia arriba y un poco de lado. Con el rig en descanso, se endereza igual que el torso

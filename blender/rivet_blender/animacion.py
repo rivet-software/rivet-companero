@@ -1417,6 +1417,12 @@ def mostrar_una_vez(toma):
     ya = (bpy.data.filepath, toma)
     if ya not in _MOSTRADAS:
         mostrar_todas_las_partes()
+        try:
+            from . import r6ik
+            if r6ik.enderezar_existentes():
+                print("rivet: cabeza del rig R6 centrada y a su tamaño")
+        except Exception as e:  # noqa: BLE001
+            print("rivet: enderezar cabeza", e)
         _MOSTRADAS.add(ya)
 
 
