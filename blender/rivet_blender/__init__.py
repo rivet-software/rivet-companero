@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 10, 3),
+    "version": (1, 10, 4),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -638,14 +638,27 @@ def _vigilar_play():
         _repro["si"] = None
         return
     si = _reproduciendo()
-    f = bpy.context.scene.frame_current
+    sc = bpy.context.scene
+    f = sc.frame_current
+    ahora = time.monotonic()
     if si != _repro["si"]:
+        if si and sc.sync_mode == "NONE":
+            # "Play Every Frame": si la compu no alcanza los 60 fps, Blender se va atrasando y rivet (que va a
+            # tiempo real) se le adelanta. Saltándose frames, los dos van al mismo tiempo.
+            sc.sync_mode = "FRAME_DROP"
         if _repro["si"] is not None:
             ws.enviar({"tipo": "reproduce", "si": si, "frame": f})
         _repro["si"] = si
+        _repro["sinc"] = ahora
     elif si and _repro["frame"] is not None and (f < _repro["frame"] or f - _repro["frame"] > 30):
         # regresaste al inicio (o saltaste a otro frame) mientras se reproduce
         ws.enviar({"tipo": "salto", "frame": f})
+        _repro["sinc"] = ahora
+    elif si and ahora - (_repro.get("sinc") or 0) > 1.0:
+        # cada segundo: dónde va Blender, para que rivet no se adelante ni se atrase (rivet solo se mueve si
+        # se separaron más de unos frames)
+        ws.enviar({"tipo": "salto", "frame": f, "sinc": True})
+        _repro["sinc"] = ahora
     _repro["frame"] = f
 
 

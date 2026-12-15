@@ -874,7 +874,11 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 				BV._saltoB = nil
 				if reproduce then
 					if sB then
-						pcall(Li.irA, math.round(sB * esc))
+						local destino = math.round(sB * esc)
+						if not (BV._saltoSinc and math.abs((Li.frame() or 0) - destino) <= 3 * esc) then
+							pcall(Li.irA, destino)
+						end
+						BV._saltoSinc = nil
 						fS0Rep = Li.frame()
 					else
 						local fS = Li.frame() or 0
@@ -1116,6 +1120,7 @@ local function wsMensaje(txt)
 	elseif m.tipo == "salto" then
 		-- regresaste al inicio (u otro frame) en Blender mientras se reproduce
 		BV._saltoB = tonumber(m.frame)
+		BV._saltoSinc = m.sinc == true -- solo para ir parejos (addon 1.10.4): se corrige si se separaron
 	elseif m.tipo == "abrir" then
 		if BV.alAbrirBlender then task.spawn(BV.alAbrirBlender, m) end
 	elseif m.tipo == "abiertaEnBlender" then
