@@ -496,7 +496,7 @@ def cambiar_ik(ob, si):
     frames = _frames_con_clave(ob)
     if si:
         ob["rivet_ik_on"] = 1
-        pies_a_claves(ob, frames, {})
+        pies_a_claves(ob, frames, {}, None)
     else:
         vis = {}
         for f in frames:
@@ -705,9 +705,17 @@ def matriz_hueso(ob, pb):
     return ob.convert_space(pose_bone=pb, matrix=pb.matrix, from_space="POSE", to_space="LOCAL")
 
 
-def pies_a_claves(ob, frames, tabla):
+def pies_a_claves(ob, frames, tabla, placas=None):
     """Con las claves de rivet ya puestas en las piernas: la placa de cada pie va a donde quedó el fondo de la
-    pierna en esos frames, para que el IK dé (casi) la misma pose que en rivet."""
+    pierna en esos frames, para que el IK dé (casi) la misma pose que en rivet.
+    placas = {pierna: {frame: (dx, dy, dz)}}: en esas claves el pie de rivet no alcanzaba su placa (colgaba arriba
+    de ella, como con el IKTarget de Blender); la placa va corrida eso (espacio de la raíz, en Roblox)."""
+    if placas is None:
+        # las de la última toma que mandó rivet (al prender el IK en el panel)
+        try:
+            placas = {n: {int(f): tuple(v) for f, v in t.items()} for n, t in json.loads(ob.get("rivet_placas", "{}")).items()}
+        except (ValueError, TypeError, AttributeError):
+            placas = {}
     if not ik_prendido(ob) or not frames:
         return 0
     sc = bpy.context.scene
@@ -722,6 +730,13 @@ def pies_a_claves(ob, frames, tabla):
         for n in PIERNAS:
             pb = ob.pose.bones[n]
             pos[(n, f)] = pb.matrix @ pb.bone.matrix_local.inverted() @ fondo[n]
+            d = placas.get(n, {}).get(f)
+            if d is not None:
+                rot = Matrix.Identity(3)
+                if MAESTRO in ob.pose.bones:
+                    pm = ob.pose.bones[MAESTRO]
+                    rot = (pm.matrix @ pm.bone.matrix_local.inverted()).to_3x3()
+                pos[(n, f)] = pos[(n, f)] + rot @ (K @ Vector(d))
     _influencia(ob, 1.0 if ik_prendido(ob) else 0.0)
     n_ = 0
     tabla2 = {}
@@ -861,6 +876,11 @@ def recibir(d):
         asegurar_curvas(ob)
         if a.get("raiz"):
             res["claves"] += claves_objeto(ob, a["raiz"])
+        pl = {}
+        for h in a["huesos"]:
+            for (f, dx, dy, dz) in (h.get("placas") or []):
+                pl.setdefault(h["n"], {})[f] = (dx, dy, dz)
+        ob["rivet_placas"] = json.dumps({n: {str(f): list(v) for f, v in t.items()} for n, t in pl.items()})
         if ik_prendido(ob):
             fr, curv = set(), {}
             for h in a["huesos"]:
@@ -870,7 +890,7 @@ def recibir(d):
             for (f, *_r) in (a.get("raiz") or []):
                 fr.add(f)
             try:
-                pies_a_claves(ob, sorted(fr), curv)
+                pies_a_claves(ob, sorted(fr), curv, pl)
             except Exception as e:  # noqa: BLE001
                 print("rivet: pies", e)
     for s in d.get("sueltos", []):
@@ -1061,13 +1081,29 @@ def recibir_r6(a, col, vivo, toma, res):
     if cache is None:
         _CACHE_R6.clear()
         cache = _CACHE_R6.setdefault(clave_cache, {})
+    # placas de los pies: en las claves donde el pie de rivet no alcanzaba su placa (colgaba arriba de ella),
+    # el IKTarget va corrido eso, como en rivet (rivet lo manda en el espacio de la raíz, en Roblox)
+    placas = {}
+    for h in a["huesos"]:
+        for (f, dx, dy, dz) in (h.get("placas") or []):
+            placas[(h["n"], f)] = (dx, dy, dz)
     for f in (todos or [sc.frame_current]):
         sc.frame_set(f)
         W, R = r6ik.partes_de_fuente(fu, d)
-        firma = _firma_pose(W, R)
+        corridas = tuple((p, placas[(p, f)]) for p in ("Left Leg", "Right Leg") if (p, f) in placas)
+        firma = (_firma_pose(W, R), corridas)
         hecho = cache.get(firma)
         if hecho is None:
             r6ik.acomodar(rig, W, R)
+            for p, dlt in corridas:
+                c = r6ik.CTRL.get(p)
+                if c in rig.pose.bones:
+                    bpy.context.view_layer.update()
+                    pb = rig.pose.bones[c]
+                    M = rig.matrix_world @ pb.matrix
+                    M.translation = M.translation + R.to_3x3().normalized() @ (K @ Vector(dlt))
+                    r6ik._poner_ctrl(rig, pb, M)
+                    bpy.context.view_layer.update()
             hecho = {c: (rig.pose.bones[c].location.copy(), rig.pose.bones[c].rotation_quaternion.copy())
                      for c in ctrl if c in rig.pose.bones}
             cache[firma] = hecho

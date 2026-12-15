@@ -211,6 +211,8 @@ function BV.datos(t, op)
 		-- mueve sus controles entre tus claves, y si les pone clave, al regresar llenaba de claves tu toma
 		return out, hz
 	end
+	local okT0, Toma0 = pcall(function() return require(script.Parent.Toma) end)
+	if not okT0 then Toma0 = nil end
 	local actores = {}
 	for _, a in ipairs(t.actores or {}) do
 		local m = a.modelo
@@ -259,8 +261,26 @@ function BV.datos(t, op)
 					end
 					res.huesos += 1
 					res.claves += #ks
+					-- placas de los pies (IK, como el IKTarget de Blender): si en una clave el pie no alcanzaba su placa,
+					-- va cuánto le faltaba (espacio del HumanoidRootPart) para que en Blender la placa quede donde está en rivet
+					local placas
+					if p and Toma0 and Toma0.cuerpoEn and (mo.Part1.Name == "Left Leg" or mo.Part1.Name == "Right Leg") then
+						for _, k in ipairs(p.k or {}) do
+							if k.pie and k.pv == k.v and typeof(k.v) == "CFrame" then
+								local okC, hcf, tcf = pcall(Toma0.cuerpoEn, p, mo, k.f)
+								if okC and hcf and tcf then
+									local pieK = hcf:PointToObjectSpace(tcf * mo.C0 * k.v:Inverse() * Vector3.new(0, -mo.Part1.Size.Y / 2 + 0.1, 0))
+									local d = k.pie - pieK
+									if d.Magnitude > 0.05 then
+										placas = placas or {}
+										table.insert(placas, { k.f, d.X, d.Y, d.Z })
+									end
+								end
+							end
+						end
+					end
 					table.insert(huesos, { n = nombreDe[mo], papa = papa and nombreDe[papa] or nil, B = lista(B), c1 = lista(c1r), k = ks,
-						hz = (hz and #hz > 0) and hz or nil })
+						hz = (hz and #hz > 0) and hz or nil, placas = placas })
 				end
 				-- a qué hueso va cada parte (las soldadas van con la que las sostiene)
 				local function huesoDe(parte, n, visto2)
