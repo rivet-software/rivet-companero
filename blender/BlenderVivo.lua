@@ -520,6 +520,11 @@ function BV.aplicar(t, d, op)
 	t.sucia = true
 	BV._rev = d.rev
 	BV._mandada = t
+	-- lo que se acaba de traer ya es lo de Blender: en vivo no se le vuelve a mandar (Blender lo volvía a cargar todo)
+	if BV._firmaToma == t and BV.firma then
+		local okF, f = pcall(BV.firma, t)
+		if okF then BV._firma, BV._firmaPend = f, nil end
+	end
 	if E.emit then pcall(E.emit, "claves") end
 	if Li.irA and Li.frame then pcall(Li.irA, Li.frame() or 0) end
 	return true, n, sinHueso
@@ -982,7 +987,12 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 				elseif ok then
 					fallos = 0
 					if BV._pendiente then
-						-- esperando a que elijas Traer o Mandar: no se trae nada solo
+						-- esperando a que elijas Traer o Mandar: no se trae nada solo. Si sigues moviendo cosas en
+						-- Blender, se te recuerda (cada 15 s como mucho) por qué no llegan
+						if BV._rev ~= nil and r.rev ~= BV._rev and os.clock() - (BV._recordoEn or -99) >= 15 then
+							BV._recordoEn = os.clock()
+							aviso("Lo que haces en Blender <b>no llega</b> todavía: rivet espera que elijas en <b>Entregar › Blender en vivo</b>: <b>Traer de Blender</b> (te quedas con lo de Blender) o <b>Mandar a Blender</b> (con lo de rivet).")
+						end
 						BV._rev = r.rev
 					elseif BV._rev ~= nil and r.rev ~= BV._rev then
 						local antes = BV._rev
