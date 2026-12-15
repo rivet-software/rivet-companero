@@ -41,10 +41,39 @@ jobs:
           C="$(cygpath -m "$RUNNER_TEMP")/c"
           RIVET_PRUEBA="$C" ./compilado/rivet-companero.exe &
           bash pruebas/ataques.sh "$C"
+      - name: Foto de la ventana Recuperar trabajo
+        shell: bash
+        run: |
+          F="$(cygpath -m "$RUNNER_TEMP")/f"
+          R="$F/respaldos/n_Prueba/Pelea"
+          mkdir -p "$R/Guardados" "$R/Automáticos" "$R/Críticos" "$F/blender/n_Prueba" "$F/blender/copias" fotos
+          echo '{"v":1,"datos":{}}' > "$R/Guardados/2026-12-01 10.00.00.000.json"
+          echo '{"v":1,"datos":{}}' > "$R/Automáticos/2026-12-01 10.05.00.000.json"
+          echo '{"v":1,"datos":{}}' > "$R/Críticos/$(date '+%Y-%m-%d %H.%M.%S').000.json"
+          printf 'blend' > "$F/blender/n_Prueba/Pelea.blend"
+          printf 'viejo' > "$F/blender/copias/Pelea 2026-12-01 09.00.00.blend"
+          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/recuperar.png" ./compilado/rivet-companero.exe
+          cat fotos/recuperar.png.txt
+          grep -q "urgentes=1" fotos/recuperar.png.txt
+          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/usar_rivet.png" RIVET_FOTO_ACCION="usar:10.00.00.000.json" ./compilado/rivet-companero.exe
+          cat fotos/usar_rivet.png.txt
+          grep -q "regresa a Roblox Studio" fotos/usar_rivet.png.txt
+          test -f "$F/.pedido.json"
+          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/usar_blender.png" RIVET_FOTO_ACCION="usar:09.00.00.blend" ./compilado/rivet-companero.exe
+          cat fotos/usar_blender.png.txt
+          grep -q "Blender vuelve" fotos/usar_blender.png.txt
+          test "$(cat "$F/blender/n_Prueba/Pelea.blend")" = "viejo"
+          RIVET_PRUEBA="$F" RIVET_FOTO="fotos/ignorar.png" RIVET_FOTO_ACCION="ignorar:.000.json" RIVET_FOTO_TOMA="Pelea" ./compilado/rivet-companero.exe
+          cat fotos/ignorar.png.txt
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: compilado/rivet-companero.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fotos-windows
+          path: fotos/
 
   python:
     runs-on: ubuntu-latest

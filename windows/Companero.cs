@@ -31,9 +31,9 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("rivet compañero")]
 [assembly: System.Reflection.AssemblyProduct("rivet compañero")]
 
-static class Companero
+static partial class Companero
 {
-    const string VERSION = "3";
+    const string VERSION = "4"; // 4: ventana Recuperar trabajo y /pedido
     const int PUERTO = 34873;
     const int MAX_CUERPO = 64 * 1024 * 1024;
     // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
@@ -308,6 +308,9 @@ static class Companero
                         Responder(s, 200, R("ok", true, "tomas", lista));
                         return;
                     }
+                case "/pedido":
+                    Responder(s, 200, Pedido(v("lugar")));
+                    return;
                 case "/archivo":
                     {
                         string nombre = Limpio(v("nombre") ?? "archivo", 120);
@@ -452,6 +455,14 @@ static class Companero
         AJUSTES = Path.Combine(CARPETA, ".companero.json");
         CODIGO = CargarCodigo();
 
+        // pruebas: dibuja la ventana de Recuperar trabajo a un .png y sale (sin servidor)
+        string foto = Environment.GetEnvironmentVariable("RIVET_FOTO");
+        if (PRUEBA && !string.IsNullOrEmpty(foto))
+        {
+            FotoDeVentana(Path.GetFullPath(foto));
+            return;
+        }
+
         if (PRUEBA)
         {
             string e = EmpezarServidor();
@@ -486,6 +497,7 @@ static class Companero
             lineaUltimo.Enabled = false;
             menu.Items.Add(lineaUltimo);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Recuperar trabajo…", null, (a, b) => VentanaRecuperar.Mostrar());
             menu.Items.Add("Abrir la carpeta de respaldos", null, (a, b) =>
             {
                 Directory.CreateDirectory(RESPALDOS);
