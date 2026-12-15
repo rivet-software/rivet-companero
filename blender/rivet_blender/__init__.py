@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 10, 2),
+    "version": (1, 10, 3),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -714,19 +714,24 @@ _vista = {"si": False, "antes": []}
 
 
 def _vista_camara():
-    """Con "Blender" (o los dos): al reproducir, la vista 3D mira por la cámara de la toma; al parar, regresa."""
+    """Con "Blender" (o los dos): al reproducir o mover la línea de tiempo, la vista 3D mira por la cámara de la
+    toma y se queda así al parar (como cámara de rivet). Para salir, gira la vista como siempre."""
     p = _prefs()
     quiere = p is not None and CAMARA_EN.get(p.camara_en, (True, False))[1]
-    jugando = _reproduciendo()
-    if jugando and quiere and not _vista["si"]:
+    try:
+        moviendo = any(w.screen and (w.screen.is_animation_playing or w.screen.is_scrubbing)
+                       for w in bpy.context.window_manager.windows)
+    except Exception:  # noqa: BLE001
+        moviendo = _reproduciendo()
+    if moviendo and quiere and not _vista["si"]:
         if bpy.context.scene.camera is None:
             return
-        antes = []
         for w in bpy.context.window_manager.windows:
             for ar in w.screen.areas:
                 if ar.type == "VIEW_3D":
                     r3 = ar.spaces.active.region_3d
-                    antes.append((r3, r3.view_perspective, r3.view_camera_zoom, tuple(r3.view_camera_offset)))
+                    if r3.view_perspective == "CAMERA":
+                        continue
                     r3.view_perspective = "CAMERA"
                     # que el recuadro de la cámara llene la vista (como en rivet), no chiquito en medio
                     reg = next((rg for rg in ar.regions if rg.type == "WINDOW"), None)
@@ -737,17 +742,9 @@ def _vista_camara():
                         except Exception:  # noqa: BLE001
                             pass
                     ar.tag_redraw()
-        _vista.update(si=True, antes=antes)
-    elif _vista["si"] and not jugando:
-        for r3, per, zoom, desp in _vista["antes"]:
-            try:
-                r3.view_perspective = per
-                r3.view_camera_zoom = zoom
-                r3.view_camera_offset = desp
-            except (ReferenceError, AttributeError):
-                pass
-        _vista.update(si=False, antes=[])
-        _redibujar()
+        _vista.update(si=True)
+    elif _vista["si"] and not moviendo:
+        _vista.update(si=False)
 
 
 def _ws_tick():
