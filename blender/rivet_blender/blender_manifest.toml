@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "rivet_blender"
-version = "1.11.16"
+version = "1.11.17"
 name = "rivet para Blender"
 tagline = "Conecta Blender con rivet, el animador de Roblox Studio"
 maintainer = "rivet"

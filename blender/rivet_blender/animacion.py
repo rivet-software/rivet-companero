@@ -1435,7 +1435,27 @@ def ver_pose(d):
             c1g = c1_guardados(fu) if fu else {}
             bases = {n: _base_de(v, c1n.get(n), c1g.get(n)) for n, v in huesos.items()}
             R = de_roblox(a["raiz"]) if a.get("raiz") else de_roblox(r6ik._datos(rig)["raiz0"])
-            r6ik.acomodar(rig, r6ik.partes_de_bases(rig, bases, R), R)
+            W = r6ik.partes_de_bases(rig, bases, R)
+            # placas de los pies (rivet 0.505+): mientras mueves la placa en rivet, el IKTarget va con ella, igual
+            # que en las claves (antes se quedaba en el pie y, con la pierna estirada, ni se movía)
+            pls = a.get("placas") if isinstance(a.get("placas"), dict) else {}
+            for p, q in pls.items():
+                if isinstance(q, list) and len(q) >= 15:
+                    r6ik.mover_cadera(rig, p, R, q[12:15])
+            r6ik.acomodar(rig, W, R)
+            for p, q in pls.items():
+                if not (isinstance(q, list) and len(q) >= 15):
+                    continue
+                r6ik.girar_placa(rig, p, W, R, Matrix((q[3:6], q[6:9], q[9:12])))
+                if abs(q[0]) + abs(q[1]) + abs(q[2]) > 1e-6:
+                    c = r6ik.CTRL.get(p)
+                    if c in rig.pose.bones:
+                        bpy.context.view_layer.update()
+                        pb = rig.pose.bones[c]
+                        M = rig.matrix_world @ pb.matrix
+                        M.translation = M.translation + R.to_3x3().normalized() @ (K @ Vector(q[0:3]))
+                        r6ik._poner_ctrl(rig, pb, M)
+                        bpy.context.view_layer.update()
             puestos += 1
             continue
         ob = armadura_de(nombre)

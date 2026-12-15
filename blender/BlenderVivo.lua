@@ -849,7 +849,33 @@ function BV.leerPose(t)
 			local hrp = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
 			local raiz = hrp and lista(hrp.CFrame) or nil
 			if raiz then table.insert(partes, table.concat(raiz, ",")) end
-			table.insert(actores, { actor = m.Name, huesos = huesos, c1 = c1s, raiz = raiz })
+			-- placas de los pies (IK) de ahorita: mientras mueves la placa en rivet, el IKTarget de Blender va con
+			-- ella (antes Blender lo ponía en el pie, y si la pierna ya iba estirada ni se enteraba del cambio).
+			-- Igual que en las claves: cuánto le falta al pie, cómo está girada y la cadera movida (espacio del HRP)
+			local placas
+			local Ed = E and E.Edicion
+			if hrp and Ed and Ed.placaMundo then
+				for _, mo in ipairs(motoresDe(m)) do
+					local p1 = mo.Part1
+					if p1 and (p1.Name == "Left Leg" or p1.Name == "Right Leg") and (not E.placaFija or E.placaFija(m, mo)) then
+						local okP, w, gw, cd = pcall(Ed.placaMundo, mo)
+						if okP and typeof(w) == "Vector3" then
+							local pie = hrp.CFrame:PointToObjectSpace(p1.CFrame * Vector3.new(0, -p1.Size.Y / 2 + 0.1, 0))
+							local d = hrp.CFrame:PointToObjectSpace(w) - pie
+							if d.Magnitude <= 0.05 then d = Vector3.zero end
+							local g = typeof(gw) == "CFrame" and (hrp.CFrame.Rotation:Inverse() * gw) or CFrame.identity
+							local _, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22 = g:GetComponents()
+							local c = typeof(cd) == "Vector3" and hrp.CFrame:VectorToObjectSpace(cd) or Vector3.zero
+							local q = { d.X, d.Y, d.Z, r00, r01, r02, r10, r11, r12, r20, r21, r22, c.X, c.Y, c.Z }
+							for i2, v in ipairs(q) do q[i2] = math.round(v * 1e4) / 1e4 end
+							placas = placas or {}
+							placas[p1.Name] = q
+							table.insert(partes, p1.Name .. "P" .. table.concat(q, ","))
+						end
+					end
+				end
+			end
+			table.insert(actores, { actor = m.Name, huesos = huesos, c1 = c1s, raiz = raiz, placas = placas })
 		end
 	end
 	return { actores = actores }, table.concat(partes, "|")
