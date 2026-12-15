@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 9, 2),
+    "version": (1, 9, 3),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -179,7 +179,8 @@ def _toma(args, cuerpo):
         tomas.anotar_rivet(huella(None))
         r["blend"] = b
         if b.get("nuevo"):
-            bpy.ops.wm.save_mainfile()
+            with blends.callado():
+                bpy.ops.wm.save_mainfile()
         return r
     r = servidor.en_blender(recibir)
     servidor.anotar("llegó la toma %s" % cuerpo.get("nombre", ""))
@@ -478,19 +479,26 @@ class RIVET_OT_abrir_toma(bpy.types.Operator):
             pedir_vivo()
             self.report({"INFO"}, "Toma «%s»: elige en rivet quién manda y entran en vivo" % rv["toma"])
             return {"FINISHED"}
+        if ws.conectado():
+            # rivet está abierto con otra toma (o en el menú): te pregunta allá si la abre o la dejas aquí aparte
+            _auto["pedida"] = (str(rv.get("lugar") or ""), str(rv.get("toma") or ""))  # no ofrecer la de rivet encima
+            pedir_vivo("abiertaEnBlender")
+            self.report({"INFO"}, "Toma «%s» abierta. rivet te pregunta si la abre en vivo o la dejas aquí" % b.get("nombre", ""))
+            return {"FINISHED"}
         self.report({"INFO"}, "Toma «%s»: %d personaje(s), %d claves. Guarda tu .blend para no perderla" % (
             b.get("nombre", ""), len(res["nuevos"]) + len(res["emparejados"]), res["claves"]))
         return {"FINISHED"}
 
 
-def pedir_vivo():
-    """Blender le dice a rivet: quiero trabajar en vivo con esta toma (rivet pregunta quién manda)."""
+def pedir_vivo(tipo="abrir"):
+    """Blender le dice a rivet: quiero trabajar en vivo con esta toma (rivet pregunta quién manda).
+    tipo "abiertaEnBlender": abriste aquí una toma que rivet no tiene abierta (rivet te pregunta si la abre)."""
     sc = bpy.context.scene
     toma = sc.get("rivet_toma_vivo") or (blends.de_rivet() or ("", ""))[1]
     hr = str(sc.get("rivet_huella_rivet") or "")
     cambios = bool(hr) and str(huella(None)) != hr
     guardado = time.strftime("%H:%M", time.localtime(os.path.getmtime(bpy.data.filepath))) if bpy.data.filepath and os.path.exists(bpy.data.filepath) else ""
-    return ws.enviar({"tipo": "abrir", "toma": str(toma or ""), "lugar": str(sc.get("rivet_lugar") or ""),
+    return ws.enviar({"tipo": tipo, "toma": str(toma or ""), "lugar": str(sc.get("rivet_lugar") or ""),
                       "cambios": cambios, "guardado": guardado, "sinGuardar": bool(bpy.data.is_dirty)})
 
 
@@ -572,18 +580,19 @@ CLASES = (RIVET_preferencias, RIVET_OT_en_vivo, RIVET_OT_nueva_toma, RIVET_OT_ab
 def _al_guardar(*_a):
     # Cmd+S: lo de la toma también queda para rivet (en la carpeta del compañero), aunque cierres Blender
     try:
-        rv = ws.estado.get("rivet") or {}
-        actual = blends.de_rivet()
-        if ws.conectado() and rv.get("vivo") and not blends.por_rivet() and actual and actual[1] == rv.get("toma"):
-            ws.enviar({"tipo": "guardado", "toma": actual[1]})
-    except Exception as e:  # noqa: BLE001
-        print("rivet: avisar guardado", e)
-    try:
         n = tomas.guardar_para_rivet(huella)
         if n:
             print("rivet: guardado para rivet", n)
     except Exception as e:  # noqa: BLE001 — guardar tu .blend nunca debe fallar por esto
         print("rivet: guardar para rivet", e)
+    # y se le avisa a rivet (si está conectado): en vivo guarda la toma; si trabajas aparte, la trae al abrirla
+    try:
+        sc = bpy.context.scene
+        toma = sc.get("rivet_toma_vivo") or (blends.de_rivet() or ("", ""))[1]
+        if ws.conectado() and toma and not blends.por_rivet():
+            ws.enviar({"tipo": "guardado", "toma": str(toma), "lugar": str(sc.get("rivet_lugar") or "")})
+    except Exception as e:  # noqa: BLE001
+        print("rivet: avisar guardado", e)
 
 
 def _revisar():

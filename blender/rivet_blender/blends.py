@@ -8,9 +8,28 @@
 import os
 import time
 
+import contextlib
+
 import bpy
 
 from . import tomas
+
+
+_por_rivet = {"n": 0}
+
+
+def por_rivet():
+    """True mientras guarda rivet (o el addon por su cuenta): así no se le avisa a rivet "guardaste"."""
+    return _por_rivet["n"] > 0
+
+
+@contextlib.contextmanager
+def callado():
+    _por_rivet["n"] += 1
+    try:
+        yield
+    finally:
+        _por_rivet["n"] -= 1
 
 
 def carpeta():
@@ -34,7 +53,8 @@ def de_rivet():
 def _a_salvo():
     """Antes de cambiar de archivo: el .blend de rivet se guarda; uno tuyo con cambios, en una copia."""
     if de_rivet() and bpy.data.filepath:
-        bpy.ops.wm.save_mainfile()
+        with callado():
+            bpy.ops.wm.save_mainfile()
         return None
     # sin nombre: si tiene algo más que la escena de inicio (cubo, cámara, luz), es trabajo tuyo
     trabajo = any(o.name not in ("Cube", "Camera", "Light") for o in bpy.data.objects)
@@ -43,7 +63,8 @@ def _a_salvo():
         os.makedirs(c, exist_ok=True)
         base = os.path.splitext(os.path.basename(bpy.data.filepath))[0] if bpy.data.filepath else "sin nombre"
         p = os.path.join(c, "%s %s.blend" % (tomas.limpio(base), time.strftime("%Y-%m-%d %H.%M.%S")))
-        bpy.ops.wm.save_as_mainfile(filepath=p, copy=True)
+        with callado():
+            bpy.ops.wm.save_as_mainfile(filepath=p, copy=True)
         return p
     return None
 
@@ -68,7 +89,8 @@ def asegurar(lugar, toma):
     sc["rivet_toma_vivo"] = str(toma)
     if nuevo:
         os.makedirs(os.path.dirname(destino), exist_ok=True)
-        bpy.ops.wm.save_as_mainfile(filepath=destino)
+        with callado():
+            bpy.ops.wm.save_as_mainfile(filepath=destino)
     return {"blend": destino, "nuevo": nuevo, "copia": copia, "cambio": True}
 
 
@@ -77,17 +99,6 @@ def guardar(toma=None):
     r = de_rivet()
     if not r or not bpy.data.filepath or (toma and r[1] != toma):
         return False
-    _por_rivet["si"] = True
-    try:
+    with callado():
         bpy.ops.wm.save_mainfile()
-    finally:
-        _por_rivet["si"] = False
     return True
-
-
-_por_rivet = {"si": False}
-
-
-def por_rivet():
-    """True mientras se guarda porque rivet guardó (así no se le avisa de vuelta)."""
-    return _por_rivet["si"]

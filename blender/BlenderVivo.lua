@@ -939,6 +939,7 @@ function BV.enVivo() return BV._vivo == true end
 BV.WS_URL = "ws://127.0.0.1:" .. BV.PUERTO .. "/ws"
 BV._wsListo = false
 BV._wsCambio = false
+BV._aparte = {} -- tomas que dejaste trabajando aparte en Blender: al abrirlas aquí traen lo que guardaste allá
 function BV.wsListo() return BV._wsListo == true and BV._ws ~= nil end
 -- por qué no hay conexión directa (sale en Entregar › Blender en vivo; en el Output solo una vez por motivo)
 function BV.wsMotivo(txt)
@@ -981,6 +982,9 @@ local function wsMensaje(txt)
 		BV._wsCambio = true
 	elseif m.tipo == "abrir" then
 		if BV.alAbrirBlender then task.spawn(BV.alAbrirBlender, m) end
+	elseif m.tipo == "abiertaEnBlender" then
+		-- abriste en Blender una toma que rivet no tiene abierta: rivet pregunta si la abre o la dejas aparte
+		if BV.alAbiertaEnBlender then task.spawn(BV.alAbiertaEnBlender, m) end
 	elseif m.tipo == "adios" then
 		wsCerrar()
 	end

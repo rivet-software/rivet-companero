@@ -104,7 +104,8 @@ def abrir(ruta):
         sc["rivet_huella_cierre"] = str(huella(None))
         anotar_rivet(huella(None))
     if bpy.data.filepath:
-        bpy.ops.wm.save_mainfile()
+        with blends.callado():
+            bpy.ops.wm.save_mainfile()
     return res, b
 
 
