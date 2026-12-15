@@ -60,7 +60,7 @@ function BV.pedir(ruta, cuerpo)
 		return false, "error: " .. tostring(r)
 	end
 	local okJ, d = pcall(HttpService.JSONDecode, HttpService, r.Body or "")
-	if r.StatusCode == 403 then return false, "codigo" end
+	if r.StatusCode == 403 then return false, (okJ and type(d) == "table" and d.error == "espera") and "espera" or "codigo" end
 	if not r.Success or not okJ or type(d) ~= "table" or d.ok ~= true then
 		return false, "error: " .. tostring(okJ and type(d) == "table" and d.error or r.StatusCode)
 	end
@@ -71,6 +71,7 @@ BV.MOTIVO = {
 	sin_codigo = "Escribe el código que sale en Blender (barra lateral N › rivet)",
 	cerrado = "No encuentro a Blender. Ábrelo con el addon rivet prendido",
 	codigo = "El código no coincide con el de Blender",
+	espera = "Muchos códigos equivocados seguidos. Espera un minuto y escribe el que sale en Blender",
 	permiso = "Studio no dejó a rivet hablar con 127.0.0.1",
 	conflicto_blender = "El .blend de esta toma tiene cosas hechas en Blender que rivet no tiene. No se encimó nada: elige Traer de Blender o Mandar a Blender",
 }
