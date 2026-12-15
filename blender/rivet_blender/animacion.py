@@ -1017,7 +1017,12 @@ def recibir_r6(a, col, vivo, toma, res):
     fr = {p: set() for p in r6ik.PARTES}
     for h in a["huesos"]:
         if h["n"] in fr:
+            # los frames que rivet horneó (no son claves de verdad): el rig se mueve solo entre las claves con su
+            # IK; si se les pusiera clave a los controles, al regresar a rivet se llenaba la toma de claves
+            hz = set(h.get("hz") or ())
             for (f, c, ip, ea) in h["k"]:
+                if f in hz:
+                    continue
                 fr[h["n"]].add(f)
                 curva[(h["n"], f)] = (ip, ea)
     fr_raiz = set()

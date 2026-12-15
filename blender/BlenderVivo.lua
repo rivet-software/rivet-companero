@@ -185,7 +185,7 @@ function BV.datos(t, op)
 		return mueve and math.abs(ang) > 1e-4
 	end
 	local function clavesDe(p, valorDe, conMezcla)
-		local out = {}
+		local out, hz = {}, {}
 		local ks = p.k or {}
 		local horneada = p.tieneMods and p:tieneMods()
 		local function poner(f, ip, ea) table.insert(out, { f, valorDe(p:en(f)), ip, ea }) end
@@ -193,13 +193,23 @@ function BV.datos(t, op)
 			local sig = ks[q + 1]
 			local ip, ea = BV.curva(k.e)
 			if sig and (not ip or horneada or (conMezcla and ip ~= "CONSTANT" and mezcla(valorDe(k.v), valorDe(sig.v)))) then
-				for f = k.f, sig.f - 1 do poner(f, "LINEAR", "AUTO") end
+				for f = k.f, sig.f - 1 do
+					if f > k.f then
+						poner(f, "LINEAR", "AUTO")
+						table.insert(hz, f)
+					else
+						-- la clave de verdad lleva su curva (un frame después ya no se nota; el rig R6 IK sí la usa)
+						poner(f, ip or "LINEAR", ea or "AUTO")
+					end
+				end
 			else
 				poner(k.f, ip or "LINEAR", ea or "AUTO")
 			end
 			if q % 50 == 0 then task.wait() end
 		end
-		return out
+		-- hz: los frames que se hornearon (no son claves tuyas). El rig R6 IK de Blender no los necesita:
+		-- mueve sus controles entre tus claves, y si les pone clave, al regresar llenaba de claves tu toma
+		return out, hz
 	end
 	local actores = {}
 	for _, a in ipairs(t.actores or {}) do
@@ -242,14 +252,15 @@ function BV.datos(t, op)
 					local c1r = original(mo)
 					local B = descanso(mo.Part0) * mo.C0
 					local p = porInst[mo] and porInst[mo].C1
-					local ks = {}
+					local ks, hz = {}, nil
 					if p then
 						hecho[p] = true
-						ks = clavesDe(p, function(v) return lista(typeof(v) == "CFrame" and v:Inverse() * c1r or CFrame.identity) end, true)
+						ks, hz = clavesDe(p, function(v) return lista(typeof(v) == "CFrame" and v:Inverse() * c1r or CFrame.identity) end, true)
 					end
 					res.huesos += 1
 					res.claves += #ks
-					table.insert(huesos, { n = nombreDe[mo], papa = papa and nombreDe[papa] or nil, B = lista(B), c1 = lista(c1r), k = ks })
+					table.insert(huesos, { n = nombreDe[mo], papa = papa and nombreDe[papa] or nil, B = lista(B), c1 = lista(c1r), k = ks,
+						hz = (hz and #hz > 0) and hz or nil })
 				end
 				-- a qué hueso va cada parte (las soldadas van con la que las sostiene)
 				local function huesoDe(parte, n, visto2)
