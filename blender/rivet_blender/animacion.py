@@ -284,7 +284,7 @@ R15C = {
     "LeftHand": {"y": 0.75, "grueso": 0.06}, "RightHand": {"y": 0.75, "grueso": 0.06},
     "LeftUpperLeg": {"y": 0.4, "grueso": 0.2}, "RightUpperLeg": {"y": 0.4, "grueso": 0.2},
     "LeftLowerLeg": {"y": 0, "grueso": 0.2}, "RightLowerLeg": {"y": 0, "grueso": 0.2},
-    "LeftFoot": {"y": -0.5, "grueso": 0.06}, "RightFoot": {"y": -0.5, "grueso": 0.06},
+    "LeftFoot": {"y": 0.3, "grueso": 0.12}, "RightFoot": {"y": 0.3, "grueso": 0.12},
 }
 
 
@@ -566,11 +566,10 @@ def cambiar_ik(ob, si):
                 pb.keyframe_insert("location", frame=f, group=n)
                 pb.keyframe_insert("rotation_quaternion", frame=f, group=n)
     if ob.get("rivet_ik_r15"):
-        # R15: con IK se agarran las placas; sin IK, la pierna y el pie a mano
-        for pie, xs in R15_LADOS.items():
+        # R15: con IK las placas mueven la pierna; sin IK, la pierna y el pie a mano (las placas se esconden)
+        for pie in R15_LADOS:
             ob.data.bones[_pie(pie)].hide = not si
-            for x in xs + (pie,):
-                ob.data.bones[x].hide = si
+        _candado_piernas(ob, si)
     sc.frame_set(f0)
     return True
 
@@ -753,6 +752,17 @@ def poner_ik(ob):
     return True
 
 
+def _candado_piernas(ob, si):
+    """R15 con IK: muslo, pantorrilla y pie no se giran a mano (los mueve la placa)."""
+    for pie, xs in R15_LADOS.items():
+        for x in xs + (pie,):
+            pb = ob.pose.bones.get(x)
+            if pb:
+                pb.lock_location = (si, si, si)
+                pb.lock_rotation = (si, si, si)
+                pb.lock_rotation_w = si
+
+
 def _caja_verts(c, h):
     """Las 8 esquinas de una caja con centro c y medio tamaño h (en el espacio que sea)."""
     return [(c[0] + sx * h[0], c[1] + sy * h[1], c[2] + sz * h[2])
@@ -899,9 +909,11 @@ def poner_ik_r15(ob):
         cr.name = "rivet gira"
         cr.target = ob
         cr.subtarget = _pie(pie)
-        # como el R6: la pierna la mueve su placa (muslo y pantorrilla no se agarran a mano)
-        for x in (_muslo(pie), _espinilla(pie), _bloque(mu_n), _bloque(es_n), _rodilla(pie), pie, mu_n, es_n):
+        # 15 partes + 2 placas = 17 controles (como el R6: 6 + 2). Los ayudantes van escondidos; muslo,
+        # pantorrilla y pie se ven y se eligen, pero con IK los mueve la placa (candado puesto)
+        for x in (_muslo(pie), _espinilla(pie), _bloque(mu_n), _bloque(es_n), _rodilla(pie)):
             ob.data.bones[x].hide = True
+        _candado_piernas(ob, True)
         pt = ob.pose.bones[_pie(pie)]
         pt.rotation_mode = "QUATERNION"
         # la placa como en rivet (Studio, controles R15): plana, a media altura de abajo del pie
@@ -911,7 +923,8 @@ def poner_ik_r15(ob):
             P = de_roblox(c["cf"])
             ext = [c["t"][0] / 2, c["t"][2] / 2, c["t"][1] / 2]
             mm = (r0 @ pt.bone.matrix_local).inverted() @ P
-            vs = _caja_verts((0, 0, -ext[2] * 0.5), (ext[0] + 0.025, ext[1] + 0.025, 0.03))
+            # igual que la placa de rivet (Vista.cfPlaca/tamPlaca): pegada a la suela, 0.1 más ancha, 0.18 de grueso
+            vs = _caja_verts((0, 0, -ext[2] + 0.07), (ext[0] + 0.05, ext[1] + 0.05, 0.09))
             _forma_ctrl(ob, _pie(pie), [tuple(mm @ Vector(v)) for v in vs], list(_ARISTAS))
     ob.pose.bones[MAESTRO].rotation_mode = "QUATERNION"
     _aro_maestro(ob, cajas, inv0)
