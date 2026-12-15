@@ -936,5 +936,19 @@
   "fr": "« {} » de {} est dans la Corbeille. Si tu t’es trompé, sors-le avec « Restaurer » et il réapparaît ici.",
   "it": "«{}» delle {} è nel Cestino. Se hai sbagliato, tiralo fuori con «Ripristina» e ricompare qui.",
   "ru": "«{}» от {} в Корзине. Если это ошибка, верните её командой «Восстановить», и она снова появится здесь."
+ },
+ "rivet compañero ya está abierto": {
+  "en": "rivet companion is already open",
+  "pt": "O Companheiro do rivet já está aberto",
+  "fr": "Le compagnon de rivet est déjà ouvert",
+  "it": "Il compagno di rivet è già aperto",
+  "ru": "Компаньон rivet уже открыт"
+ },
+ "Búscalo en el iconito de arriba.": {
+  "en": "Look for it in the little icon at the top.",
+  "pt": "Procure no iconezinho lá em cima.",
+  "fr": "Cherche-le dans la petite icône en haut.",
+  "it": "Cercalo nella piccola icona in alto.",
+  "ru": "Найдите его в значке вверху."
  }
 }

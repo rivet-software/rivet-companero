@@ -307,6 +307,15 @@ func empezarServidor() -> String? {
             c.start(queue: cola)
             leer(c, Data())
         }
+        // si el puerto ya está ocupado (otro compañero abierto), NWListener no falla aquí sino después: se avisa y se cierra
+        l.stateUpdateHandler = { estado in
+            if case let .failed(e) = estado {
+                DispatchQueue.main.async {
+                    (NSApp.delegate as? App)?.aviso(T("No pude abrir el compañero"), T("Puede que ya tengas otro abierto (el puerto {} está ocupado).", PUERTO) + "\n\n\(e)")
+                    NSApp.terminate(nil)
+                }
+            }
+        }
         l.start(queue: cola)
         escucha = l
         return nil
@@ -385,6 +394,13 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func arrancar() {
+        // ya hay otro compañero abierto (por ejemplo, abriste la app dos veces): ese se queda y este se cierra
+        if PRUEBA == nil, let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0.processIdentifier != getpid() }) {
+            aviso(T("rivet compañero ya está abierto"), T("Búscalo en el iconito de arriba."))
+            NSApp.terminate(nil)
+            return
+        }
 
         if let error = empezarServidor() {
             aviso(T("No pude abrir el compañero"), T("Puede que ya tengas otro abierto (el puerto {} está ocupado).", PUERTO) + "\n\n\(error)")
