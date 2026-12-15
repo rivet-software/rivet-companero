@@ -950,11 +950,16 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 				local rB = BV._repB
 				BV._repB = nil
 				if rB then
-					if rB.si and not reproduce then
+					if rB.si then
+						-- le diste play en Blender: Blender manda. rivet NO reproduce por su cuenta (cada uno con su
+						-- propio rango se peleaban: rivet daba la vuelta en su última clave, Blender seguía y el
+						-- cabezal rebotaba); rivet solo va al frame que Blender le dice
+						if reproduce then pcall(Li.pausa) end
 						if rB.frame then pcall(Li.irA, math.round(rB.frame * esc)) end
-						pcall(Li.tocar)
-					elseif not rB.si and reproduce then
-						pcall(Li.pausa)
+						BV._sigueBlender = true
+					else
+						BV._sigueBlender = nil
+						if reproduce then pcall(Li.pausa) end
 						if rB.frame then pcall(Li.irA, math.round(rB.frame * esc)) end
 					end
 					reproduce = Li.reproduciendo()
@@ -962,6 +967,7 @@ function BV.vivo(si, alTraer, alMandar, alAviso)
 					ultB, ultS, ultPose = nil, nil, nil
 					BV._wsCambio = true
 				elseif (reproduce and true or false) ~= repS0 then
+					BV._sigueBlender = nil
 					-- le diste play o pausa en rivet
 					repS0 = reproduce and true or false
 					BV.wsMandar({ tipo = "reproducir", si = repS0, frame = math.round((Li.frame() or 0) / esc) })
