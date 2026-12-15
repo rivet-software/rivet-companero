@@ -9,7 +9,7 @@ import time
 import zlib
 import bpy
 
-from . import servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas, blends, ws
+from . import servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
 # partes; si no, Blender se queda con las viejas en memoria
@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 10, 5),
+    "version": (1, 11, 0),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -901,6 +901,7 @@ def _al_cambiar(*_a):
 def register():
     for c in CLASES:
         bpy.utils.register_class(c)
+    navegar.register()
     if not bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.register(servidor.atender_cola, persistent=True)
     if _al_guardar not in bpy.app.handlers.save_post:
@@ -919,6 +920,10 @@ def register():
 
 def unregister():
     servidor.apagar()
+    try:
+        navegar.unregister()
+    except Exception as e:  # noqa: BLE001
+        print("rivet: navegar", e)
     if bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.unregister(servidor.atender_cola)
     if bpy.app.timers.is_registered(_revisar):
