@@ -4,6 +4,8 @@
 #  traer(nombre, hornear): lee la acción del Armature y la regresa con los mismos huesos y curvas.
 import bpy
 import json
+import hashlib
+from array import array
 from mathutils import Matrix, Vector
 import math
 from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf
@@ -937,6 +939,14 @@ def recibir_r6(a, col, vivo, toma, res):
         res["nuevos"].append(rig.name)
     else:
         res["emparejados"].append(rig.name)
+    # si rivet manda lo mismo que ya tiene este rig (y no lo tocaste aquí), no se vuelve a resolver: al conectar,
+    # o cuando en vivo cambias un personaje, los demás no tardan nada (no hay nada que guardar aparte: es igual)
+    hd = huella_datos(a)
+    ad0 = rig.animation_data
+    if (not nuevo and rig.get("rivet_toma") == toma and rig.get("rivet_huella_datos") == hd and ad0 and ad0.action
+            and ad0.action.get("rivet_toma") == toma and rig.get("rivet_huella_accion") == huella_accion(rig)):
+        res["igual"] = res.get("igual", 0) + 1
+        return True
     rig["rivet_toma"] = toma
     # la fuente: el Armature de rivet, escondido
     fu = fuente_de(nombre)
@@ -1028,8 +1038,32 @@ def recibir_r6(a, col, vivo, toma, res):
             n += 1
     poner_curvas(rig, tabla)
     asegurar_curvas(rig)
+    rig["rivet_huella_datos"] = hd
+    rig["rivet_huella_accion"] = huella_accion(rig)
     res["claves"] += n
     return True
+
+
+def huella_datos(a):
+    """Huella de lo que manda rivet de un personaje (sus claves y su raíz)."""
+    h = hashlib.sha1()
+    h.update(json.dumps([[x["n"], x["k"]] for x in a.get("huesos", [])], separators=(",", ":")).encode())
+    h.update(json.dumps([a.get("raiz"), a.get("raiz0")], separators=(",", ":")).encode())
+    return h.hexdigest()
+
+
+def huella_accion(ob):
+    """Huella de las claves que tiene ahorita (si las tocaste en Blender, cambia)."""
+    h = hashlib.sha1()
+    for fc in curvas_de(ob):
+        n = len(fc.keyframe_points)
+        v = array("f", [0.0]) * (2 * n)
+        if n:
+            fc.keyframe_points.foreach_get("co", v)
+        h.update(fc.data_path.encode())
+        h.update(str(fc.array_index).encode())
+        h.update(v.tobytes())
+    return h.hexdigest()
 
 
 def traer_r6(rig, hornear=False):
