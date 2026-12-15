@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/rivet-software/rivet-companero/main/marca/rivet-portada.png" alt="rivet · tecnología de movimiento" width="720"></p>
+<p align="center"><img src="marca/rivet-portada.png" alt="rivet · tecnología de movimiento" width="720"></p>
 
 # rivet companion (rivet compañero)
 

@@ -126,6 +126,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # en las notas de la versión las imágenes necesitan dirección completa
+          sed "s#src=\"marca/#src=\"https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/marca/#" README.md > notas.md
           gh release create "$GITHUB_REF_NAME" \
             descargas/mac/rivet-companion-mac.zip \
             descargas/windows/rivet-companion.exe \
@@ -133,4 +135,4 @@ jobs:
             blender/rivet_blender.zip \
             sumas/SHA256SUMS.txt \
             --title "rivet companion $GITHUB_REF_NAME" \
-            --notes-file README.md
+            --notes-file notas.md
