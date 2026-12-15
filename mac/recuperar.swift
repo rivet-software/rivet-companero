@@ -215,13 +215,21 @@ enum Usar {
 
 // ---------------------------------------------------------------- lo que se ve
 extension Color {
-    static let ambar = Color(red: 0.91, green: 0.64, blue: 0.24)
-    static let tintaAmbar = Color(red: 0.24, green: 0.15, blue: 0.03)
+    // el tema rivet (los mismos colores que la línea de tiempo de rivet en Studio)
+    static func hex(_ h: UInt32) -> Color { Color(red: Double((h >> 16) & 255) / 255, green: Double((h >> 8) & 255) / 255, blue: Double(h & 255) / 255) }
+    static let fondo = hex(0x22231F)
+    static let panelR = hex(0x292A26)
+    static let seccionR = hex(0x2E2F2A)
+    static let tarjeta = hex(0x33342E)
+    static let tarjetaHover = hex(0x3E3F38)
+    static let raya = hex(0x3E3F38)
+    static let texto = hex(0xE9DFC9)
+    static let suave = hex(0xB9B39F)
+    static let ambar = hex(0xE8A33D)
+    static let oliva = hex(0x85866A)
+    static let tintaAmbar = hex(0x22231F)
     static let naranjaBlender = Color(red: 0.92, green: 0.47, blue: 0.10)
-    static let moradoRivet = Color(red: 0.45, green: 0.38, blue: 0.85)
-    static let fondo = Color(nsColor: .windowBackgroundColor)
-    static let tarjeta = Color(nsColor: .controlBackgroundColor)
-    static let raya = Color(nsColor: .separatorColor)
+    static let moradoRivet = hex(0xB9B39F)
 }
 
 struct EstiloBoton: ButtonStyle {
@@ -230,9 +238,9 @@ struct EstiloBoton: ButtonStyle {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
             .padding(.horizontal, 12).padding(.vertical, 6)
-            .foregroundColor(principal ? .tintaAmbar : .primary)
-            .background(RoundedRectangle(cornerRadius: 7).fill(principal ? Color.ambar : Color.primary.opacity(0.07)))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(principal ? Color.clear : Color.primary.opacity(0.12), lineWidth: 0.5))
+            .foregroundColor(principal ? .tintaAmbar : .texto)
+            .background(RoundedRectangle(cornerRadius: 7).fill(principal ? Color.ambar : Color.texto.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(principal ? Color.clear : Color.texto.opacity(0.12), lineWidth: 0.5))
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Rectangle())
     }
@@ -308,6 +316,7 @@ struct VistaRecuperar: View {
             detalle.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.fondo)
+        .foregroundColor(.texto)
         .overlay(confirmacion)
     }
 
@@ -316,13 +325,13 @@ struct VistaRecuperar: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Recuperar trabajo").font(.system(size: 17, weight: .bold))
-                Text("Elige una escena para ver sus versiones").font(.system(size: 11)).foregroundColor(.secondary)
+                Text("Elige una escena para ver sus versiones").font(.system(size: 11)).foregroundColor(.suave)
             }
             .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 10)
             Desplazable {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(lugares(), id: \.0) { l in
-                        Text(l.0.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
+                        Text(l.0.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundColor(.suave)
                             .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 2)
                         ForEach(l.1) { t in filaToma(t) }
                     }
@@ -330,7 +339,7 @@ struct VistaRecuperar: View {
                 .padding(.horizontal, 8).padding(.bottom, 12)
             }
         }
-        .background(Color.primary.opacity(0.03))
+        .background(Color.panelR)
     }
 
     func lugares() -> [(String, [TomaR])] {
@@ -345,18 +354,18 @@ struct VistaRecuperar: View {
         let sel = t.id == m.elegida
         let urg = t.urgentes.count
         return HStack(spacing: 10) {
-            Image(systemName: "film.stack").font(.system(size: 14)).foregroundColor(sel ? .tintaAmbar : .secondary).frame(width: 18)
+            Image(systemName: "film.stack").font(.system(size: 14)).foregroundColor(sel ? .ambar : .suave).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.nombre).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(urg > 0 ? (urg == 1 ? "Hay 1 rescate por recuperar" : "Hay \(urg) rescates por recuperar") : Texto.hace(t.ultima))
                     .font(.system(size: 11, weight: urg > 0 ? .medium : .regular))
-                    .foregroundColor(urg > 0 ? .naranjaBlender : (sel ? .tintaAmbar.opacity(0.8) : .secondary)).lineLimit(1)
+                    .foregroundColor(urg > 0 ? .naranjaBlender : .suave).lineLimit(1)
             }
             Spacer(minLength: 0)
             if urg > 0 { Circle().fill(Color.naranjaBlender).frame(width: 8, height: 8) }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(sel ? Color.ambar.opacity(0.35) : Color.clear))
+        .background(RoundedRectangle(cornerRadius: 8).fill(sel ? Color.tarjetaHover : Color.clear))
         .contentShape(Rectangle())
         .onTapGesture { m.elegida = t.id; m.listo = nil }
     }
@@ -368,7 +377,7 @@ struct VistaRecuperar: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(t.nombre).font(.system(size: 20, weight: .bold)).lineLimit(1)
                     Text("\(t.lugarNombre) · \(t.versiones.count) versiones · nada se borra: lo de ahora se guarda antes de cambiarlo")
-                        .font(.system(size: 12)).foregroundColor(.secondary).lineLimit(1)
+                        .font(.system(size: 12)).foregroundColor(.suave).lineLimit(1)
                 }
                 .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 10)
                 if let l = m.listo { aviso(l) }
@@ -384,9 +393,9 @@ struct VistaRecuperar: View {
             }
         } else {
             VStack(spacing: 10) {
-                Image(systemName: "tray").font(.system(size: 34)).foregroundColor(.secondary)
+                Image(systemName: "tray").font(.system(size: 34)).foregroundColor(.suave)
                 Text("Todavía no hay nada que recuperar").font(.system(size: 15, weight: .semibold))
-                Text("Cuando guardes en rivet o en Blender, tus versiones aparecen aquí.").font(.system(size: 12)).foregroundColor(.secondary)
+                Text("Cuando guardes en rivet o en Blender, tus versiones aparecen aquí.").font(.system(size: 12)).foregroundColor(.suave)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -400,7 +409,7 @@ struct VistaRecuperar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Por recuperar").font(.system(size: 14, weight: .bold))
                     Text("Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste.")
-                        .font(.system(size: 11)).foregroundColor(.secondary)
+                        .font(.system(size: 11)).foregroundColor(.suave)
                 }
             }
             ForEach(vs) { v in filaVersion(v, resaltar: true) }
@@ -416,23 +425,23 @@ struct VistaRecuperar: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Image(systemName: abierta ? "chevron.down" : "chevron.right").font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.secondary).frame(width: 12)
-                Image(systemName: icono).font(.system(size: 15)).foregroundColor(.secondary)
+                    .foregroundColor(.suave).frame(width: 12)
+                Image(systemName: icono).font(.system(size: 15)).foregroundColor(.suave)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(titulo).font(.system(size: 14, weight: .bold))
-                    Text(sub).font(.system(size: 11)).foregroundColor(.secondary)
+                    Text(sub).font(.system(size: 11)).foregroundColor(.suave)
                 }
                 Spacer()
                 Text(vs.isEmpty ? "ninguna" : "\(vs.count) · la última \(Texto.hace(vs[0].fecha))")
-                    .font(.system(size: 11)).foregroundColor(.secondary)
+                    .font(.system(size: 11)).foregroundColor(.suave)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.seccionR))
             .contentShape(Rectangle())
             .onTapGesture { if abierta { m.abiertas.remove(id) } else { m.abiertas.insert(id) } }
             if abierta {
                 ForEach(dias(vs), id: \.0) { d in
-                    Text(d.0).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary).padding(.top, 4).padding(.leading, 26)
+                    Text(d.0).font(.system(size: 11, weight: .semibold)).foregroundColor(.suave).padding(.top, 4).padding(.leading, 26)
                     ForEach(d.1) { v in filaVersion(v, resaltar: false).padding(.leading, 22) }
                 }
             }
@@ -451,7 +460,7 @@ struct VistaRecuperar: View {
     func aviso(_ l: (titulo: String, texto: String, bien: Bool)) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: l.bien ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .font(.system(size: 18)).foregroundColor(l.bien ? .green : .orange)
+                .font(.system(size: 18)).foregroundColor(l.bien ? .hex(0x6FAE66) : .ambar)
             VStack(alignment: .leading, spacing: 3) {
                 Text(l.titulo).font(.system(size: 13, weight: .semibold))
                 Text(l.texto).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
@@ -460,7 +469,7 @@ struct VistaRecuperar: View {
             Button("Entendido") { m.listo = nil }.buttonStyle(EstiloBoton())
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill((l.bien ? Color.green : Color.orange).opacity(0.12)))
+        .background(RoundedRectangle(cornerRadius: 10).fill((l.bien ? Color.hex(0x6FAE66) : Color.ambar).opacity(0.14)))
         .padding(.horizontal, 22).padding(.bottom, 6)
     }
 
@@ -484,12 +493,12 @@ struct VistaRecuperar: View {
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(Capsule().fill((v.fuente == .rivet ? Color.moradoRivet : Color.naranjaBlender).opacity(0.12)))
                 }
-                Text(v.detalle).font(.system(size: 11)).foregroundColor(.secondary).lineLimit(1)
+                Text(v.detalle).font(.system(size: 11)).foregroundColor(.suave).lineLimit(1)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Texto.hora(v.fecha)).font(.system(size: 13, weight: .medium)).monospacedDigit()
-                Text(Texto.dia(v.fecha) == "Hoy" ? Texto.hace(v.fecha) : Texto.dia(v.fecha)).font(.system(size: 10)).foregroundColor(.secondary)
+                Text(Texto.dia(v.fecha) == "Hoy" ? Texto.hace(v.fecha) : Texto.dia(v.fecha)).font(.system(size: 10)).foregroundColor(.suave)
             }
             Button(v.esActual ? "Recargar" : "Usar esta") { m.listo = nil; m.confirmar = v }.buttonStyle(EstiloBoton(principal: resaltar))
         }
@@ -502,7 +511,7 @@ struct VistaRecuperar: View {
     @ViewBuilder var confirmacion: some View {
         if let v = m.confirmar {
             ZStack {
-                Color.black.opacity(0.28).onTapGesture { m.confirmar = nil }
+                Color.black.opacity(0.45).onTapGesture { m.confirmar = nil }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 10) {
                         icono(v)
@@ -519,7 +528,8 @@ struct VistaRecuperar: View {
                 }
                 .padding(20)
                 .frame(width: 430)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color.fondo))
+                .foregroundColor(.texto)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Color.panelR))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.raya, lineWidth: 0.5))
                 .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
             }
@@ -562,6 +572,8 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
         super.init()
         ventana.title = "rivet · Recuperar trabajo"
         ventana.isReleasedWhenClosed = false
+        ventana.appearance = NSAppearance(named: .darkAqua) // el tema rivet es oscuro
+        ventana.backgroundColor = NSColor(red: 0x22 / 255.0, green: 0x23 / 255.0, blue: 0x1F / 255.0, alpha: 1)
         ventana.minSize = NSSize(width: 720, height: 440)
         ventana.contentViewController = NSHostingController(rootView: VistaRecuperar(m: modelo))
         ventana.setContentSize(NSSize(width: 860, height: 580))
