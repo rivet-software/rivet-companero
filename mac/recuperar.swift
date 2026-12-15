@@ -12,8 +12,11 @@ var MODO_FOTO = false // pruebas: dibuja la ventana a un .png (sin barras de des
 
 struct Version: Identifiable {
     enum Fuente { case rivet, blender }
+    enum Grupo { case urgente, automatico, guardado }
     let id: String
     let fuente: Fuente
+    let tipo: String // guardado · automatica · critica · blend · blend1 · copia · antes · singuardar
+    let variante: String? // la toma vino de una copia aparte: "rescate 16.00" o "sin guardar"
     let titulo: String
     let detalle: String
     let fecha: Date
@@ -21,8 +24,10 @@ struct Version: Identifiable {
     let ruta: String? // rivet: "lugar/toma/Tipo/archivo.json" (lo que rivet pide con /traer)
     let blend: URL?   // Blender: el .blend de la toma (a donde se recupera)
     let esActual: Bool
+    var grupo: Grupo = .automatico
 }
 
+// una escena (toma) con todo lo suyo: sus rescates y su copia "sin guardar" van adentro, no como otra escena
 struct TomaR: Identifiable {
     let id: String
     let lugar: String
@@ -30,6 +35,9 @@ struct TomaR: Identifiable {
     let nombre: String
     var versiones: [Version]
     var ultima: Date { versiones.map(\.fecha).max() ?? .distantPast }
+    var urgentes: [Version] { versiones.filter { $0.grupo == .urgente } }
+    var automaticos: [Version] { versiones.filter { $0.grupo == .automatico } }
+    var guardados: [Version] { versiones.filter { $0.grupo == .guardado } }
 }
 
 enum Buscar {
@@ -53,6 +61,30 @@ enum Buscar {
         }
         return lugar.hasPrefix("n_") ? String(lugar.dropFirst(2)) : "Lugar \(lugar)"
     }
+    // "Toma (rescate 11.13) (rescate 11.35)" → ("Toma", "rescate 11.35") · "Toma (sin guardar)" → ("Toma", "sin guardar")
+    static let reVariante = try! NSRegularExpression(pattern: " \\((rescate \\d{1,2}\\.\\d{2}|sin guardar)\\)$")
+    static func base(_ toma: String) -> (String, String?) {
+        var n = toma
+        var ultima: String?
+        while let r = reVariante.firstMatch(in: n, range: NSRange(n.startIndex..., in: n)),
+              let todo = Range(r.range, in: n), let g = Range(r.range(at: 1), in: n) {
+            if ultima == nil { ultima = String(n[g]) }
+            n = String(n[..<todo.lowerBound])
+        }
+        // los nombres de carpeta se cortan a 80 letras: "Toma (rescate 11.13) (rescate 11.35) (resc" también es de "Toma"
+        for marca in [" (rescate ", " (sin guardar)"] {
+            if let r = n.range(of: marca) {
+                if ultima == nil { ultima = marca == " (sin guardar)" ? "sin guardar" : "rescate" }
+                n = String(n[..<r.lowerBound])
+            }
+        }
+        if let r = reCorte.firstMatch(in: n, range: NSRange(n.startIndex..., in: n)), let todo = Range(r.range, in: n) {
+            if ultima == nil { ultima = "rescate" }
+            n = String(n[..<todo.lowerBound])
+        }
+        return (n, ultima)
+    }
+    static let reCorte = try! NSRegularExpression(pattern: " \\((r|re|res|resc|resca|rescat|rescate|s|si|sin|sin g[a-z]*)$")
     // una copia de Blender de esta toma: "<toma> [antes de recuperar |sin guardar ]2026-12-14 20.31.05.blend"
     static let reCopia = try! NSRegularExpression(pattern: "^(antes de recuperar |sin guardar )?\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}\\.\\d{2}\\.blend$")
     static func esCopia(_ archivo: String, de toma: String) -> String? {
@@ -63,18 +95,35 @@ enum Buscar {
         return ""
     }
 
+    static func textos(_ tipo: String, _ variante: String?) -> (String, String) {
+        if let v = variante {
+            if v == "sin guardar" { return ("Cambios sin guardar", "rivet los guardó aparte cuando se cerró sin que guardaras") }
+            if v == "rescate" { return ("Rescate", "Lo que rivet rescató cuando Studio se cerró o se trabó") }
+            return ("Rescate de las \(v.dropFirst(8).replacingOccurrences(of: ".", with: ":"))", "Lo que rivet rescató cuando Studio se cerró o se trabó")
+        }
+        switch tipo {
+        case "guardado": return ("Guardaste en rivet", "Como estaba cuando le diste Guardar")
+        case "automatica": return ("Copia automática de rivet", "rivet la hace solo cada pocos minutos")
+        case "critica": return ("Rescate de rivet", "Studio se cerró, se trabó o cerraste sin guardar")
+        case "blend": return ("Guardado en Blender", "Tu .blend tal como está guardado")
+        case "blend1": return ("Guardado anterior de Blender", "Blender guarda el de antes cada vez que guardas")
+        case "antes": return ("Copia de antes de recuperar", "Lo que había antes de que eligieras otra versión")
+        case "singuardar": return ("Cambios sin guardar de Blender", "Lo que Blender tenía sin guardar al recuperar")
+        default: return ("Copia de Blender", "Blender la guardó al cambiar de archivo")
+        }
+    }
+
     static func todo() -> [TomaR] {
         var m: [String: TomaR] = [:]
-        func agregar(_ lugar: String, _ toma: String, _ v: Version) {
-            let k = lugar + "/" + toma
-            if m[k] == nil { m[k] = TomaR(id: k, lugar: lugar, lugarNombre: nombreLugar(lugar), nombre: toma, versiones: []) }
-            m[k]!.versiones.append(v)
+        func agregar(_ lugar: String, _ toma: String, fuente: Version.Fuente, tipo: String, fecha: Date, archivo: URL,
+                     ruta: String? = nil, blend: URL? = nil, esActual: Bool = false) {
+            let (b, variante) = base(toma)
+            let k = lugar + "/" + b
+            if m[k] == nil { m[k] = TomaR(id: k, lugar: lugar, lugarNombre: nombreLugar(lugar), nombre: b, versiones: []) }
+            let tx = textos(tipo, variante)
+            m[k]!.versiones.append(Version(id: archivo.path, fuente: fuente, tipo: tipo, variante: variante, titulo: tx.0, detalle: tx.1,
+                                           fecha: fecha, archivo: archivo, ruta: ruta, blend: blend, esActual: esActual))
         }
-        let textos: [String: (String, String)] = [
-            "guardado": ("Guardaste en rivet", "Como estaba cuando le diste Guardar"),
-            "automatica": ("Copia automática de rivet", "rivet la hace solo cada pocos minutos"),
-            "critica": ("Rescate de rivet", "Studio se cerró, se trabó o cerraste sin guardar"),
-        ]
         for lugar in dirs(RESPALDOS) {
             let bl = RESPALDOS.appendingPathComponent(lugar)
             for toma in dirs(bl) {
@@ -84,10 +133,8 @@ enum Buscar {
                     let c = bt.appendingPathComponent(t.carpeta)
                     for x in archivos(c, ".json") {
                         let u = c.appendingPathComponent(x)
-                        let tx = textos[t.clave] ?? ("Respaldo de rivet", "")
-                        agregar(lugar, toma, Version(id: "r:" + u.path, fuente: .rivet, titulo: tx.0, detalle: tx.1,
-                                                     fecha: fFecha.date(from: String(x.prefix(19))) ?? mod(u), archivo: u,
-                                                     ruta: "\(lugar)/\(toma)/\(t.carpeta)/\(x)", blend: nil, esActual: false))
+                        agregar(lugar, toma, fuente: .rivet, tipo: t.clave, fecha: fFecha.date(from: String(x.prefix(19))) ?? mod(u),
+                                archivo: u, ruta: "\(lugar)/\(toma)/\(t.carpeta)/\(x)")
                     }
                 }
             }
@@ -99,32 +146,36 @@ enum Buscar {
             for x in archivos(bl, ".blend") {
                 let toma = String(x.dropLast(6))
                 let b = bl.appendingPathComponent(x)
-                agregar(lugar, toma, Version(id: "b:" + b.path, fuente: .blender, titulo: "Guardado en Blender",
-                                             detalle: "Tu .blend tal como está guardado", fecha: mod(b), archivo: b,
-                                             ruta: nil, blend: b, esActual: true))
+                agregar(lugar, toma, fuente: .blender, tipo: "blend", fecha: mod(b), archivo: b, blend: b, esActual: true)
                 let b1 = bl.appendingPathComponent(x + "1")
-                if fm.fileExists(atPath: b1.path) {
-                    agregar(lugar, toma, Version(id: "b:" + b1.path, fuente: .blender, titulo: "Guardado anterior de Blender",
-                                                 detalle: "Blender guarda el de antes cada vez que guardas", fecha: mod(b1), archivo: b1,
-                                                 ruta: nil, blend: b, esActual: false))
-                }
+                if fm.fileExists(atPath: b1.path) { agregar(lugar, toma, fuente: .blender, tipo: "blend1", fecha: mod(b1), archivo: b1, blend: b) }
                 for c in listaCopias {
                     guard let tipo = esCopia(c, de: toma) else { continue }
                     let u = copias.appendingPathComponent(c)
-                    let (ti, de): (String, String) = tipo == "antes de recuperar"
-                        ? ("Copia de antes de recuperar", "Lo que había antes de que eligieras otra versión")
-                        : (tipo == "sin guardar" ? ("Copia sin guardar de Blender", "Lo que Blender tenía sin guardar al recuperar")
-                                                 : ("Copia de Blender", "Blender la guardó al cambiar de archivo"))
-                    agregar(lugar, toma, Version(id: "b:" + u.path, fuente: .blender, titulo: ti, detalle: de, fecha: mod(u),
-                                                 archivo: u, ruta: nil, blend: b, esActual: false))
+                    agregar(lugar, toma, fuente: .blender, tipo: tipo == "antes de recuperar" ? "antes" : (tipo == "sin guardar" ? "singuardar" : "copia"),
+                            fecha: mod(u), archivo: u, blend: b)
                 }
             }
         }
+        // a qué carpeta va cada versión. Urgente = trabajo que no alcanzaste a guardar y que es más nuevo que lo
+        // último que guardaste (si guardaste después, ya no urge y se va con las automáticas)
         return m.values.map { t -> TomaR in
             var t = t
+            let ultRivet = t.versiones.filter { $0.fuente == .rivet && $0.tipo == "guardado" && $0.variante == nil }.map(\.fecha).max() ?? .distantPast
+            let ultBlender = t.versiones.filter { $0.esActual }.map(\.fecha).max() ?? .distantPast
+            t.versiones.sort { $0.fecha > $1.fecha }
+            var visto = Set<String>() // de cada rescate (o copia sin guardar) urge solo la más nueva; las demás, a automáticas
+            for i in t.versiones.indices {
+                let v = t.versiones[i]
+                let rescate = v.fuente == .rivet && (v.tipo == "critica" || v.variante != nil)
+                if rescate && v.fecha > ultRivet.addingTimeInterval(5) && visto.insert(v.variante ?? "critica").inserted { t.versiones[i].grupo = .urgente }
+                else if v.tipo == "singuardar" && v.fecha > ultBlender { t.versiones[i].grupo = .urgente }
+                else if (v.tipo == "guardado" && v.variante == nil) || v.tipo == "blend" || v.tipo == "blend1" { t.versiones[i].grupo = .guardado }
+                else { t.versiones[i].grupo = .automatico }
+            }
             t.versiones.sort { $0.fecha > $1.fecha }
             return t
-        }.sorted { $0.ultima > $1.ultima }
+        }.sorted { ($0.urgentes.isEmpty ? 1 : 0, -$0.ultima.timeIntervalSince1970) < ($1.urgentes.isEmpty ? 1 : 0, -$1.ultima.timeIntervalSince1970) }
     }
 }
 
@@ -217,7 +268,7 @@ final class Modelo: ObservableObject {
     @Published var elegida: String?
     @Published var confirmar: Version?
     @Published var listo: (titulo: String, texto: String, bien: Bool)?
-    @Published var abiertos: Set<String> = [] // grupos de copias automáticas que abriste
+    @Published var abiertas: Set<String> = ["guardado"] // carpetas abiertas (Copias automáticas empieza cerrada)
 
     var toma: TomaR? { tomas.first { $0.id == elegida } }
 
@@ -233,11 +284,11 @@ final class Modelo: ObservableObject {
             if v.fuente == .rivet {
                 try Usar.enRivet(v, lugar: t.lugar)
                 listo = ("Listo: regresa a Roblox Studio",
-                         "rivet abre la versión de las \(Texto.hora(v.fecha)) como una toma nueva en cuanto vuelvas a Studio. Tu toma de ahora no se tocó. Si es la buena, guárdala en rivet.", true)
+                         "rivet abre «\(v.titulo)» de las \(Texto.hora(v.fecha)) como una toma nueva en cuanto vuelvas a Studio. Tu toma de ahora no se tocó. Si es la buena, guárdala en rivet.", true)
             } else {
-                let copia = try Usar.enBlender(v, toma: t.nombre)
+                let copia = try Usar.enBlender(v, toma: (v.blend?.deletingPathExtension().lastPathComponent) ?? t.nombre)
                 listo = (v.esActual ? "Listo: Blender recarga lo guardado" : "Listo: Blender vuelve a la de las \(Texto.hora(v.fecha))",
-                         (copia != nil ? "Lo que había antes quedó como «Copia de antes de recuperar» (sale en esta lista). " : "")
+                         (copia != nil ? "Lo que había antes quedó como «Copia de antes de recuperar» (en Copias automáticas). " : "")
                          + "Si tienes la toma abierta en Blender, se recarga sola en unos segundos. Si rivet está en vivo la trae solo; si no, en rivet dale Traer de Blender.", true)
             }
         } catch {
@@ -252,7 +303,7 @@ struct VistaRecuperar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            lista.frame(width: 250)
+            lista.frame(width: 260)
             Rectangle().fill(Color.raya).frame(width: 0.5)
             detalle.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -260,18 +311,21 @@ struct VistaRecuperar: View {
         .overlay(confirmacion)
     }
 
-    // ------------------------------------------------ izquierda: las tomas
+    // ------------------------------------------------ izquierda: tus escenas, por juego
     var lista: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Recuperar trabajo").font(.system(size: 17, weight: .bold))
-                Text("Todas las versiones de tus tomas, de rivet y de Blender").font(.system(size: 11)).foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text("Elige una escena para ver sus versiones").font(.system(size: 11)).foregroundColor(.secondary)
             }
-            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 12)
+            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 10)
             Desplazable {
-                VStack(spacing: 2) {
-                    ForEach(m.tomas) { t in filaToma(t) }
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(lugares(), id: \.0) { l in
+                        Text(l.0.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary)
+                            .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 2)
+                        ForEach(l.1) { t in filaToma(t) }
+                    }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 12)
             }
@@ -279,15 +333,27 @@ struct VistaRecuperar: View {
         .background(Color.primary.opacity(0.03))
     }
 
+    func lugares() -> [(String, [TomaR])] {
+        var out: [(String, [TomaR])] = []
+        for t in m.tomas {
+            if let i = out.firstIndex(where: { $0.0 == t.lugarNombre }) { out[i].1.append(t) } else { out.append((t.lugarNombre, [t])) }
+        }
+        return out
+    }
+
     func filaToma(_ t: TomaR) -> some View {
         let sel = t.id == m.elegida
+        let urg = t.urgentes.count
         return HStack(spacing: 10) {
             Image(systemName: "film.stack").font(.system(size: 14)).foregroundColor(sel ? .tintaAmbar : .secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.nombre).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Text("\(t.lugarNombre) · \(Texto.hace(t.ultima))").font(.system(size: 11)).foregroundColor(sel ? .tintaAmbar.opacity(0.8) : .secondary).lineLimit(1)
+                Text(urg > 0 ? (urg == 1 ? "Hay 1 rescate por recuperar" : "Hay \(urg) rescates por recuperar") : Texto.hace(t.ultima))
+                    .font(.system(size: 11, weight: urg > 0 ? .medium : .regular))
+                    .foregroundColor(urg > 0 ? .naranjaBlender : (sel ? .tintaAmbar.opacity(0.8) : .secondary)).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if urg > 0 { Circle().fill(Color.naranjaBlender).frame(width: 8, height: 8) }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 8).fill(sel ? Color.ambar.opacity(0.35) : Color.clear))
@@ -295,32 +361,25 @@ struct VistaRecuperar: View {
         .onTapGesture { m.elegida = t.id; m.listo = nil }
     }
 
-    // ------------------------------------------------ derecha: sus versiones
+    // ------------------------------------------------ derecha: la escena
     @ViewBuilder var detalle: some View {
         if let t = m.toma {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(t.nombre).font(.system(size: 20, weight: .bold)).lineLimit(1)
-                    Text("\(t.lugarNombre) · \(t.versiones.count) versiones guardadas").font(.system(size: 12)).foregroundColor(.secondary)
+                    Text("\(t.lugarNombre) · \(t.versiones.count) versiones · nada se borra: lo de ahora se guarda antes de cambiarlo")
+                        .font(.system(size: 12)).foregroundColor(.secondary).lineLimit(1)
                 }
-                .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 12)
-                if let l = m.listo { aviso(l) } else { ayuda }
+                .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 10)
+                if let l = m.listo { aviso(l) }
                 Desplazable {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(dias(t.versiones), id: \.0) { d in
-                            Text(d.0).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary)
-                                .padding(.top, 10).padding(.leading, 4)
-                            ForEach(grupos(d.1), id: \.id) { g in
-                                if g.versiones.count < 3 || m.abiertos.contains(g.id) {
-                                    ForEach(g.versiones) { v in filaVersion(v) }
-                                } else {
-                                    filaVersion(g.versiones[0])
-                                    filaMas(g)
-                                }
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !t.urgentes.isEmpty { urgentes(t.urgentes) }
+                        carpeta("auto", "Copias automáticas", "clock.arrow.circlepath",
+                                "rivet y Blender las hacen solos mientras trabajas", t.automaticos)
+                        carpeta("guardado", "Guardados", "tray.full", "Cuando le diste Guardar en rivet o en Blender", t.guardados)
                     }
-                    .padding(.horizontal, 22).padding(.bottom, 18)
+                    .padding(.horizontal, 22).padding(.top, 4).padding(.bottom, 18)
                 }
             }
         } else {
@@ -333,6 +392,53 @@ struct VistaRecuperar: View {
         }
     }
 
+    // lo urgente: trabajo que no alcanzaste a guardar, más nuevo que lo último que guardaste
+    func urgentes(_ vs: [Version]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.naranjaBlender)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Por recuperar").font(.system(size: 14, weight: .bold))
+                    Text("Trabajo que no alcanzaste a guardar. Es más nuevo que lo último que guardaste.")
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                }
+            }
+            ForEach(vs) { v in filaVersion(v, resaltar: true) }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.naranjaBlender.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.naranjaBlender.opacity(0.35), lineWidth: 1))
+    }
+
+    // una mini carpeta que se abre y se cierra
+    func carpeta(_ id: String, _ titulo: String, _ icono: String, _ sub: String, _ vs: [Version]) -> some View {
+        let abierta = m.abiertas.contains(id)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Image(systemName: abierta ? "chevron.down" : "chevron.right").font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.secondary).frame(width: 12)
+                Image(systemName: icono).font(.system(size: 15)).foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(titulo).font(.system(size: 14, weight: .bold))
+                    Text(sub).font(.system(size: 11)).foregroundColor(.secondary)
+                }
+                Spacer()
+                Text(vs.isEmpty ? "ninguna" : "\(vs.count) · la última \(Texto.hace(vs[0].fecha))")
+                    .font(.system(size: 11)).foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
+            .contentShape(Rectangle())
+            .onTapGesture { if abierta { m.abiertas.remove(id) } else { m.abiertas.insert(id) } }
+            if abierta {
+                ForEach(dias(vs), id: \.0) { d in
+                    Text(d.0).font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary).padding(.top, 4).padding(.leading, 26)
+                    ForEach(d.1) { v in filaVersion(v, resaltar: false).padding(.leading, 22) }
+                }
+            }
+        }
+    }
+
     func dias(_ vs: [Version]) -> [(String, [Version])] {
         var out: [(String, [Version])] = []
         for v in vs {
@@ -340,52 +446,6 @@ struct VistaRecuperar: View {
             if out.last?.0 == d { out[out.count - 1].1.append(v) } else { out.append((d, [v])) }
         }
         return out
-    }
-
-    // las copias automáticas seguidas se juntan (son muchas y casi iguales): se ve la más nueva y "N más"
-    struct Grupo { let id: String; let versiones: [Version] }
-    func grupos(_ vs: [Version]) -> [Grupo] {
-        var out: [Grupo] = []
-        var run: [Version] = []
-        func cerrar() { if !run.isEmpty { out.append(Grupo(id: run[0].id, versiones: run)); run = [] } }
-        for v in vs {
-            if v.titulo.hasPrefix("Copia automática") { run.append(v) } else { cerrar(); out.append(Grupo(id: v.id, versiones: [v])) }
-        }
-        cerrar()
-        return out
-    }
-    func filaMas(_ g: Grupo) -> some View {
-        let n = g.versiones.count - 1
-        return HStack(spacing: 6) {
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-            Text("\(n) copias automáticas más, de las \(Texto.hora(g.versiones.last!.fecha)) a las \(Texto.hora(g.versiones[1].fecha))")
-                .font(.system(size: 11, weight: .medium))
-            Spacer()
-        }
-        .foregroundColor(.secondary)
-        .padding(.horizontal, 14).padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture { m.abiertos.insert(g.id) }
-    }
-
-    var ayuda: some View {
-        HStack(alignment: .top, spacing: 14) {
-            paso("1", "Busca la hora en que tu animación estaba bien")
-            paso("2", "Dale Usar esta. Nada se borra: lo de ahora se guarda antes")
-            paso("3", "Regresa a rivet o a Blender: ahí aparece sola")
-        }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.ambar.opacity(0.12)))
-        .padding(.horizontal, 22).padding(.bottom, 4)
-    }
-
-    func paso(_ n: String, _ s: String) -> some View {
-        HStack(alignment: .top, spacing: 7) {
-            Text(n).font(.system(size: 11, weight: .bold)).foregroundColor(.tintaAmbar)
-                .frame(width: 18, height: 18).background(Circle().fill(Color.ambar))
-            Text(s).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     func aviso(_ l: (titulo: String, texto: String, bien: Bool)) -> some View {
@@ -401,7 +461,7 @@ struct VistaRecuperar: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill((l.bien ? Color.green : Color.orange).opacity(0.12)))
-        .padding(.horizontal, 22).padding(.bottom, 4)
+        .padding(.horizontal, 22).padding(.bottom, 6)
     }
 
     func icono(_ v: Version) -> some View {
@@ -413,7 +473,7 @@ struct VistaRecuperar: View {
         .frame(width: 32, height: 32)
     }
 
-    func filaVersion(_ v: Version) -> some View {
+    func filaVersion(_ v: Version, resaltar: Bool) -> some View {
         HStack(spacing: 12) {
             icono(v)
             VStack(alignment: .leading, spacing: 2) {
@@ -429,9 +489,9 @@ struct VistaRecuperar: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(Texto.hora(v.fecha)).font(.system(size: 13, weight: .medium)).monospacedDigit()
-                Text(Texto.hace(v.fecha)).font(.system(size: 10)).foregroundColor(.secondary)
+                Text(Texto.dia(v.fecha) == "Hoy" ? Texto.hace(v.fecha) : Texto.dia(v.fecha)).font(.system(size: 10)).foregroundColor(.secondary)
             }
-            Button(v.esActual ? "Recargar" : "Usar esta") { m.listo = nil; m.confirmar = v }.buttonStyle(EstiloBoton())
+            Button(v.esActual ? "Recargar" : "Usar esta") { m.listo = nil; m.confirmar = v }.buttonStyle(EstiloBoton(principal: resaltar))
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.tarjeta))
@@ -472,12 +532,12 @@ struct VistaRecuperar: View {
     }
     func textoConfirmar(_ v: Version) -> String {
         if v.fuente == .rivet {
-            return "rivet la abre como una toma nueva («\(m.toma?.nombre ?? "toma") (\(v.titulo.contains("Rescate") ? "emergencia" : (v.titulo.contains("automática") ? "automática" : "guardado")) …)»). Tu toma de ahora no se toca ni se borra.\n\nDespués de darle aquí, regresa a Roblox Studio: rivet la abre solo."
+            return "rivet la abre como una toma nueva, junto a «\(m.toma?.nombre ?? "tu toma")». Tu toma de ahora no se toca ni se borra.\n\nDespués de darle aquí, regresa a Roblox Studio: rivet la abre solo."
         }
         if v.esActual {
             return "Blender vuelve a lo que guardaste a las \(Texto.hora(v.fecha)). Si tenía cambios sin guardar, primero los guarda como copia, por si acaso."
         }
-        return "Tu .blend de ahora se guarda primero como copia (sale en esta lista como «Copia de antes de recuperar»), así que siempre puedes regresar.\n\nSi Blender tiene la toma abierta, se recarga solo en unos segundos. Si rivet está en vivo, lo trae solo; si no, en rivet dale Traer de Blender."
+        return "Tu .blend de ahora se guarda primero como copia (en Copias automáticas, como «Copia de antes de recuperar»), así que siempre puedes regresar.\n\nSi Blender tiene la toma abierta, se recarga solo en unos segundos. Si rivet está en vivo, lo trae solo; si no, en rivet dale Traer de Blender."
     }
 }
 
@@ -521,8 +581,11 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
     MODO_FOTO = true
     let m = Modelo()
     m.cargar()
+    if let n = ProcessInfo.processInfo.environment["RIVET_FOTO_TOMA"], let t = m.tomas.first(where: { $0.nombre == n }) { m.elegida = t.id }
+    if ProcessInfo.processInfo.environment["RIVET_FOTO_AUTO"] != nil { m.abiertas.insert("auto") }
     if let c = confirmar, c == "rivet" || c == "blender", let t = m.toma {
         m.confirmar = t.versiones.first { c == "rivet" ? $0.fuente == .rivet : ($0.fuente == .blender && !$0.esActual) }
+        m.abiertas.insert("auto")
     }
     if let c = confirmar, c.hasPrefix("usar:") {
         // prueba: usa de verdad la versión cuyo archivo termina así (en la carpeta de pruebas) y dice qué pasó
