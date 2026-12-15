@@ -1418,6 +1418,13 @@ def mostrar_todas_las_partes():
     """Como en rivet: la línea de tiempo enseña todas las partes, no solo lo que tienes seleccionado.
     Solo cuando llega una toma (si lo vuelves a prender en medio, se respeta)."""
     try:
+        # la línea de tiempo (Timeline) de Blender 5 usa un ajuste de la escena, no el del editor
+        sc = bpy.context.scene
+        if getattr(sc, "show_keys_from_selected_only", False):
+            sc.show_keys_from_selected_only = False
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         for w in bpy.context.window_manager.windows:
             for ar in w.screen.areas:
                 if ar.type in ("DOPESHEET_EDITOR", "GRAPH_EDITOR"):
