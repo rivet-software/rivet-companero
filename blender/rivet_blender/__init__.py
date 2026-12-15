@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 11, 25),
+    "version": (1, 11, 26),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -332,7 +332,7 @@ class RIVET_PT_panel(bpy.types.Panel):
         if ob is not None and ob.type == "ARMATURE" and animacion.tiene_ik(ob):
             L.separator()
             si = animacion.ik_prendido(ob)
-            if animacion.es_r15(ob):
+            if ob.get("rivet_ik_r15"):
                 # el mismo botón que en rivet (Pose › Pies fijos): prendido = IK de piernas
                 L.operator("rivet.ik", text=T("Pies fijos al mover el cuerpo"), icon="CHECKBOX_HLT" if si else "CHECKBOX_DEHLT", depress=si).si = not si
             else:
