@@ -3,11 +3,11 @@
 # Revisa que haga su trabajo y que rechace todo lo que no debe. Sale con error si algo falla.
 set -u
 CARPETA="$1"
-U=http://127.0.0.1:34873
+U=http://127.0.0.1:${RIVET_PRUEBA_PUERTO:-34873}
 PY=$(command -v python3 || command -v python)
 # esperar a que el compañero esté listo (hasta 20 s)
 for i in $(seq 1 40); do
-  [ -f "$CARPETA/.companero.json" ] && curl -s -m 2 -o /dev/null http://127.0.0.1:34873/hola && break
+  [ -f "$CARPETA/.companero.json" ] && curl -s -m 2 -o /dev/null $U/hola && break
   sleep 0.5
 done
 C=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['codigo'])" "$CARPETA/.companero.json")
@@ -69,6 +69,12 @@ espera "los viejos se acomodaron"     'vieja/Automáticos/2020-01-01 10.00.00.00
 espera "viejo sin tipo = guardado"    'vieja/Guardados/2020-01-01 09.00.00.000.json' "$LX"
 espera "traer sin subcarpeta: no"     '"ok": *false' "$(pide -H "$K" -d '{"ruta":"x/muchas/2020.json"}' $U/traer)"
 espera "traer subcarpeta inventada"   '"ok": *false' "$(pide -H "$K" -d '{"ruta":"x/muchas/Otra/a.json"}' $U/traer)"
+
+# probar muchos códigos: después de 5 malos hay que esperar, aunque el siguiente sea el bueno
+for i in 1 2 3 4 5; do pide -H 'X-Rivet-Codigo: 11111'$i $U/hola >/dev/null; done
+espera "muchos códigos malos: espera"  '"espera"'    "$(pide -H "$K" $U/hola)"
+sleep 2.5
+espera "después de esperar: entra"     '"ok": *true' "$(pide -H "$K" $U/hola)"
 
 rm -rf "$TMP"
 echo

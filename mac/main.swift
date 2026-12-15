@@ -121,11 +121,25 @@ func responder(_ c: NWConnection, _ codigo: Int, _ datos: [String: Any]) {
     c.send(content: todo, completion: .contentProcessed { _ in c.cancel() })
 }
 
+// códigos malos: los primeros 5 pasan (te equivocaste al escribirlo); después, cada uno hace esperar el doble
+// (1 s, 2 s, 4 s… hasta 1 minuto) y mientras tanto no se acepta ninguno. Así nadie puede probar el millón de códigos.
+let candado = NSLock()
+var codigosMalos = 0
+var esperarHasta = Date.distantPast
+
 func permitido(_ p: Peticion) -> String? {
     let host = (p.cabeceras["host"] ?? "").lowercased()
     if host != "127.0.0.1:\(PUERTO)" && host != "localhost:\(PUERTO)" { return "host" }
     if p.cabeceras["origin"] != nil || p.cabeceras["sec-fetch-mode"] != nil || p.cabeceras["sec-fetch-site"] != nil { return "navegador" }
-    if !igualesSeguro(p.cabeceras["x-rivet-codigo"] ?? "", CODIGO) { return "codigo" }
+    guard let cod = p.cabeceras["x-rivet-codigo"] else { return "codigo" }
+    candado.lock(); defer { candado.unlock() }
+    if Date() < esperarHasta { return "espera" }
+    if !igualesSeguro(cod, CODIGO) {
+        codigosMalos += 1
+        if codigosMalos >= 5 { esperarHasta = Date().addingTimeInterval(min(pow(2, Double(codigosMalos - 5)), 60)) }
+        return "codigo"
+    }
+    codigosMalos = 0
     return nil
 }
 

@@ -188,10 +188,24 @@ static partial class Companero
         if (host != "127.0.0.1:" + PUERTO && host != "localhost:" + PUERTO) return "host";
         if (p.Cabeceras.ContainsKey("origin") || p.Cabeceras.ContainsKey("sec-fetch-mode") || p.Cabeceras.ContainsKey("sec-fetch-site")) return "navegador";
         string cod;
-        p.Cabeceras.TryGetValue("x-rivet-codigo", out cod);
-        if (!IgualesSeguro(cod ?? "", CODIGO)) return "codigo";
+        if (!p.Cabeceras.TryGetValue("x-rivet-codigo", out cod) || cod == null) return "codigo";
+        // códigos malos: los primeros 5 pasan; después cada uno hace esperar el doble (1 s, 2 s… hasta 1 minuto)
+        lock (candado)
+        {
+            if (DateTime.UtcNow < esperarHasta) return "espera";
+            if (!IgualesSeguro(cod, CODIGO))
+            {
+                codigosMalos++;
+                if (codigosMalos >= 5) esperarHasta = DateTime.UtcNow.AddSeconds(Math.Min(Math.Pow(2, codigosMalos - 5), 60));
+                return "codigo";
+            }
+            codigosMalos = 0;
+        }
         return null;
     }
+    static readonly object candado = new object();
+    static int codigosMalos = 0;
+    static DateTime esperarHasta = DateTime.MinValue;
 
     static void Atender(Peticion p, Stream s)
     {

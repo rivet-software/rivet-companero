@@ -134,7 +134,8 @@ def _atender(s, f):
         except ValueError:
             m = {}
         c = str(m.get("codigo") or "")
-        if m.get("tipo") != "hola" or not estado["codigo"] or not hmac.compare_digest(c.encode(), estado["codigo"].encode()):
+        from . import servidor
+        if m.get("tipo") != "hola" or servidor.revisar_codigo(c) is not None:
             _anotar(T("conexión directa: el código no coincide"))
             s.sendall(_marco(8, struct.pack("!H", 1008)))
             return

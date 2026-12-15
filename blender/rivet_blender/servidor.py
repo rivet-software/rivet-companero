@@ -89,10 +89,10 @@ class Manejador(BaseHTTPRequestHandler):
     def permitido(self):
         if self.headers.get("Origin"):
             return "navegador"
-        c = self.headers.get("X-Rivet-Codigo") or ""
-        if not estado["codigo"] or not hmac.compare_digest(c.encode(), estado["codigo"].encode()):
+        c = self.headers.get("X-Rivet-Codigo")
+        if c is None:
             return "codigo"
-        return None
+        return revisar_codigo(c)
 
     def atender(self, cuerpo):
         motivo = self.permitido()
@@ -136,6 +136,24 @@ class Manejador(BaseHTTPRequestHandler):
         if cuerpo == []:
             cuerpo = {}
         self.atender(cuerpo)
+
+
+_malos = {"n": 0, "hasta": 0.0, "candado": threading.Lock()}
+
+
+def revisar_codigo(c):
+    """None si el código está bien. Los primeros 5 malos pasan; después cada uno hace esperar el doble (1 s, 2 s…
+    hasta 1 minuto) y mientras tanto no se acepta ninguno: nadie puede probar el millón de códigos."""
+    with _malos["candado"]:
+        if time.monotonic() < _malos["hasta"]:
+            return "espera"
+        if not estado["codigo"] or not hmac.compare_digest(str(c).encode(), estado["codigo"].encode()):
+            _malos["n"] += 1
+            if _malos["n"] >= 5:
+                _malos["hasta"] = time.monotonic() + min(2 ** (_malos["n"] - 5), 60)
+            return "codigo"
+        _malos["n"] = 0
+    return None
 
 
 def codigo_nuevo():

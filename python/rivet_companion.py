@@ -9,7 +9,7 @@
 #   · Solo lee y escribe dentro de su carpeta (Documentos/rivet). No corre comandos.
 #
 # Cómo se usa: python3 rivet_companero.py   (déjalo abierto mientras usas rivet; Ctrl+C lo cierra)
-import json, os, re, secrets, sys, time
+import json, os, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VERSION = "3"
@@ -85,6 +85,8 @@ def cargar_codigo():
 
 
 CODIGO = cargar_codigo()
+CANDADO = threading.Lock()
+MALOS = {"n": 0, "hasta": 0.0}
 
 
 class Manejador(BaseHTTPRequestHandler):
@@ -109,9 +111,20 @@ class Manejador(BaseHTTPRequestHandler):
         # 2. los navegadores siempre mandan Origin o Sec-Fetch-*; Roblox Studio no. Una página web no entra.
         if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Mode") or self.headers.get("Sec-Fetch-Site"):
             return False, "navegador"
-        # 3. el código de emparejamiento
-        if not secrets.compare_digest(self.headers.get("X-Rivet-Codigo") or "", CODIGO):
+        # 3. el código de emparejamiento. Los primeros 5 malos pasan; después cada uno hace esperar el doble
+        #    (1 s, 2 s, 4 s… hasta 1 minuto) y mientras tanto no se acepta ninguno: nadie puede probarlos todos.
+        cod = self.headers.get("X-Rivet-Codigo")
+        if cod is None:
             return False, "codigo"
+        with CANDADO:
+            if time.monotonic() < MALOS["hasta"]:
+                return False, "espera"
+            if not secrets.compare_digest(cod, CODIGO):
+                MALOS["n"] += 1
+                if MALOS["n"] >= 5:
+                    MALOS["hasta"] = time.monotonic() + min(2 ** (MALOS["n"] - 5), 60)
+                return False, "codigo"
+            MALOS["n"] = 0
         return True, None
 
     def leer(self):
