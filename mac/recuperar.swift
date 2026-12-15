@@ -28,6 +28,12 @@ struct Version: Identifiable {
     var grupo: Grupo = .automatico
     var ignorado = false
     // lo que se puede descartar: un rescate o una copia "sin guardar" (nunca tu guardado ni el .blend de ahora)
+    // de qué rescate es (para tratar juntas sus copias): el de un choque de rivet, el de una variante, o el "sin guardar" de Blender
+    var claveRescate: String? {
+        if fuente == .rivet && (tipo == "critica" || variante != nil) { return "r:" + (variante ?? "critica") }
+        if tipo == "singuardar" { return "b:singuardar" }
+        return nil
+    }
     var descartable: Bool { !esActual && (tipo == "critica" || variante != nil || tipo == "singuardar") }
 }
 
@@ -322,7 +328,11 @@ final class Modelo: ObservableObject {
         guard v.descartable else { return }
         do {
             try fm.trashItem(at: v.archivo, resultingItemURL: nil)
-            Ignorados.poner([], true)
+            // las copias más viejas del mismo rescate no deben "subir" a Por recuperar en su lugar:
+            // se quedan guardadas pero ignoradas (en Copias automáticas)
+            let k = v.claveRescate
+            let hermanos = (toma?.versiones ?? []).filter { $0.id != v.id && k != nil && $0.claveRescate == k && $0.fecha <= v.fecha }
+            Ignorados.poner(hermanos.map(\.id), true)
             listo = ("Listo: se fue a la Papelera", "«\(v.titulo)» de las \(Texto.hora(v.fecha)) está en la Papelera de tu Mac. Si te equivocaste, sácalo de ahí con «Devolver» y vuelve a salir aquí.", true)
         } catch {
             listo = ("No se pudo", "No pude mandarlo a la Papelera: \(error.localizedDescription)", false)
