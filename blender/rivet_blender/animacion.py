@@ -1060,6 +1060,18 @@ def recibir_r6(a, col, vivo, toma, res):
         ctrl[r6ik.CTRL[p]] = fr[p]
     parte = {r6ik.MASTER: "raiz"}
     parte.update({r6ik.CTRL[p]: p for p in r6ik.PARTES})
+    # la cadera movida (el muslo, UpperLeg) de rivet 0.505+: solo las piernas que la usan llevan claves del muslo
+    caderas = {}
+    for h in a["huesos"]:
+        for q in (h.get("placas") or []):
+            if len(q) >= 16 and abs(q[13]) + abs(q[14]) + abs(q[15]) > 1e-6:
+                caderas[(h["n"], q[0])] = tuple(round(x, 5) for x in q[13:16])
+    con_cadera = {p for (p, f) in caderas}
+    for p in con_cadera:
+        mu = r6ik.MUSLO.get(p)
+        if mu and mu in rig.pose.bones:
+            ctrl[mu] = fr[p]
+            parte[mu] = p
     todos = sorted(set().union(*ctrl.values()))
     sc = bpy.context.scene
     # se resuelve sin acción (para que las claves viejas no estorben) y luego se ponen las claves
@@ -1100,9 +1112,13 @@ def recibir_r6(a, col, vivo, toma, res):
         W, R = r6ik.partes_de_fuente(fu, d)
         corridas = tuple((p, placas[(p, f)]) for p in ("Left Leg", "Right Leg") if (p, f) in placas)
         giradas = tuple((p, giros_pl[(p, f)]) for p in ("Left Leg", "Right Leg") if (p, f) in giros_pl)
-        firma = (_firma_pose(W, R), corridas, giradas)
+        movidas = tuple((p, caderas.get((p, f))) for p in sorted(con_cadera))
+        firma = (_firma_pose(W, R), corridas, giradas, movidas)
         hecho = cache.get(firma)
         if hecho is None:
+            # primero el muslo (la cadera movida): el IK de la pierna sale de ahí
+            for p, c in movidas:
+                r6ik.mover_cadera(rig, p, R, c)
             r6ik.acomodar(rig, W, R)
             for p, g9 in giradas:
                 r6ik.girar_placa(rig, p, W, R, Matrix((g9[0:3], g9[3:6], g9[6:9])))
@@ -1233,8 +1249,9 @@ def traer_r6(rig, hornear=False):
             if f not in porParte.get(p, ()):
                 continue
             dlt = _falta_placa(rig, p, R) or (0.0, 0.0, 0.0)
-            g = r6ik.giro_placa(rig, p, R)
-            placas.setdefault(p, []).append([f, dlt[0], dlt[1], dlt[2]] + ([x for fila in g for x in fila] if g else []))
+            g = r6ik.giro_placa(rig, p, R) or [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+            cad = r6ik.cadera_de(rig, p, R) or [0.0, 0.0, 0.0]
+            placas.setdefault(p, []).append([f, dlt[0], dlt[1], dlt[2]] + [x for fila in g for x in fila] + cad)
         for p, fr in porParte.items():
             if f not in fr:
                 continue

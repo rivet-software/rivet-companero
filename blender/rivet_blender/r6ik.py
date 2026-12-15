@@ -405,6 +405,41 @@ def giro_placa(rig, p, R):
     return [[round(g[i][j], 6) for j in range(3)] for i in range(3)]
 
 
+def _base_muslo(pmu):
+    """Dónde y cómo queda el muslo con su location en cero (espacio del Armature)."""
+    if pmu.parent is not None:
+        return pmu.parent.matrix @ pmu.parent.bone.matrix_local.inverted() @ pmu.bone.matrix_local
+    return pmu.bone.matrix_local
+
+
+def mover_cadera(rig, p, R, c):
+    """Mueve el muslo (UpperLeg) como la cadera movida de rivet. c: cuánto, en Roblox y en el espacio de la raíz
+    (None o ceros = en su lugar)."""
+    pmu = rig.pose.bones.get(MUSLO.get(p, ""))
+    if pmu is None:
+        return
+    vl = bpy.context.view_layer
+    pmu.location = (0.0, 0.0, 0.0)
+    vl.update()
+    if not c or abs(c[0]) + abs(c[1]) + abs(c[2]) < 1e-6:
+        return
+    dW = R.to_3x3().normalized() @ (K @ Vector(c))
+    d_arm = rig.matrix_world.inverted().to_3x3() @ dW
+    pmu.location = _base_muslo(pmu).to_3x3().normalized().inverted() @ d_arm
+    vl.update()
+
+
+def cadera_de(rig, p, R):
+    """Cuánto está movido el muslo (UpperLeg), como lo guarda rivet: Roblox, espacio de la raíz. None si nada."""
+    pmu = rig.pose.bones.get(MUSLO.get(p, ""))
+    if pmu is None or pmu.location.length < 1e-5:
+        return None
+    d_arm = _base_muslo(pmu).to_3x3().normalized() @ pmu.location
+    dW = rig.matrix_world.to_3x3() @ d_arm
+    c = K @ (R.to_3x3().normalized().inverted() @ dW)
+    return [round(c.x, 6), round(c.y, 6), round(c.z, 6)]
+
+
 # ---------------------------------------------------------------- del rig a rivet
 def giros(rig):
     """La raíz y el giro de cada articulación de Roblox (como matrix_basis de rivet) de lo que se ve ahorita."""

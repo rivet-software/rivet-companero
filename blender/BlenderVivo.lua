@@ -276,7 +276,9 @@ function BV.datos(t, op)
 									local g = typeof(k.pg) == "CFrame" and k.pg or CFrame.identity
 									local _, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22 = g:GetComponents()
 									placas = placas or {}
-									table.insert(placas, { k.f, d.X, d.Y, d.Z, r00, r01, r02, r10, r11, r12, r20, r21, r22 })
+									-- y la cadera movida (el muslo, UpperLeg de Blender), espacio del HumanoidRootPart
+									local c = typeof(k.pc) == "Vector3" and k.pc or Vector3.zero
+									table.insert(placas, { k.f, d.X, d.Y, d.Z, r00, r01, r02, r10, r11, r12, r20, r21, r22, c.X, c.Y, c.Z })
 								end
 							end
 						end
@@ -555,7 +557,7 @@ function BV.aplicar(t, d, op)
 			for _, x in ipairs(plan) do
 				local mo = not x.raiz and x.pista and TomaP.piernaDe and TomaP.piernaDe(x.pista)
 				if mo and x.pista.k then
-					local falta, giro = {}, {}
+					local falta, giro, cadera = {}, {}, {}
 					for _, q in ipairs((type(d.placas) == "table" and d.placas[mo.Part1.Name]) or {}) do
 						if type(q) == "table" and #q >= 4 then
 							local fq = math.round(q[1] * esc)
@@ -564,6 +566,7 @@ function BV.aplicar(t, d, op)
 								local okG, g = pcall(CFrame.new, 0, 0, 0, q[5], q[6], q[7], q[8], q[9], q[10], q[11], q[12], q[13])
 								if okG then giro[fq] = g.Rotation end
 							end
+							if #q >= 16 then cadera[fq] = Vector3.new(q[14], q[15], q[16]) end
 						end
 					end
 					for _, k in ipairs(x.pista.k) do
@@ -571,7 +574,7 @@ function BV.aplicar(t, d, op)
 							local okC, hcf, tcf = pcall(TomaP.cuerpoEn, x.pista, mo, k.f)
 							if okC and hcf and tcf then
 								local pieK = hcf:PointToObjectSpace(tcf * mo.C0 * k.v:Inverse() * Vector3.new(0, -mo.Part1.Size.Y / 2 + 0.1, 0))
-								x.pista:ponerPie(k.f, pieK + (falta[k.f] or Vector3.zero), giro[k.f])
+								x.pista:ponerPie(k.f, pieK + (falta[k.f] or Vector3.zero), giro[k.f], cadera[k.f])
 							end
 						end
 					end
