@@ -1212,9 +1212,18 @@ def traer_r6(rig, hornear=False):
     sc = bpy.context.scene
     f0 = sc.frame_current
     salida = {p: [] for p in porParte}
+    placas = {}
     for f in todos:
         sc.frame_set(f)
         R, B = r6ik.giros(rig)
+        # placas de los pies: si el pie no alcanza su IKTarget (cuelga arriba de él), va cuánto le falta, en el
+        # espacio de la raíz y en Roblox, para que en rivet la placa quede donde está en Blender
+        for p in ("Left Leg", "Right Leg"):
+            if f not in porParte.get(p, ()):
+                continue
+            dlt = _falta_placa(rig, p, R)
+            if dlt is not None:
+                placas.setdefault(p, []).append([f, dlt[0], dlt[1], dlt[2]])
         for p, fr in porParte.items():
             if f not in fr:
                 continue
@@ -1229,7 +1238,25 @@ def traer_r6(rig, hornear=False):
     act = rig.animation_data.action if rig.animation_data else None
     return {"raiz": raiz, "armadura": rig.name, "actor": rig.get("rivet_actor") or rig.name,
             "accion": act.name if act else "", "fps": sc.render.fps, "inicio": todos[0], "fin": todos[-1],
-            "huesos": {p: v for p, v in salida.items() if v}, "c1": c1_guardados(fu) if fu else {}}
+            "huesos": {p: v for p, v in salida.items() if v}, "c1": c1_guardados(fu) if fu else {},
+            "placas": placas}
+
+
+def _falta_placa(rig, p, R):
+    """Cuánto le falta al pie para llegar a su IKTarget (None si llega): de la punta de la espinilla a la placa."""
+    esp = rig.pose.bones.get({"Left Leg": "LeftLowerLeg", "Right Leg": "RightLowerLeg"}[p])
+    if esp is None:
+        return None
+    ik = next((c for c in esp.constraints if c.type == "IK" and c.subtarget), None)
+    pl = rig.pose.bones.get(ik.subtarget) if ik else None
+    if pl is None:
+        return None
+    Mw = rig.matrix_world
+    dW = (Mw @ pl.head) - (Mw @ esp.tail)
+    if dW.length < 0.08:  # (el IK de Blender deja ~0.05 aunque sí alcance)
+        return None
+    d = K @ (R.to_3x3().normalized().inverted() @ dW)
+    return (d.x, d.y, d.z)
 
 
 # ---------------------------------------------------------------- de regreso a rivet

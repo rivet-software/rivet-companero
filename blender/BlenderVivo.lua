@@ -546,6 +546,29 @@ function BV.aplicar(t, d, op)
 				end
 			end
 		end
+		-- placas de los pies (IK): cada clave de la pierna guarda su placa donde quedó en Blender
+		-- (el pie de la clave + lo que le faltaba para llegar al IKTarget, si colgaba)
+		local okT, TomaP = pcall(function() return require(script.Parent.Toma) end)
+		if okT and TomaP and TomaP.cuerpoEn then
+			for _, x in ipairs(plan) do
+				local mo = not x.raiz and x.pista and TomaP.piernaDe and TomaP.piernaDe(x.pista)
+				if mo and x.pista.k then
+					local falta = {}
+					for _, q in ipairs((type(d.placas) == "table" and d.placas[mo.Part1.Name]) or {}) do
+						if type(q) == "table" and #q >= 4 then falta[math.round(q[1] * esc)] = Vector3.new(q[2], q[3], q[4]) end
+					end
+					for _, k in ipairs(x.pista.k) do
+						if k.pie and k.pv == k.v and typeof(k.v) == "CFrame" then
+							local okC, hcf, tcf = pcall(TomaP.cuerpoEn, x.pista, mo, k.f)
+							if okC and hcf and tcf then
+								local pieK = hcf:PointToObjectSpace(tcf * mo.C0 * k.v:Inverse() * Vector3.new(0, -mo.Part1.Size.Y / 2 + 0.1, 0))
+								x.pista:ponerPie(k.f, pieK + (falta[k.f] or Vector3.zero))
+							end
+						end
+					end
+				end
+			end
+		end
 	end
 	if op.sinDeshacer or not Li.conDeshacer then hacer() else Li.conDeshacer("Traer de Blender", pistas, hacer) end
 	t.sucia = true
