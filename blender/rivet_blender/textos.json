@@ -887,5 +887,12 @@
   "fr": "Relie Blender à rivet, l’animateur de Roblox Studio",
   "it": "Collega Blender a rivet, l’animatore di Roblox Studio",
   "ru": "Связывает Blender с rivet — аниматором для Roblox Studio"
+ },
+ "Pies fijos al mover el cuerpo": {
+  "en": "Pinned feet when moving the body",
+  "pt": "Pés fixos ao mexer o corpo",
+  "fr": "Pieds fixés quand tu bouges le corps",
+  "it": "Piedi fissi quando muovi il corpo",
+  "ru": "Ноги закреплены при движении тела"
  }
 }

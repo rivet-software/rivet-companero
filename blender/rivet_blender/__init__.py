@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 11, 24),
+    "version": (1, 11, 25),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -332,8 +332,12 @@ class RIVET_PT_panel(bpy.types.Panel):
         if ob is not None and ob.type == "ARMATURE" and animacion.tiene_ik(ob):
             L.separator()
             si = animacion.ik_prendido(ob)
-            L.label(text=T("Piernas: los pies siguen a sus placas") if si else T("Piernas: se mueven solas (sin IK)"), icon="CON_KINEMATIC")
-            L.operator("rivet.ik", text=T("Apagar IK de piernas") if si else T("Prender IK de piernas"), icon="PAUSE" if si else "PLAY").si = not si
+            if animacion.es_r15(ob):
+                # el mismo botón que en rivet (Pose › Pies fijos): prendido = IK de piernas
+                L.operator("rivet.ik", text=T("Pies fijos al mover el cuerpo"), icon="CHECKBOX_HLT" if si else "CHECKBOX_DEHLT", depress=si).si = not si
+            else:
+                L.label(text=T("Piernas: los pies siguen a sus placas") if si else T("Piernas: se mueven solas (sin IK)"), icon="CON_KINEMATIC")
+                L.operator("rivet.ik", text=T("Apagar IK de piernas") if si else T("Prender IK de piernas"), icon="PAUSE" if si else "PLAY").si = not si
         L.separator()
         L.label(text=T("Ropa y texturas de tu personaje:"))
         L.operator("rivet.vestir", icon="MATCLOTH")

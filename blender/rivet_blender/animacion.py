@@ -110,12 +110,154 @@ def _esfera(rx, ry, rz, n=12):
     return v, f
 
 
+def _cabeza(rx, ry, h, lados=32, n=6):
+    """La cabeza de Roblox: un cilindro con los bordes de arriba y abajo redondos."""
+    rc = min(rx, ry, h / 2) * 0.45
+    perfil = [(0.0, -h / 2)]
+    for i in range(n + 1):  # borde de abajo
+        a = math.pi * 1.5 + (math.pi / 2) * i / n
+        perfil.append((1 - rc / max(rx, 1e-6) + rc / max(rx, 1e-6) * math.cos(a), -h / 2 + rc + rc * math.sin(a)))
+    for i in range(n + 1):  # borde de arriba
+        a = (math.pi / 2) * i / n
+        perfil.append((1 - rc / max(rx, 1e-6) + rc / max(rx, 1e-6) * math.cos(a), h / 2 - rc + rc * math.sin(a)))
+    perfil.append((0.0, h / 2))
+    v, f = [], []
+    for k, (r, z) in enumerate(perfil):
+        for i in range(lados):
+            a = 2 * math.pi * i / lados
+            v.append((r * rx * math.cos(a), r * ry * math.sin(a), z))
+    for k in range(len(perfil) - 1):
+        for i in range(lados):
+            j = (i + 1) % lados
+            a, b = k * lados + i, k * lados + j
+            f.append((a, b, b + lados, a + lados))
+    return v, f
+
+
+def ruta_rbxasset(u):
+    """rbxasset://textures/face.png -> el archivo dentro de Roblox Studio en esta compu (o None)."""
+    import os
+    import glob
+    if not u or not u.startswith("rbxasset://"):
+        return None
+    rel = u[len("rbxasset://"):]
+    cands = ["/Applications/RobloxStudio.app/Contents/Resources/content/",
+             os.path.expanduser("~/Applications/RobloxStudio.app/Contents/Resources/content/")]
+    la = os.environ.get("LOCALAPPDATA")
+    if la:
+        cands += sorted(glob.glob(os.path.join(la, "Roblox", "Versions", "*", "content", "")), reverse=True)
+    for c in cands:
+        x = os.path.join(c, rel)
+        if os.path.isfile(x):
+            return x
+    return None
+
+
+def _imagen_neutra():
+    """La cara de las cabezas R15 de rivet (ojos ovalados y boca recta): su textura no se puede leer en Studio."""
+    im = bpy.data.images.get("rivet cara neutra")
+    if im:
+        return im
+    n = 128
+    im = bpy.data.images.new("rivet cara neutra", n, n, alpha=True)
+    px = [0.0] * (n * n * 4)
+    for y in range(n):
+        for x in range(n):
+            u, v = (x + 0.5) / n, (y + 0.5) / n
+            ojo = any(((u - cx) / 0.033) ** 2 + ((v - 0.63) / 0.065) ** 2 <= 1 for cx in (0.40, 0.60))
+            boca = abs(v - 0.16) <= 0.014 and abs(u - 0.5) <= 0.12
+            if ojo or boca:
+                i = (y * n + x) * 4
+                px[i:i + 4] = [0.02, 0.02, 0.02, 1.0]
+    im.pixels[:] = px
+    im.pack()
+    return im
+
+
+def poner_cara(ob, textura):
+    """La cara clásica como en Roblox: la calcomanía de enfrente, proyectada de frente sobre la cabeza."""
+    ruta = None if textura == "rivet:neutra" else ruta_rbxasset(textura)
+    if not ruta and textura != "rivet:neutra":
+        return None
+    me0 = ob.data
+    xs = [v.co.x for v in me0.vertices]
+    zs = [v.co.z for v in me0.vertices]
+    x0, x1, z0, z1 = min(xs), max(xs), min(zs), max(zs)
+    vi, vs, fs = {}, [], []
+    for p in me0.polygons:
+        if p.normal.y > -0.15:
+            continue
+        cara = []
+        for i in p.vertices:
+            if i not in vi:
+                co = me0.vertices[i].co
+                vi[i] = len(vs)
+                vs.append((co.x * 1.004, co.y * 1.004 - 0.001, co.z))
+            cara.append(vi[i])
+        fs.append(tuple(cara))
+    if not fs:
+        return None
+    me = bpy.data.meshes.new(ob.name + " · cara")
+    me.from_pydata(vs, [], fs)
+    uv = me.uv_layers.new(name="UVMap")
+    for lp in me.loops:
+        co = vs[lp.vertex_index]
+        # frente de la parte = -Y; la izquierda de la imagen queda a la derecha del personaje (+X de Blender)
+        uv.data[lp.index].uv = ((x1 - co[0]) / max(x1 - x0, 1e-6), (co[2] - z0) / max(z1 - z0, 1e-6))
+    for p in me.polygons:
+        p.use_smooth = True
+    nm = "rivet cara" + (" neutra" if not ruta else "")
+    mt = bpy.data.materials.get(nm) or bpy.data.materials.new(nm)
+    if not mt.node_tree or not mt.node_tree.nodes.get("rivet cara"):
+        mt.use_nodes = True
+        nt = mt.node_tree
+        bs = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        tx = nt.nodes.new("ShaderNodeTexImage")
+        tx.name = "rivet cara"
+        tx.image = bpy.data.images.load(ruta, check_existing=True) if ruta else _imagen_neutra()
+        tx.interpolation = "Closest"
+        if bs:
+            nt.links.new(tx.outputs["Color"], bs.inputs["Base Color"])
+            nt.links.new(tx.outputs["Alpha"], bs.inputs["Alpha"])
+        try:
+            mt.surface_render_method = "BLENDED"
+        except AttributeError:
+            mt.blend_method = "BLEND"
+    mt.diffuse_color = (0.1, 0.1, 0.1, 1)
+    me.materials.append(mt)
+    o = bpy.data.objects.new(ob.name + " · cara", me)
+    o["rivet_pieza"] = True
+    return o
+
+
+def pieza_malla(nombre, g, color):
+    """Una parte con su malla de verdad (la que se ve en Studio). Los puntos llegan en el espacio de la parte (Roblox)."""
+    v = g["v"]
+    pts = [tuple(K @ Vector((v[i], v[i + 1], v[i + 2]))) for i in range(0, len(v) - 2, 3)]
+    t = g["i"]
+    caras = [(t[i], t[i + 1], t[i + 2]) for i in range(0, len(t) - 2, 3)]
+    me = bpy.data.meshes.new(nombre)
+    me.from_pydata(pts, [], caras)
+    me.validate()
+    for p in me.polygons:
+        p.use_smooth = True
+    try:
+        me.set_sharp_from_angle(angle=math.radians(40))
+    except Exception:  # noqa: BLE001 — Blender viejo: queda liso
+        pass
+    me.update()
+    ob = bpy.data.objects.new(nombre, me)
+    ob.color = (color[0], color[1], color[2], 1)
+    me.materials.append(material("rivet " + nombre, color))
+    return ob
+
+
 def caja(nombre, t, color, forma=None):
     """Una pieza de Roblox: caja, o la forma que tenga (Head, Ball/Sphere, Cylinder, Wedge). t en studs (X, Y, Z de Roblox)."""
     me = bpy.data.meshes.new(nombre)
     x, y, z = t[0] / 2, t[2] / 2, t[1] / 2
     if forma == "Head":
-        v, f = _cilindro(x, y, t[1], "Z")
+        v, f = _cabeza(x, y, t[1])
     elif forma in ("Ball", "Sphere"):
         v, f = _esfera(x, y, z)
     elif forma == "Cylinder":
@@ -191,6 +333,67 @@ def armadura_de(nombre_actor):
     return None
 
 
+def poner_piezas(ob, a, col):
+    """El cuerpo que se ve: la malla de verdad de cada parte si Studio la pudo leer; si no, su forma (caja, cabeza...)."""
+    for o in list(ob.children):
+        if o.get("rivet_pieza"):
+            for h in list(o.children):
+                bpy.data.objects.remove(h)
+            bpy.data.objects.remove(o)
+    # las piezas se pegan con el rig en reposo (si ya está animado, la pose no se cuela en el pegado)
+    pos0 = ob.data.pose_position
+    ob.data.pose_position = "REST"
+    bpy.context.view_layer.update()
+    try:
+        _piezas(ob, a, col)
+    finally:
+        ob.data.pose_position = pos0
+        bpy.context.view_layer.update()
+
+
+def _piezas(ob, a, col):
+    ob["rivet_cajas"] = json.dumps([{"n": c["n"], "hueso": c["hueso"], "cf": c["cf"], "t": c["t"]} for c in a.get("cajas", [])])
+    for c in a.get("cajas", []):
+        if c.get("g"):
+            cj = pieza_malla(c["n"], c["g"], c["c"])
+        else:
+            cj = caja(c["n"], c["t"], c["c"], c.get("f"))
+        cj["rivet_pieza"] = True
+        if c.get("f") == "Head":
+            for p in cj.data.polygons:
+                p.use_smooth = True
+        if not c.get("g") and not c.get("f") and not c.get("tr"):
+            poner_guia(cj)
+        if c.get("tr"):
+            cj.color[3] = 1 - c["tr"]
+            for mt in cj.data.materials:
+                mt.diffuse_color[3] = 1 - c["tr"]
+                try:
+                    mt.surface_render_method = "BLENDED"
+                except AttributeError:
+                    mt.blend_method = "BLEND"
+        col.objects.link(cj)
+        cj.parent = ob
+        cj.parent_type = "BONE"
+        cj.parent_bone = c["hueso"]
+        bpy.context.view_layer.update()
+        cj.matrix_world = de_roblox(c["cf"])
+        if c.get("cara"):
+            try:
+                ca = poner_cara(cj, c["cara"])
+            except Exception as e:  # noqa: BLE001 — sin cara se ve igual que antes
+                print("rivet: cara", e)
+                ca = None
+            if ca:
+                col.objects.link(ca)
+                ca.parent = cj
+                ca.matrix_parent_inverse = Matrix()
+    ob["rivet_mallas"] = 1 if any(c.get("g") or c.get("cara") for c in a.get("cajas", [])) else 0
+    for o in col.objects:
+        if o.get("rivet_pieza") and o.parent is not None and (o.parent == ob or o.parent.parent == ob):
+            o.hide_select = True
+
+
 def armar(a, col, fuente=False):
     arm = bpy.data.armatures.new(a["nombre"] + (" · datos" if fuente else ""))
     ob = bpy.data.objects.new(a["nombre"] + (" · datos" if fuente else ""), arm)
@@ -229,26 +432,7 @@ def armar(a, col, fuente=False):
     if fuente:
         ob.hide_select = True
         return ob
-    ob["rivet_cajas"] = json.dumps([{"n": c["n"], "hueso": c["hueso"], "cf": c["cf"], "t": c["t"]} for c in a.get("cajas", [])])
-    for c in a.get("cajas", []):
-        cj = caja(c["n"], c["t"], c["c"], c.get("f"))
-        cj["rivet_pieza"] = True
-        if not c.get("f") and not c.get("tr"):
-            poner_guia(cj)
-        if c.get("tr"):
-            cj.color[3] = 1 - c["tr"]
-            for mt in cj.data.materials:
-                mt.diffuse_color[3] = 1 - c["tr"]
-                try:
-                    mt.surface_render_method = "BLENDED"
-                except AttributeError:
-                    mt.blend_method = "BLEND"
-        col.objects.link(cj)
-        cj.parent = ob
-        cj.parent_type = "BONE"
-        cj.parent_bone = c["hueso"]
-        bpy.context.view_layer.update()
-        cj.matrix_world = de_roblox(c["cf"])
+    poner_piezas(ob, a, col)
     # que el cuerpo no se pueda elegir por error: en la vista solo se agarran los controles
     for o in col.objects:
         if o.get("rivet_pieza") and o.parent == ob:
@@ -487,7 +671,7 @@ def _rodilla(n):
     return "rivet rodilla · " + n
 
 
-IK_VERSION = 3
+IK_VERSION = 4
 
 
 def tiene_ik(ob):
@@ -569,6 +753,8 @@ def cambiar_ik(ob, si):
         # R15: con IK las placas mueven la pierna; sin IK, la pierna y el pie a mano (las placas se esconden)
         for pie in R15_LADOS:
             ob.data.bones[_pie(pie)].hide = not si
+            if _rodilla(pie) in ob.data.bones:
+                ob.data.bones[_rodilla(pie)].hide = not si
         _candado_piernas(ob, si)
     sc.frame_set(f0)
     return True
@@ -752,6 +938,63 @@ def poner_ik(ob):
     return True
 
 
+def _bolita(r, n=16):
+    """Tres círculos (una bolita de alambre), como la bolita de la rodilla en rivet."""
+    v, e = [], []
+    for eje in range(3):
+        b = len(v)
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            c, s_ = math.cos(a) * r, math.sin(a) * r
+            v.append((c, s_, 0) if eje == 0 else ((c, 0, s_) if eje == 1 else (0, c, s_)))
+            e.append((b + i, b + (i + 1) % n))
+    return v, e
+
+
+def _phi_r15(ob, mu_n, es_n, pie):
+    """El ángulo de la rodilla respecto a su polo, medido en descanso (igual que rivet en Studio)."""
+    S0 = ob.data.bones[mu_n].head_local
+    K0 = ob.data.bones[es_n].head_local
+    W0 = ob.data.bones[pie].head_local
+    e0 = (W0 - S0)
+    if e0.length < 1e-4:
+        return 0.0
+    e0 = e0.normalized()
+
+    def perp(v):
+        return v - e0 * v.dot(e0)
+    p0 = perp(K0 - S0)
+    pr = perp(W0 + Vector((0, -1.5, 0)) - S0)
+    if p0.length > 1e-4 and pr.length > 1e-4:
+        a, b = pr.normalized(), p0.normalized()
+        return math.atan2(a.cross(b).dot(e0), a.dot(b))
+    return 0.0
+
+
+def _polo_de_pose(S, K, W, phi):
+    """Dónde va el polo para que la rodilla quede como está (None si la pierna está derecha del todo)."""
+    u = W - S
+    if u.length < 1e-5:
+        return None
+    u = u.normalized()
+    pk = (K - S) - u * (K - S).dot(u)
+    if pk.length < 1e-3:
+        return None
+    d = Matrix.Rotation(-phi, 3, u) @ pk.normalized()
+    return S + u * (K - S).dot(u) + d * 1.5
+
+
+def _estado_ik_r15(ob, si):
+    """Prende o apaga el IK del R15 sin hornear (las claves de las piernas ya llegaron de rivet)."""
+    ob["rivet_ik_on"] = 1 if si else 0
+    _influencia(ob, 1.0 if si else 0.0)
+    for pie in R15_LADOS:
+        for x in (_pie(pie), _rodilla(pie)):
+            if x in ob.data.bones:
+                ob.data.bones[x].hide = not si
+    _candado_piernas(ob, si)
+
+
 def _candado_piernas(ob, si):
     """R15 con IK: muslo, pantorrilla y pie no se giran a mano (los mueve la placa)."""
     for pie, xs in R15_LADOS.items():
@@ -859,6 +1102,7 @@ def poner_ik_r15(ob):
             b.use_connect = False
     for pie, (mu_n, es_n) in R15_LADOS.items():
         cadera, rodilla, tobillo = eb[mu_n].head.copy(), eb[es_n].head.copy(), tob[pie]
+        rodilla_real = rodilla.copy()
         # si la pierna está derecha del todo, la rodilla escondida va un pelito adelante (si no, el IK no sabe a dónde doblar)
         u = (tobillo - cadera).normalized()
         k_ = rodilla - cadera
@@ -879,8 +1123,9 @@ def poner_ik_r15(ob):
             bl.head, bl.tail, bl.roll = eb[real].head.copy(), eb[real].tail.copy(), eb[real].roll
             bl.parent = papa
             bl.use_deform = False
+        # la rodilla (polo): 1.5 enfrente de la rodilla, como el control de rodilla de rivet en Studio
         po = eb.new(_rodilla(pie))
-        po.head = tobillo + frente * 1.5
+        po.head = cadera + u * (rodilla_real - cadera).dot(u) + frente * 1.5
         po.tail = po.head + frente * 0.3
         po.parent = t
         for b in (t, mu, es, po):
@@ -911,8 +1156,14 @@ def poner_ik_r15(ob):
         cr.subtarget = _pie(pie)
         # 15 partes + 2 placas = 17 controles (como el R6: 6 + 2). Los ayudantes van escondidos; muslo,
         # pantorrilla y pie se ven y se eligen, pero con IK los mueve la placa (candado puesto)
-        for x in (_muslo(pie), _espinilla(pie), _bloque(mu_n), _bloque(es_n), _rodilla(pie)):
+        for x in (_muslo(pie), _espinilla(pie), _bloque(mu_n), _bloque(es_n)):
             ob.data.bones[x].hide = True
+        # la rodilla se ve (bolita): solo se mueve, no gira
+        pr_ = ob.pose.bones[_rodilla(pie)]
+        pr_.lock_rotation = (True, True, True)
+        pr_.lock_rotation_w = True
+        pr_.lock_scale = (True, True, True)
+        _forma_ctrl(ob, _rodilla(pie), *_bolita(0.14))
         _candado_piernas(ob, True)
         pt = ob.pose.bones[_pie(pie)]
         pt.rotation_mode = "QUATERNION"
@@ -1010,10 +1261,15 @@ def _pies_a_claves_r15(ob, frames, tabla):
     sc = bpy.context.scene
     _influencia(ob, 0.0)
     pos = {}
+    polos = {}
+    phis = {pie: _phi_r15(ob, mu_n, es_n, pie) for pie, (mu_n, es_n) in R15_LADOS.items()}
     for f in frames:
         sc.frame_set(f)
-        for pie in R15_LADOS:
+        for pie, (mu_n, es_n) in R15_LADOS.items():
             pos[(pie, f)] = ob.pose.bones[pie].matrix.copy()
+            # la rodilla (polo) va a donde deja la rodilla como en rivet
+            polos[(pie, f)] = _polo_de_pose(ob.pose.bones[mu_n].head.copy(), ob.pose.bones[es_n].head.copy(),
+                                            ob.pose.bones[pie].head.copy(), phis[pie])
     _influencia(ob, 1.0)
     n_ = 0
     tabla2 = {}
@@ -1029,6 +1285,23 @@ def _pies_a_claves_r15(ob, frames, tabla):
             for r in ("location", "rotation_quaternion"):
                 tabla2[('pose.bones["%s"].%s' % (pt.name, r), f)] = tabla.get(f, ("LINEAR", "AUTO"))
             n_ += 1
+    for pie in R15_LADOS:
+        po = ob.pose.bones.get(_rodilla(pie))
+        if po is None:
+            continue
+        pt = ob.pose.bones[_pie(pie)]
+        rel = pt.bone.matrix_local.inverted() @ po.bone.matrix_local
+        for f in frames:
+            Q = polos.get((pie, f))
+            if Q is None:
+                po.location = (0, 0, 0)
+            else:
+                sc.frame_set(f)
+                Mp = pt.matrix @ rel
+                Mp.translation = Q
+                po.location = ob.convert_space(pose_bone=po, matrix=Mp, from_space="POSE", to_space="LOCAL").translation
+            po.keyframe_insert("location", frame=f, group=po.name)
+            tabla2[('pose.bones["%s"].location' % po.name, f)] = tabla.get(f, ("LINEAR", "AUTO"))
     poner_curvas(ob, tabla2)
     return n_
 
@@ -1128,6 +1401,12 @@ def recibir(d):
         else:
             res["emparejados"].append(ob.name)
             ob.show_in_front = False
+            # un rig de antes con cajas fantasma: ahora llega la malla de verdad
+            if not ob.get("rivet_mallas") and any(c.get("g") or c.get("cara") for c in a.get("cajas", [])):
+                try:
+                    poner_piezas(ob, a, col)
+                except Exception as e:  # noqa: BLE001
+                    print("rivet: mallas", e)
             if ob.get("rivet_formas") != 5:
                 try:
                     poner_formas(ob)
@@ -1151,6 +1430,9 @@ def recibir(d):
                 # se prende en el panel de rivet); si no, IK prendido como en los rigs a mano
                 animadas = any(any(abs(x - y) > 1e-4 for x, y in zip(k[1], (0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1)))
                                for h in a["huesos"] if h["n"] in piernas_de(ob) for k in h["k"])
+                if ob.get("rivet_ik_r15"):
+                    # R15: las piernas de rivet ya son lo que da el IK (la placa y la rodilla salen de ellas)
+                    animadas = False
                 ob["rivet_ik_on"] = 0 if animadas else 1
                 _influencia(ob, 0.0 if animadas else 1.0)
         except Exception as e:  # noqa: BLE001 — sin IK, se queda como antes
@@ -1166,6 +1448,13 @@ def recibir(d):
                 if abs(dx) + abs(dy) + abs(dz) > 1e-6:
                     pl.setdefault(h["n"], {})[f] = (dx, dy, dz)
         ob["rivet_placas"] = json.dumps({n: {str(f): list(v) for f, v in t.items()} for n, t in pl.items()})
+        # R15: "Pies fijos" de rivet = IK de piernas de Blender (el mismo botón en los dos)
+        # (solo cuando lo cambias en rivet: si lo cambias aquí, se queda hasta que lo vuelvas a cambiar en rivet)
+        if ob.get("rivet_ik_r15") and tiene_ik(ob) and d.get("piesFijos") is not None:
+            pf = 1 if d["piesFijos"] else 0
+            if ob.get("rivet_pies_rivet") != pf:
+                ob["rivet_pies_rivet"] = pf
+                _estado_ik_r15(ob, bool(pf))
         if ik_prendido(ob):
             fr, curv = set(), {}
             for h in a["huesos"]:
