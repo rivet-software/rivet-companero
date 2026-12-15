@@ -12,8 +12,10 @@ import Foundation
 import Network
 import ServiceManagement
 
-let VERSION = "3"
-let PUERTO: UInt16 = 34873
+let VERSION = "4"
+// las pruebas pueden usar otro puerto (RIVET_PRUEBA + RIVET_PRUEBA_PUERTO) para no chocar con el compañero abierto
+let PUERTO: UInt16 = ProcessInfo.processInfo.environment["RIVET_PRUEBA"] != nil
+    ? (UInt16(ProcessInfo.processInfo.environment["RIVET_PRUEBA_PUERTO"] ?? "") ?? 34873) : 34873
 let MAX_CUERPO = 64 * 1024 * 1024
 // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
 let TIPOS: [(clave: String, carpeta: String, cuantos: Int)] = [
@@ -149,6 +151,11 @@ func atender(_ p: Peticion, _ c: NWConnection) {
             let tipo = tipoInfo(d["tipo"] as? String ?? "") ?? TIPOS[0]
             let base = RESPALDOS.appendingPathComponent(lugar).appendingPathComponent(toma)
             let carpeta = base.appendingPathComponent(tipo.carpeta)
+            // el nombre del lugar, para que la ventana de Recuperar trabajo no muestre solo un número
+            if let ln = d["lugarNombre"] as? String, !ln.isEmpty {
+                try? fm.createDirectory(at: RESPALDOS.appendingPathComponent(lugar), withIntermediateDirectories: true)
+                try? Data(String(ln.prefix(80)).utf8).write(to: RESPALDOS.appendingPathComponent(lugar).appendingPathComponent(".nombre"), options: .atomic)
+            }
             try fm.createDirectory(at: carpeta, withIntermediateDirectories: true)
             acomodar(base)
             let ahora = Date()
@@ -212,6 +219,21 @@ func atender(_ p: Peticion, _ c: NWConnection) {
                 }
             }
             return responder(c, 200, ["ok": true, "tomas": Array(out.prefix(200))])
+        case "/pedido":
+            // elegiste en "Recuperar trabajo" una versión de rivet: rivet la pide al volver a Studio (una sola vez)
+            let p = Usar.PEDIDO_RIVET
+            guard let j = (try? JSONSerialization.jsonObject(with: Data(contentsOf: p))) as? [String: Any] else {
+                return responder(c, 200, ["ok": true, "hay": false])
+            }
+            if Date().timeIntervalSince1970 - (j["cuando"] as? Double ?? 0) > 900 {
+                try? fm.removeItem(at: p)
+                return responder(c, 200, ["ok": true, "hay": false])
+            }
+            guard (j["lugar"] as? String) == limpio(d["lugar"] as? String ?? "lugar"), let ruta = j["ruta"] as? String, rutaSegura(ruta) != nil else {
+                return responder(c, 200, ["ok": true, "hay": false])
+            }
+            try? fm.removeItem(at: p)
+            return responder(c, 200, ["ok": true, "hay": true, "ruta": ruta])
         case "/video":
             // tú eliges el video en una ventana de macOS; rivet no puede decir qué archivo abrir
             guard Video.disponible else { return responder(c, 400, ["ok": false, "error": "macos14"]) }
@@ -316,6 +338,9 @@ final class App: NSObject, NSApplicationDelegate {
         lineaUltimo = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         menu.addItem(lineaUltimo)
         menu.addItem(.separator())
+        let rec = NSMenuItem(title: "Recuperar trabajo…", action: #selector(abrirRecuperar), keyEquivalent: "r")
+        rec.target = self
+        menu.addItem(rec)
         let abrir = NSMenuItem(title: "Abrir la carpeta de respaldos", action: #selector(abrirCarpeta), keyEquivalent: "")
         abrir.target = self
         menu.addItem(abrir)
@@ -366,6 +391,7 @@ final class App: NSObject, NSApplicationDelegate {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(CODIGO, forType: .string)
     }
+    @objc func abrirRecuperar() { VentanaRecuperar.mostrar() }
     @objc func abrirCarpeta() {
         try? fm.createDirectory(at: RESPALDOS, withIntermediateDirectories: true)
         NSWorkspace.shared.open(RESPALDOS)
@@ -391,6 +417,9 @@ if let j = ProcessInfo.processInfo.environment["RIVET_BVH_PRUEBA"] {
     }
     if let r = bvhDesdePuntos(cs, fps: d["fps"] as? Double ?? 30) { print(r.texto, terminator: "") } else { print("sin persona") }
     exit(0)
+}
+if let foto = ProcessInfo.processInfo.environment["RIVET_FOTO"] {
+    MainActor.assumeIsolated { fotoDeVentana(foto, confirmar: ProcessInfo.processInfo.environment["RIVET_FOTO_CONFIRMAR"]) }
 }
 if PRUEBA != nil {
     if let e = empezarServidor() { print("error: \(e)"); exit(1) }

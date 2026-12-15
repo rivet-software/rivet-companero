@@ -5,6 +5,7 @@
 #   · Lo que agregues en ese .blend (luces, cámaras, fondo) se queda para la próxima vez.
 #   · Tu .blend propio (que no es de rivet) nunca se pierde: si tenía cambios sin guardar, se guarda una COPIA en
 #     Documentos/rivet/blender/copias/ (tu archivo original no se toca).
+import json
 import os
 import time
 
@@ -102,3 +103,48 @@ def guardar(toma=None):
     with callado():
         bpy.ops.wm.save_mainfile()
     return True
+
+
+def revisar_recuperar():
+    """En el compañero (Recuperar trabajo) elegiste una versión de este .blend: el compañero ya la puso en el disco
+    (y guardó antes lo de ahora); aquí solo se recarga. Lo que hubiera sin guardar se guarda antes como copia."""
+    p = os.path.join(carpeta(), ".recuperar.json")
+    if not os.path.exists(p):
+        return None
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    try:
+        os.remove(p)
+    except OSError:
+        pass
+    blend = str(d.get("blend") or "") if isinstance(d, dict) else ""
+    try:
+        fresco = time.time() - float(d.get("cuando") or 0) < 120
+    except (TypeError, ValueError):
+        fresco = False
+    if not (fresco and blend and bpy.data.filepath):
+        return None
+    base = os.path.realpath(carpeta())
+    real = os.path.realpath(blend)
+    if not real.startswith(base + os.sep) or real != os.path.realpath(bpy.data.filepath) or not os.path.exists(real):
+        return None
+    copia = None
+    if bpy.data.is_dirty:
+        c = os.path.join(carpeta(), "copias")
+        os.makedirs(c, exist_ok=True)
+        nombre = os.path.splitext(os.path.basename(real))[0]
+        copia = os.path.join(c, "%s sin guardar %s.blend" % (nombre, time.strftime("%Y-%m-%d %H.%M.%S")))
+        with callado():
+            bpy.ops.wm.save_as_mainfile(filepath=copia, copy=True)
+    ventanas = bpy.context.window_manager.windows
+    with callado():
+        if ventanas:
+            with bpy.context.temp_override(window=ventanas[0]):
+                bpy.ops.wm.revert_mainfile()
+        else:
+            bpy.ops.wm.revert_mainfile()
+    print("rivet: recargué la versión elegida en Recuperar trabajo", ("(lo de antes: %s)" % copia) if copia else "")
+    return copia or True

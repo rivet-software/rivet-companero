@@ -24,7 +24,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet para Blender",
     "author": "rivet",
-    "version": (1, 11, 9),
+    "version": (1, 11, 10),
     "blender": (4, 2, 0),
     "location": "Vista 3D › barra lateral (N) › rivet",
     "description": "Conecta Blender con rivet, el animador de Roblox Studio",
@@ -625,6 +625,10 @@ def _al_guardar(*_a):
 
 
 def _revisar():
+    try:
+        blends.revisar_recuperar()
+    except Exception as e:  # noqa: BLE001 — el temporizador nunca debe morir por esto
+        print("rivet: recuperar", e)
     return sesion.revisar(huella)
 
 
