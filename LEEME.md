@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/rivet-software/rivet-companero/main/marca/rivet-portada.png" alt="rivet · tecnología de movimiento" width="720"></p>
+
 # rivet companion (rivet compañero)
 
 **rivet compañero**, el compañero de **rivet** (el animador para Roblox Studio) guarda respaldos de tus animaciones en tu propia compu.
