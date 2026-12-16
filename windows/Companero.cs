@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 static partial class Companero
 {
-    const string VERSION = "4"; // 4: ventana Recuperar trabajo y /pedido
+    const string VERSION = "5"; // 4: ventana Recuperar trabajo y /pedido · 5: /biblioteca
     const int PUERTO = 34873;
     const int MAX_CUERPO = 64 * 1024 * 1024;
     // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
@@ -68,7 +68,7 @@ static partial class Companero
         }
     }
 
-    static string CARPETA, RESPALDOS, EXPORTADOS, AJUSTES;
+    static string CARPETA, RESPALDOS, EXPORTADOS, BIBLIOTECA, AJUSTES;
     static string CODIGO;
     static bool PRUEBA;
 
@@ -214,7 +214,7 @@ static partial class Companero
         if (por != null) { Responder(s, 403, R("ok", false, "error", por)); return; }
         if (p.Metodo == "GET")
         {
-            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows"));
+            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows", "funciones", new object[] { "biblioteca" }));
             else Responder(s, 404, R("ok", false, "error", "no existe"));
             return;
         }
@@ -325,6 +325,59 @@ static partial class Companero
                 case "/pedido":
                     Responder(s, 200, Pedido(v("lugar")));
                     return;
+                case "/biblioteca":
+                    {
+                        // tu biblioteca de modelos ya rigueados: biblioteca/<nombre>.rbxm (+ <nombre>.json con lo que es)
+                        Directory.CreateDirectory(BIBLIOTECA);
+                        string nombre = Limpio(v("nombre") ?? "modelo", 80);
+                        string rbxm = Path.Combine(BIBLIOTECA, nombre + ".rbxm");
+                        string meta = Path.Combine(BIBLIOTECA, nombre + ".json");
+                        string accion = v("accion") as string ?? "lista";
+                        if (accion == "guardar")
+                        {
+                            byte[] datos = null;
+                            try { datos = Convert.FromBase64String(v("rbxm") as string ?? ""); } catch { }
+                            if (datos == null || datos.Length == 0) { Responder(s, 400, R("ok", false, "error", "datos")); return; }
+                            EscribirSeguro(rbxm, datos);
+                            var m = R("v", 1, "nombre", nombre, "cuando", (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds, "info", v("info"));
+                            EscribirSeguro(meta, Encoding.UTF8.GetBytes(Json().Serialize(m)));
+                            Responder(s, 200, R("ok", true, "nombre", nombre, "ruta", rbxm));
+                            return;
+                        }
+                        if (accion == "traer")
+                        {
+                            if (!File.Exists(rbxm)) { Responder(s, 404, R("ok", false, "error", "no existe")); return; }
+                            Responder(s, 200, R("ok", true, "nombre", nombre, "rbxm", Convert.ToBase64String(File.ReadAllBytes(rbxm))));
+                            return;
+                        }
+                        if (accion == "borrar")
+                        {
+                            // no se borra: se va a biblioteca/papelera con la fecha
+                            string pap = Path.Combine(BIBLIOTECA, "papelera");
+                            Directory.CreateDirectory(pap);
+                            string sello = DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss");
+                            if (File.Exists(rbxm)) File.Move(rbxm, Path.Combine(pap, nombre + " " + sello + ".rbxm"));
+                            if (File.Exists(meta)) File.Move(meta, Path.Combine(pap, nombre + " " + sello + ".json"));
+                            Responder(s, 200, R("ok", true));
+                            return;
+                        }
+                        var lista = new List<object>();
+                        foreach (string f in Directory.GetFiles(BIBLIOTECA, "*.rbxm").OrderBy(x => x, StringComparer.Ordinal))
+                        {
+                            string n = Path.GetFileNameWithoutExtension(f);
+                            var e = R("nombre", n, "kb", (int)(new FileInfo(f).Length / 1024), "cuando", (File.GetLastWriteTimeUtc(f) - new DateTime(1970, 1, 1)).TotalSeconds);
+                            try
+                            {
+                                var j = Json().Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(BIBLIOTECA, n + ".json"), Encoding.UTF8));
+                                if (j.ContainsKey("info")) e["info"] = j["info"];
+                            }
+                            catch { }
+                            lista.Add(e);
+                            if (lista.Count >= 500) break;
+                        }
+                        Responder(s, 200, R("ok", true, "modelos", lista, "carpeta", BIBLIOTECA));
+                        return;
+                    }
                 case "/archivo":
                     {
                         string nombre = Limpio(v("nombre") ?? "archivo", 120);
@@ -466,6 +519,7 @@ static partial class Companero
         CARPETA = PRUEBA ? Path.GetFullPath(prueba) : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "rivet");
         RESPALDOS = Path.Combine(CARPETA, "respaldos");
         EXPORTADOS = Path.Combine(CARPETA, "exportados");
+        BIBLIOTECA = Path.Combine(CARPETA, "biblioteca");
         AJUSTES = Path.Combine(CARPETA, ".companero.json");
         CODIGO = CargarCodigo();
 

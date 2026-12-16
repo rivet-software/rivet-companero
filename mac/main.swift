@@ -12,7 +12,7 @@ import Foundation
 import Network
 import ServiceManagement
 
-let VERSION = "4"
+let VERSION = "5"
 // las pruebas pueden usar otro puerto (RIVET_PRUEBA + RIVET_PRUEBA_PUERTO) para no chocar con el compañero abierto
 let PUERTO: UInt16 = ProcessInfo.processInfo.environment["RIVET_PRUEBA"] != nil
     ? (UInt16(ProcessInfo.processInfo.environment["RIVET_PRUEBA_PUERTO"] ?? "") ?? 34873) : 34873
@@ -36,6 +36,7 @@ let PRUEBA = ProcessInfo.processInfo.environment["RIVET_PRUEBA"]
 let CARPETA = PRUEBA.map { URL(fileURLWithPath: $0) } ?? fm.homeDirectoryForCurrentUser.appendingPathComponent("Documents").appendingPathComponent("rivet")
 let RESPALDOS = CARPETA.appendingPathComponent("respaldos")
 let EXPORTADOS = CARPETA.appendingPathComponent("exportados")
+let BIBLIOTECA = CARPETA.appendingPathComponent("biblioteca")
 let AJUSTES = CARPETA.appendingPathComponent(".companero.json")
 
 // ---------------------------------------------------------------- utilidades
@@ -149,7 +150,7 @@ func atender(_ p: Peticion, _ c: NWConnection) {
     if p.metodo == "GET" {
         if p.ruta == "/hola" {
             return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac",
-                                       "funciones": Video.disponible ? ["video"] : [String]()])
+                                       "funciones": (Video.disponible ? ["video"] : [String]()) + ["biblioteca"]])
         }
         return responder(c, 404, ["ok": false, "error": "no existe"])
     }
@@ -255,6 +256,49 @@ func atender(_ p: Peticion, _ c: NWConnection) {
             return responder(c, 200, Video.foto())
         case "/videoEstado":
             return responder(c, 200, Video.foto())
+        case "/biblioteca":
+            // tu biblioteca de modelos ya rigueados: Documentos/rivet/biblioteca/<nombre>.rbxm (+ <nombre>.json con lo que es).
+            // Un .rbxm que pongas tú en esa carpeta también sale en rivet.
+            try fm.createDirectory(at: BIBLIOTECA, withIntermediateDirectories: true)
+            let nombre = limpio(d["nombre"] as? String ?? "modelo", 80)
+            let rbxm = BIBLIOTECA.appendingPathComponent(nombre + ".rbxm")
+            let meta = BIBLIOTECA.appendingPathComponent(nombre + ".json")
+            switch d["accion"] as? String ?? "lista" {
+            case "guardar":
+                guard let b64 = d["rbxm"] as? String, let datos = Data(base64Encoded: b64), !datos.isEmpty else {
+                    return responder(c, 400, ["ok": false, "error": "datos"])
+                }
+                try datos.write(to: rbxm, options: .atomic)
+                var m: [String: Any] = ["v": 1, "nombre": nombre, "cuando": Date().timeIntervalSince1970]
+                if let i = d["info"] { m["info"] = i }
+                try JSONSerialization.data(withJSONObject: m).write(to: meta, options: .atomic)
+                return responder(c, 200, ["ok": true, "nombre": nombre, "ruta": rbxm.path])
+            case "traer":
+                guard let datos = try? Data(contentsOf: rbxm) else { return responder(c, 404, ["ok": false, "error": "no existe"]) }
+                return responder(c, 200, ["ok": true, "nombre": nombre, "rbxm": datos.base64EncodedString()])
+            case "borrar":
+                // no se borra: se va a biblioteca/papelera con la fecha
+                let pap = BIBLIOTECA.appendingPathComponent("papelera")
+                try fm.createDirectory(at: pap, withIntermediateDirectories: true)
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"; f.locale = Locale(identifier: "en_US_POSIX")
+                let sello = f.string(from: Date())
+                for (x, ext) in [(rbxm, "rbxm"), (meta, "json")] where fm.fileExists(atPath: x.path) {
+                    try fm.moveItem(at: x, to: pap.appendingPathComponent("\(nombre) \(sello).\(ext)"))
+                }
+                return responder(c, 200, ["ok": true])
+            default:
+                var out: [[String: Any]] = []
+                for x in ((try? fm.contentsOfDirectory(atPath: BIBLIOTECA.path)) ?? []).filter({ $0.lowercased().hasSuffix(".rbxm") }).sorted() {
+                    let n = String(x.dropLast(5))
+                    let at = try? fm.attributesOfItem(atPath: BIBLIOTECA.appendingPathComponent(x).path)
+                    var e: [String: Any] = ["nombre": n, "kb": ((at?[.size] as? Int) ?? 0) / 1024,
+                                            "cuando": (at?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0]
+                    if let j = (try? JSONSerialization.jsonObject(with: Data(contentsOf: BIBLIOTECA.appendingPathComponent(n + ".json")))) as? [String: Any],
+                       let i = j["info"] { e["info"] = i }
+                    out.append(e)
+                }
+                return responder(c, 200, ["ok": true, "modelos": Array(out.prefix(500)), "carpeta": BIBLIOTECA.path])
+            }
         case "/archivo":
             let nombre = limpio(d["nombre"] as? String ?? "archivo", 120)
             let ext = (nombre as NSString).pathExtension.lowercased()

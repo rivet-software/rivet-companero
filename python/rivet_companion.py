@@ -12,7 +12,7 @@
 import json, os, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "3"
+VERSION = "4"
 PUERTO = 34873
 MAX_CUERPO = 64 * 1024 * 1024
 CARPETA = os.path.join(os.path.expanduser("~"), "Documents", "rivet")
@@ -20,6 +20,7 @@ if len(sys.argv) > 1 and sys.argv[1].startswith("--carpeta="):
     CARPETA = os.path.abspath(sys.argv[1].split("=", 1)[1])
 RESPALDOS = os.path.join(CARPETA, "respaldos")
 EXPORTADOS = os.path.join(CARPETA, "exportados")
+BIBLIOTECA = os.path.join(CARPETA, "biblioteca")
 AJUSTES = os.path.join(CARPETA, ".companero.json")
 
 
@@ -147,7 +148,7 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(403, {"ok": False, "error": por})
         ruta = self.path.split("?", 1)[0]
         if ruta == "/hola":
-            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA})
+            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA, "funciones": ["biblioteca"]})
         return self.responder(404, {"ok": False, "error": "no existe"})
 
     def do_POST(self):
@@ -171,6 +172,8 @@ class Manejador(BaseHTTPRequestHandler):
                 return self.blender(d)
             if ruta == "/blenderTomas":
                 return self.blender_tomas(d)
+            if ruta == "/biblioteca":
+                return self.biblioteca(d)
         except Exception as e:
             return self.responder(500, {"ok": False, "error": str(e)[:200]})
         return self.responder(404, {"ok": False, "error": "no existe"})
@@ -258,6 +261,56 @@ class Manejador(BaseHTTPRequestHandler):
                     if xs:
                         out.append({"toma": toma, "archivo": xs[-1]})
         return self.responder(200, {"ok": True, "tomas": out[:200]})
+
+    # tu biblioteca de modelos ya rigueados: biblioteca/<nombre>.rbxm (+ <nombre>.json con lo que es)
+    def biblioteca(self, d):
+        import base64
+        os.makedirs(BIBLIOTECA, exist_ok=True)
+        nombre = limpio(d.get("nombre", "modelo"), 80)
+        rbxm = os.path.join(BIBLIOTECA, nombre + ".rbxm")
+        meta = os.path.join(BIBLIOTECA, nombre + ".json")
+        if not dentro(BIBLIOTECA, rbxm):
+            return self.responder(400, {"ok": False, "error": "ruta"})
+        accion = d.get("accion", "lista")
+        if accion == "guardar":
+            try:
+                datos = base64.b64decode(str(d.get("rbxm", "")), validate=True)
+            except Exception:
+                datos = b""
+            if not datos:
+                return self.responder(400, {"ok": False, "error": "datos"})
+            with open(rbxm + ".tmp", "wb") as f:
+                f.write(datos)
+            os.replace(rbxm + ".tmp", rbxm)
+            with open(meta, "w", encoding="utf-8") as f:
+                json.dump({"v": 1, "nombre": nombre, "cuando": time.time(), "info": d.get("info")}, f, ensure_ascii=False)
+            return self.responder(200, {"ok": True, "nombre": nombre, "ruta": rbxm})
+        if accion == "traer":
+            if not os.path.isfile(rbxm):
+                return self.responder(404, {"ok": False, "error": "no existe"})
+            with open(rbxm, "rb") as f:
+                return self.responder(200, {"ok": True, "nombre": nombre, "rbxm": base64.b64encode(f.read()).decode("ascii")})
+        if accion == "borrar":
+            pap = os.path.join(BIBLIOTECA, "papelera")
+            os.makedirs(pap, exist_ok=True)
+            sello = time.strftime("%Y-%m-%d %H.%M.%S")
+            for x, ext in ((rbxm, "rbxm"), (meta, "json")):
+                if os.path.isfile(x):
+                    os.replace(x, os.path.join(pap, "%s %s.%s" % (nombre, sello, ext)))
+            return self.responder(200, {"ok": True})
+        out = []
+        for x in sorted(os.listdir(BIBLIOTECA)):
+            if x.lower().endswith(".rbxm"):
+                n = x[:-5]
+                p = os.path.join(BIBLIOTECA, x)
+                e = {"nombre": n, "kb": os.path.getsize(p) // 1024, "cuando": os.path.getmtime(p)}
+                try:
+                    with open(os.path.join(BIBLIOTECA, n + ".json"), "r", encoding="utf-8") as f:
+                        e["info"] = json.load(f).get("info")
+                except Exception:
+                    pass
+                out.append(e)
+        return self.responder(200, {"ok": True, "modelos": out[:500], "carpeta": BIBLIOTECA})
 
     # un archivo exportado (por ejemplo el script de Blender): exportados/<nombre>
     def archivo(self, d):
