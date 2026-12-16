@@ -2469,10 +2469,33 @@ def pose_ahora():
                             "huesos": {n: a_roblox(m) for n, m in B.items()}, "c1": c1_guardados(fu) if fu else {},
                             "placas": placas})
             continue
-        actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)),
-                        "huesos": {pb.name: a_roblox(matriz_hueso(ob, pb)) for pb in ob.pose.bones if not es_control(pb.name)},
+        huesos = _sin_las_tuyas(ob, lambda: {pb.name: a_roblox(matriz_hueso(ob, pb)) for pb in ob.pose.bones
+                                             if not es_control(pb.name)})
+        actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)), "huesos": huesos,
                         "c1": c1_guardados(ob), "placas": placas_r15_ahora(ob)})
     return {"frame": sc.frame_current, "fps": sc.render.fps, "actores": actores}
+
+
+# Restricciones tuyas que rivet ya hace solo (le llegan como comportamientos): la pose que se le manda va sin ellas.
+# Si no, rivet las pondría dos veces, y al quitarlas aquí la pose doblada se quedaba en rivet y regresaba a Blender.
+_LAS_HACE_RIVET = {"COPY_ROTATION", "IK", "DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK", "STRETCH_TO", "COPY_LOCATION",
+                   "SPLINE_IK"}
+
+
+def _sin_las_tuyas(ob, leer):
+    ks = [c for pb in ob.pose.bones for c in pb.constraints
+          if c.type in _LAS_HACE_RIVET and not c.name.startswith("rivet") and not c.mute]
+    if not ks:
+        return leer()
+    for c in ks:
+        c.mute = True
+    bpy.context.view_layer.update()
+    try:
+        return leer()
+    finally:
+        for c in ks:
+            c.mute = False
+        bpy.context.view_layer.update()
 
 
 def _base_de(c, c1_nuevo, c1_guardado):
