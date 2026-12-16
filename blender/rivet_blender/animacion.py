@@ -1870,6 +1870,12 @@ def recibir(d):
                     animadas = False
                 ob["rivet_ik_on"] = 0 if animadas else 1
                 _influencia(ob, 0.0 if animadas else 1.0)
+            if d.get("rig") and tiene_ik(ob) and ik_prendido(ob):
+                # el rig del taller de rivet: las patas van sin el IK de las placas, como en el taller (ahí rivet no
+                # pega los pies al piso). Con el IK, una restricción tuya en el muslo lo movía solo a él y la
+                # espinilla y el pie se quedaban con su placa: la pata se partía y rivet la movía entera
+                ob["rivet_ik_on"] = 0
+                _influencia(ob, 0.0)
         except Exception as e:  # noqa: BLE001 — sin IK, se queda como antes
             print("rivet: ik", e)
         # los Comportamientos y el Movimiento del rig hecho en rivet (placas IK, IK, mirar, copiar giro, límites)

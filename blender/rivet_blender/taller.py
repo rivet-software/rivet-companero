@@ -192,8 +192,21 @@ def tick():
         if _e["elegido"] is not None or _e["sombreado"]:
             _e["elegido"] = None
             _soltar()
+        _e["sin_ik"] = None
         return
     _vista(ob)
+    if _e.get("sin_ik") != ob.name_full:
+        # al entrar al taller: las patas sin el IK de las placas, como en el taller de rivet (ahí los pies no se
+        # pegan al piso). Con el IK, una restricción tuya en el muslo lo movía solo a él y la espinilla y el pie se
+        # quedaban con su placa (la pata se partía). Si lo prendes en el panel mientras estás aquí, se queda prendido
+        _e["sin_ik"] = ob.name_full
+        try:
+            from .animacion import tiene_ik, ik_prendido, _influencia
+            if tiene_ik(ob) and ik_prendido(ob):
+                ob["rivet_ik_on"] = 0
+                _influencia(ob, 0.0)
+        except Exception as e:  # noqa: BLE001
+            print("rivet: taller sin ik", e)
     if ob.mode == "EDIT" and _e.get("edit") is not ob:
         # en Edit Mode lo escondido es aparte: los ayudantes del addon tampoco se ven
         for eb in ob.data.edit_bones:
