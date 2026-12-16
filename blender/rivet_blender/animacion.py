@@ -1312,7 +1312,7 @@ def pies_a_claves(ob, frames, tabla, placas=None):
     if not ik_prendido(ob) or not frames:
         return 0
     if ob.get("rivet_ik_r15"):
-        return _pies_a_claves_r15(ob, frames, tabla)
+        return _pies_a_claves_r15(ob, frames, tabla, placas)
     sc = bpy.context.scene
     fondo = {n: Vector(v) for n, v in json.loads(ob["rivet_ik_fondo"]).items()}
     ks = [ob.pose.bones[n].constraints.get("rivet sigue") for n in PIERNAS]
@@ -1348,7 +1348,90 @@ def pies_a_claves(ob, frames, tabla, placas=None):
     return n_
 
 
-def _pies_a_claves_r15(ob, frames, tabla):
+def _rot_maestro(ob):
+    if MAESTRO in ob.pose.bones:
+        pm = ob.pose.bones[MAESTRO]
+        return (pm.matrix @ pm.bone.matrix_local.inverted()).to_3x3()
+    return Matrix.Identity(3)
+
+
+def _falta_r15(ob, pie):
+    """R15 y rigs propios: cuánto le falta al pie para llegar a su placa (la placa se despegó porque la pierna no
+    alcanza), en el espacio de la raíz y en Roblox. None si el pie está en su placa."""
+    pt = ob.pose.bones.get(_pie(pie))
+    pb = ob.pose.bones.get(pie)
+    if pt is None or pb is None:
+        return None
+    Mw = ob.matrix_world
+    dW = (Mw @ pt.head) - (Mw @ pb.head)
+    if dW.length < 0.08:  # (el IK de Blender deja un pelito aunque sí alcance)
+        return None
+    d = K @ (matriz_raiz(ob).to_3x3().normalized().inverted() @ dW)
+    return (d.x, d.y, d.z)
+
+
+_SIN_GIRO = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def placas_r15_ahora(ob):
+    """Las placas despegadas de ahorita, como las del R6: {pie: [dx, dy, dz, giro(9), cadera(3)]}."""
+    out = {}
+    if not (ob.get("rivet_ik_r15") and ik_prendido(ob)):
+        return out
+    for pie in patas_de(ob):
+        d = _falta_r15(ob, pie)
+        out[pie] = [round(x, 4) for x in (list(d or (0.0, 0.0, 0.0)) + _SIN_GIRO + [0.0, 0.0, 0.0])]
+    return out
+
+
+def placas_r15_de_pose(ob, placas=None):
+    """La pose de rivet ya puesta en los huesos (sin claves): las placas y rodillas van a donde está cada pie, así el
+    IK da esa misma pose (si no, con IK los huesos siguen a las placas y no se ve nada hasta que llegan las claves).
+    placas = {pie: [dx, dy, dz, ...]}: la placa va corrida eso (el pie de rivet no la alcanzaba)."""
+    if not (ob.get("rivet_ik_r15") and ik_prendido(ob)):
+        return 0
+    placas = placas or {}
+    phis = {pie: _phi_r15(ob, mu_n, es_n, pie) for pie, (mu_n, es_n) in patas_de(ob).items()}
+    _influencia(ob, 0.0)
+    bpy.context.view_layer.update()
+    pos, polos = {}, {}
+    for pie, (mu_n, es_n) in patas_de(ob).items():
+        pos[pie] = ob.pose.bones[pie].matrix.copy()
+        polos[pie] = _polo_de_pose(ob.pose.bones[mu_n].head.copy(), ob.pose.bones[es_n].head.copy(),
+                                   ob.pose.bones[pie].head.copy(), phis[pie])
+    _influencia(ob, 1.0)
+    rot = _rot_maestro(ob)
+    n = 0
+    for pie in patas_de(ob):
+        pt = ob.pose.bones.get(_pie(pie))
+        if pt is None:
+            continue
+        M = pos[pie]
+        q = placas.get(pie)
+        if isinstance(q, (list, tuple)) and len(q) >= 3 and abs(q[0]) + abs(q[1]) + abs(q[2]) > 1e-6:
+            M = M.copy()
+            M.translation = M.translation + rot @ (K @ Vector(q[0:3]))
+        L = ob.convert_space(pose_bone=pt, matrix=M, from_space="POSE", to_space="LOCAL")
+        pt.rotation_mode = "QUATERNION"
+        pt.location = L.translation
+        pt.rotation_quaternion = L.to_quaternion()
+        bpy.context.view_layer.update()
+        po = ob.pose.bones.get(_rodilla(pie))
+        if po is not None:
+            Q = polos.get(pie)
+            if Q is None:
+                po.location = (0, 0, 0)
+            else:
+                rel = pt.bone.matrix_local.inverted() @ po.bone.matrix_local
+                Mp = pt.matrix @ rel
+                Mp.translation = Q
+                po.location = ob.convert_space(pose_bone=po, matrix=Mp, from_space="POSE", to_space="LOCAL").translation
+        n += 1
+    bpy.context.view_layer.update()
+    return n
+
+
+def _pies_a_claves_r15(ob, frames, tabla, placas=None):
     """R15: en cada frame la placa va a donde quedó el pie con las claves de rivet (lugar y giro), así el IK
     da la misma pose que en rivet."""
     sc = bpy.context.scene
@@ -1366,10 +1449,18 @@ def _pies_a_claves_r15(ob, frames, tabla):
     _influencia(ob, 1.0)
     n_ = 0
     tabla2 = {}
+    placas = placas or {}
     for pie in patas_de(ob):
         pt = ob.pose.bones[_pie(pie)]
         for f in frames:
-            M = ob.convert_space(pose_bone=pt, matrix=pos[(pie, f)], from_space="POSE", to_space="LOCAL")
+            Mf = pos[(pie, f)]
+            d = placas.get(pie, {}).get(f)
+            if d is not None:
+                # en esa clave el pie de rivet no alcanzaba su placa: la placa va corrida (como el IKTarget del R6)
+                sc.frame_set(f)
+                Mf = Mf.copy()
+                Mf.translation = Mf.translation + _rot_maestro(ob) @ (K @ Vector(d))
+            M = ob.convert_space(pose_bone=pt, matrix=Mf, from_space="POSE", to_space="LOCAL")
             q = M.to_quaternion()
             pt.location = M.translation
             pt.rotation_quaternion = q
@@ -2076,8 +2167,17 @@ def traer(nombre=None, hornear=False):
     for h in [h for h in porHueso if h != RAIZ and es_control(h)]:
         porHueso.pop(h)
     salida = {h: [] for h in porHueso}
+    placas = {}
+    r15 = bool(ob.get("rivet_ik_r15")) and ik_prendido(ob)
     for f in todos:
         sc.frame_set(f)
+        if r15:
+            # placas de los pies: si el pie no alcanza su placa (cuelga arriba de ella), va cuánto le falta, para que
+            # en rivet la placa quede donde está aquí (como en el R6)
+            for pie in patas_de(ob):
+                if f in porHueso.get(pie, ()):
+                    d = _falta_r15(ob, pie) or (0.0, 0.0, 0.0)
+                    placas.setdefault(pie, []).append([f, d[0], d[1], d[2]] + _SIN_GIRO + [0.0, 0.0, 0.0])
         for h, fr in porHueso.items():
             if f in fr:
                 m = matriz_raiz(ob) if h == RAIZ else matriz_hueso(ob, ob.pose.bones[h])
@@ -2087,7 +2187,7 @@ def traer(nombre=None, hornear=False):
     raiz = salida.pop(RAIZ, None)
     act = ob.animation_data.action
     return {"raiz": raiz,"armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
-            "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob)}
+            "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob), "placas": placas}
 
 
 # ---------------------------------------------------------------- en vivo: la pose y el frame de ahorita
@@ -2118,7 +2218,7 @@ def pose_ahora():
             continue
         actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)),
                         "huesos": {pb.name: a_roblox(matriz_hueso(ob, pb)) for pb in ob.pose.bones if not es_control(pb.name)},
-                        "c1": c1_guardados(ob)})
+                        "c1": c1_guardados(ob), "placas": placas_r15_ahora(ob)})
     return {"frame": sc.frame_current, "fps": sc.render.fps, "actores": actores}
 
 
@@ -2180,6 +2280,10 @@ def ver_pose(d):
             pb.rotation_quaternion = m.to_quaternion()
         if a.get("raiz") and MAESTRO not in ob.pose.bones:
             ob.matrix_world = de_roblox(a["raiz"])
+        try:
+            placas_r15_de_pose(ob, a.get("placas") if isinstance(a.get("placas"), dict) else {})
+        except Exception as e:  # noqa: BLE001
+            print("rivet: placas en vivo", e)
         puestos += 1
     bpy.context.view_layer.update()
     return {"puestos": puestos}
