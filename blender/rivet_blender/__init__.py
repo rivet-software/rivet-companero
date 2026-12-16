@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 15, 1),
+    "version": (1, 16, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -1007,7 +1007,90 @@ def _boton_cabecera(self, context):
     self.layout.operator("rivet.vivo_ahora", text=T("En vivo con rivet"), icon="LINKED")
 
 
-CLASES = CLASES + (RIVET_OT_preguntar_vivo, RIVET_OT_vivo_ahora)
+# ---------------------------------------------------------------- qué es cada hueso (como «¿Qué es?» del taller de rivet)
+# Se guarda en el hueso (propiedad "rivet_tipo"). En vivo con el taller, rivet lo toma y ya no te pregunta.
+TIPOS_HUESO = (("pierna", "Pierna"), ("brazo", "Brazo"), ("torso", "Torso"), ("cabeza", "Cabeza"), ("cola", "Cola"),
+               ("ala", "Ala"), ("mandibula", "Mandíbula"), ("ojo", "Ojo"), ("suelto", "Suelto"))
+
+
+def _arm_rivet(context):
+    ob = context.active_object
+    return ob if ob and ob.type == "ARMATURE" and ob.get("rivet_actor") else None
+
+
+def _huesos_elegidos(context, ob):
+    """Los huesos elegidos (Pose o Edit Mode), con el activo primero."""
+    if ob.mode == "EDIT":
+        act = ob.data.edit_bones.active
+        sel = [b for b in ob.data.edit_bones if b.select]
+    else:
+        act = ob.data.bones.active
+        # (Blender 5: lo elegido está en el hueso de la pose; antes, en el hueso)
+        sel = [pb.bone for pb in ob.pose.bones if getattr(pb, "select", None) or getattr(pb.bone, "select", False)]
+    lista = ([act] if act else []) + [b for b in sel if b != act]
+    return [b for b in lista if not b.name.startswith("rivet")]
+
+
+class RIVET_OT_tipo_hueso(bpy.types.Operator):
+    bl_idname = "rivet.tipo_hueso"
+    bl_label = "Qué es este hueso"
+    bl_description = "Le dice a rivet qué es (como «¿Qué es?» del taller): a los huesos elegidos"
+    bl_options = {"REGISTER", "UNDO"}
+    tipo: bpy.props.StringProperty(options={"HIDDEN"})
+
+    @classmethod
+    def poll(cls, context):
+        return _arm_rivet(context) is not None
+
+    def execute(self, context):
+        ob = _arm_rivet(context)
+        hs = _huesos_elegidos(context, ob)
+        if not hs:
+            self.report({"ERROR"}, T("Elige un hueso"))
+            return {"CANCELLED"}
+        for b in hs:
+            if self.tipo:
+                b["rivet_tipo"] = self.tipo
+            elif "rivet_tipo" in b:
+                del b["rivet_tipo"]
+        for a in context.screen.areas:
+            a.tag_redraw()
+        return {"FINISHED"}
+
+
+class RIVET_PT_hueso(bpy.types.Panel):
+    bl_label = "Qué es"
+    bl_idname = "RIVET_PT_hueso"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "rivet hueso"
+
+    @classmethod
+    def poll(cls, context):
+        return _arm_rivet(context) is not None
+
+    def draw(self, context):
+        L = self.layout
+        ob = _arm_rivet(context)
+        hs = _huesos_elegidos(context, ob)
+        if not hs:
+            L.label(text=T("Elige un hueso (Pose o Edit Mode)"), icon="INFO")
+            return
+        b = hs[0]
+        L.label(text=b.name if len(hs) == 1 else T("{} y {} más", b.name, len(hs) - 1), icon="BONE_DATA")
+        ahora = b.get("rivet_tipo")
+        g = L.grid_flow(columns=3, even_columns=True, align=True)
+        for tid, nombre in TIPOS_HUESO:
+            op = g.operator("rivet.tipo_hueso", text=T(nombre), depress=(ahora == tid))
+            op.tipo = tid
+        fila = L.row()
+        fila.enabled = ahora is not None
+        fila.operator("rivet.tipo_hueso", text=T("Quitar"), icon="X").tipo = ""
+        if ahora is None:
+            L.label(text=T("Sin decir: rivet te lo pregunta"), icon="QUESTION")
+
+
+CLASES = CLASES + (RIVET_OT_preguntar_vivo, RIVET_OT_vivo_ahora, RIVET_OT_tipo_hueso, RIVET_PT_hueso)
 
 
 def _redibujar():

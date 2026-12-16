@@ -335,6 +335,7 @@ def exportar(nombre=None, actor=None, propio=False):
             "oculto": bool(b.hide or getattr(pb, "hide", False)),
             "rotacion": pb.rotation_mode,
             "colecciones": [bc.name for bc in getattr(b, "collections", [])],
+            "tipo": str(b.get("rivet_tipo") or "") or None,
         })
     restricciones = [_restriccion(pb, c) for pb in ob.pose.bones for c in pb.constraints
                      if not (propio and (pb.name.startswith("rivet") or c.name.startswith("rivet")))]
@@ -359,7 +360,7 @@ def firma(ob):
             continue
         M = b.matrix_local
         partes.append([b.name, b.parent.name if b.parent else "", [round(x, 4) for fila in M for x in fila], round(b.length, 4),
-                       bool(b.use_deform)])
+                       bool(b.use_deform), str(b.get("rivet_tipo") or "")])
     for pb in ob.pose.bones:
         if pb.name.startswith("rivet"):
             continue

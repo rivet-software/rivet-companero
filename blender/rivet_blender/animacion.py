@@ -431,6 +431,10 @@ def armar(a, col, fuente=False):
             eb.use_connect = False
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
+    # qué es cada hueso según rivet (pierna, cola…): lo ves y lo cambias en la pestaña «rivet hueso»
+    for h in a["huesos"]:
+        if h.get("tipo") and h["n"] in arm.bones:
+            arm.bones[h["n"]]["rivet_tipo"] = str(h["tipo"])
     if fuente:
         ob.hide_select = True
         return ob
