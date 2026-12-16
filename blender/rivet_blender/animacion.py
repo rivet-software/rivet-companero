@@ -1447,6 +1447,19 @@ def asegurar_curvas(ob):
     return n
 
 
+def _pose_sin_clave(ob, guardada):
+    """Regresa la pose de antes a los huesos sin ninguna clave (los que en rivet están posados sin clave).
+    Las curvas vacías (asegurar_curvas) no cuentan."""
+    con = set()
+    for fc in _curvas_id(ob):
+        dp = fc.data_path
+        if dp.startswith('pose.bones["') and len(fc.keyframe_points):
+            con.add(dp[12:dp.index('"]')])
+    for pb in ob.pose.bones:
+        if pb.name not in con and pb.name in guardada:
+            pb.matrix_basis = guardada[pb.name]
+
+
 def recibir(d):
     """Una toma de rivet (ver rivet: Blender.datos). Regresa un resumen.
     d["vivo"]: viene sola de rivet en vivo; reescribe la acción que ya tiene cada Armature (no hace una nueva)
@@ -1486,6 +1499,11 @@ def recibir(d):
                 print("rivet: rig R6", e)
         ob = armadura_de(a["nombre"])
         faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
+        # en vivo, un personaje que ya estaba: su pose sin clave (la que tiene igual en rivet) se queda. Si no,
+        # al agregar algo a la toma regresaba a su pose de descanso y luego rivet también
+        guardada = None
+        if vivo and ob is not None and not faltan:
+            guardada = {pb.name: pb.matrix_basis.copy() for pb in ob.pose.bones}
         if ob is None or faltan:
             if ob is not None:
                 ob["rivet_actor"] = a["nombre"] + " (viejo)"
@@ -1547,6 +1565,11 @@ def recibir(d):
                 if abs(dx) + abs(dy) + abs(dz) > 1e-6:
                     pl.setdefault(h["n"], {})[f] = (dx, dy, dz)
         ob["rivet_placas"] = json.dumps({n: {str(f): list(v) for f, v in t.items()} for n, t in pl.items()})
+        if guardada:
+            try:
+                _pose_sin_clave(ob, guardada)
+            except Exception as e:  # noqa: BLE001
+                print("rivet: pose sin clave", e)
         # R15: "Pies fijos" de rivet = IK de piernas de Blender (el mismo botón en los dos)
         # (solo cuando lo cambias en rivet: si lo cambias aquí, se queda hasta que lo vuelvas a cambiar en rivet)
         if ob.get("rivet_ik_r15") and tiene_ik(ob) and d.get("piesFijos") is not None:
