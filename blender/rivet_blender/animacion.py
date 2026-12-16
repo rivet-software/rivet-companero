@@ -608,6 +608,83 @@ def c1_guardados(ob):
         return {}
 
 
+_EULER = ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX")
+
+
+def claves_huesos(ob, a):
+    """Las claves de rivet vienen como C1clave^-1 * C1descanso (el descanso que rivet usó al mandar).
+    Si este Armature se armó con otro descanso, se pasan al suyo: así una toma nueva cae bien en un rig viejo.
+    Desde la 1.21 cada hueso puede ir girado a lo largo de su pieza (O): la clave se pasa a sus ejes."""
+    tabla = {}
+    n = 0
+    c1s = c1_guardados(ob)
+    E = ejes(ob)
+    for h in a["huesos"]:
+        pb = ob.pose.bones.get(h["n"])
+        if not pb:
+            continue
+        ajuste = None
+        if h.get("c1"):
+            if h["n"] not in c1s:
+                c1s[h["n"]] = h["c1"]
+            elif any(abs(x - y) > 1e-5 for x, y in zip(c1s[h["n"]], h["c1"])):
+                ajuste = cf(h["c1"]).inverted() @ cf(c1s[h["n"]])
+        # el modo de giro que le pusiste en Blender (Euler) se queda: las claves de rivet llegan en ese modo
+        eu = pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX") else None
+        if not eu:
+            pb.rotation_mode = "QUATERNION"
+        rot = "rotation_euler" if eu else "rotation_quaternion"
+        q0 = None
+        e0 = None
+        for (f, c, ip, ea) in h["k"]:
+            if ajuste is not None:
+                c = lista_cf(cf(c) @ ajuste)
+            m = a_blender(E, h["n"], de_roblox(c))
+            q = m.to_quaternion()
+            if q0 is not None and q0.dot(q) < 0:
+                q.negate()
+            q0 = q
+            pb.location = m.translation
+            if eu:
+                e0 = q.to_euler(eu, e0) if e0 is not None else q.to_euler(eu)
+                pb.rotation_euler = e0
+            else:
+                pb.rotation_quaternion = q
+            pb.keyframe_insert("location", frame=f, group=h["n"])
+            pb.keyframe_insert(rot, frame=f, group=h["n"])
+            for r in ("location", rot):
+                tabla[('pose.bones["%s"].%s' % (h["n"], r), f)] = (ip, ea)
+            n += 1
+    ob["rivet_c1"] = json.dumps(c1s)
+    # los frames que rivet horneó (no son claves tuyas): al regresar a rivet no se mandan como claves
+    # (antes, mover algo que se desplaza y gira llenaba la toma de claves en cada frame)
+    ob["rivet_hz"] = json.dumps({h["n"]: sorted(h.get("hz") or []) for h in a["huesos"] if h.get("hz")})
+    poner_curvas(ob, tabla)
+    return n
+
+
+def claves_objeto(o, ks, camara=False):
+    o.rotation_mode = "QUATERNION"
+    tabla = {}
+    q0 = None
+    for (f, c, ip, ea) in ks:
+        m = de_roblox(c)
+        if camara:
+            m = m @ K.to_4x4()  # las dos cámaras ven hacia su -Z: se acomodan los ejes
+        q = m.to_quaternion()
+        if q0 is not None and q0.dot(q) < 0:
+            q.negate()
+        q0 = q
+        o.location = m.translation
+        o.rotation_quaternion = q
+        o.keyframe_insert("location", frame=f, group="Objeto")
+        o.keyframe_insert("rotation_quaternion", frame=f, group="Objeto")
+        tabla[("location", f)] = (ip, ea)
+        tabla[("rotation_quaternion", f)] = (ip, ea)
+    poner_curvas(o, tabla)
+    return len(ks)
+
+
 # ---------------------------------------------------------------- huesos a lo largo de su pieza
 # En rivet cada hueso es el marco de su articulación (el C1 de descanso), que casi siempre está derecho en el mundo:
 # en Blender el hueso salía de lado (su Y es el Z de ese marco). Desde la 1.21, al armar un Armature cada hueso se
@@ -1781,16 +1858,27 @@ def poner_propio(ob, g):
                     pass
 
 
-def rig_cambio(ob, a):
+def rig_cambio(ob, a, toma=False):
     """¿El rig que manda rivet (taller en vivo) es otro que el de este Armature? Compara con lo que hay de verdad (no
-    con lo último que llegó): si moviste un hueso aquí y rivet lo tomó, no se rehace."""
-    if ob.get("rivet_cajas_huella") != _huella_cajas(a):
+    con lo último que llegó): si moviste un hueso aquí y rivet lo tomó, no se rehace.
+    toma=True: una toma (no el taller). Solo cuenta dónde quedan los huesos y de quién cuelgan: si guardaste el rig en
+    el taller de rivet con otro descanso, el Armature de la toma ya no es el de rivet (la pose salía distinta)."""
+    if not toma and ob.get("rivet_cajas_huella") != _huella_cajas(a):
         _POR_QUE["r"] = "cajas"
         return True
-    if "rivet_ejes" not in ob:
+    if not toma and "rivet_ejes" not in ob:
         # armado antes de que los huesos fueran a lo largo de su pieza: se rehace una vez (lo tuyo se queda)
         _POR_QUE["r"] = "ejes"
         return True
+    if toma:
+        # cada pieza cuelga de su hueso con el descanso que rivet tenía al armarlo: si rivet ya tiene otro, la pieza
+        # quedaba en otro lado en Blender (sin clave, Blender la dejaba donde estaba y rivet la tomaba de ahí)
+        c1s = c1_guardados(ob)
+        for h in a["huesos"]:
+            v = c1s.get(h["n"])
+            if v and h.get("c1") and any(abs(x - y) > 1e-4 for x, y in zip(v, h["c1"])):
+                _POR_QUE["r"] = "descanso " + h["n"]
+                return True
     inv0 = de_roblox(a["raiz0"]).inverted() if a.get("raiz0") else ob.matrix_world.inverted()
     nombres = {h["n"] for h in a["huesos"]}
     E = ejes(ob)
@@ -1864,9 +1952,12 @@ def recibir(d):
                 print("rivet: rig R6", e)
         ob = armadura_de(a["nombre"])
         faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
-        propio = guardar_propio(ob) if ob is not None and d.get("rig") else None
-        if d.get("rig") and ob is not None and not faltan and rig_cambio(ob, a):
-            # el rig del taller de rivet cambió: se rehace (el de antes se quita, no se queda como "viejo")
+        cambio = ob is not None and not faltan and rig_cambio(ob, a, toma=not d.get("rig"))
+        propio = guardar_propio(ob) if ob is not None and (d.get("rig") or cambio) else None
+        if cambio:
+            # el rig de rivet cambió (en el taller, o lo guardaste ahí y esta toma lo usa): se rehace (el de antes se
+            # quita, no se queda como "viejo"); las claves llegan otra vez de rivet y lo tuyo se queda
+            print("rivet: rehago el rig de", a["nombre"], "(" + _POR_QUE["r"] + ")")
             quitar_armadura(ob)
             ob = None
         # en vivo, un personaje que ya estaba: su pose sin clave (la que tiene igual en rivet) se queda. Si no,
@@ -1881,7 +1972,7 @@ def recibir(d):
                 ob["rivet_actor"] = a["nombre"] + " (viejo)"
             ob = armar(a, col)
             res["nuevos"].append(ob.name)
-            if d.get("rig"):
+            if d.get("rig") or propio:
                 ob["rivet_cajas_huella"] = _huella_cajas(a)
                 if propio:
                     # tus restricciones, modo de giro y candados se quedan (rehacer el rig no los borra)
