@@ -393,8 +393,11 @@ def vigilar():
             f = firma(ob)
         except Exception:  # noqa: BLE001
             continue
-        antes = _vistas.get(ob.name)
+        # (también guardada en el objeto: si el addon se recarga, un cambio hecho mientras tanto no se pierde)
+        antes = _vistas.get(ob.name) or ob.get("rivet_firma_vista")
         _vistas[ob.name] = f
+        if ob.get("rivet_firma_vista") != f:
+            ob["rivet_firma_vista"] = f
         if antes is not None and antes != f:
             cambiados.append(ob.name)
     for n in list(_vistas):

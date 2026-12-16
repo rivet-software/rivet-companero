@@ -619,8 +619,13 @@ def claves_huesos(ob, a):
                 c1s[h["n"]] = h["c1"]
             elif any(abs(x - y) > 1e-5 for x, y in zip(c1s[h["n"]], h["c1"])):
                 ajuste = cf(h["c1"]).inverted() @ cf(c1s[h["n"]])
-        pb.rotation_mode = "QUATERNION"
+        # el modo de giro que le pusiste en Blender (Euler) se queda: las claves de rivet llegan en ese modo
+        eu = pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX") else None
+        if not eu:
+            pb.rotation_mode = "QUATERNION"
+        rot = "rotation_euler" if eu else "rotation_quaternion"
         q0 = None
+        e0 = None
         for (f, c, ip, ea) in h["k"]:
             if ajuste is not None:
                 c = lista_cf(cf(c) @ ajuste)
@@ -630,10 +635,14 @@ def claves_huesos(ob, a):
                 q.negate()
             q0 = q
             pb.location = m.translation
-            pb.rotation_quaternion = q
+            if eu:
+                e0 = q.to_euler(eu, e0) if e0 is not None else q.to_euler(eu)
+                pb.rotation_euler = e0
+            else:
+                pb.rotation_quaternion = q
             pb.keyframe_insert("location", frame=f, group=h["n"])
-            pb.keyframe_insert("rotation_quaternion", frame=f, group=h["n"])
-            for r in ("location", "rotation_quaternion"):
+            pb.keyframe_insert(rot, frame=f, group=h["n"])
+            for r in ("location", rot):
                 tabla[('pose.bones["%s"].%s' % (h["n"], r), f)] = (ip, ea)
             n += 1
     ob["rivet_c1"] = json.dumps(c1s)
@@ -1611,25 +1620,97 @@ def _huella_cajas(a):
     return hashlib.sha1(json.dumps(x, sort_keys=True).encode()).hexdigest()
 
 
+_POR_QUE = {"r": ""}  # (por qué se rehizo el rig la última vez; para revisar)
+
+# lo que tú le pusiste en Blender a cada hueso (Blender manda): si el rig se rehace, se le vuelve a poner
+_NO_COPIAR = {"rna_type", "type", "is_valid", "error_location", "error_rotation", "is_override_data_editable",
+              "active", "show_expanded"}
+
+
+def guardar_propio(ob):
+    g = {"bones": {}, "modo": ob.mode}
+    for pb in ob.pose.bones:
+        if pb.name.startswith("rivet"):
+            continue
+        ks = []
+        for c in pb.constraints:
+            if c.name.startswith("rivet"):
+                continue
+            v = {}
+            for pr in c.bl_rna.properties:
+                n = pr.identifier
+                if n in _NO_COPIAR or pr.is_readonly:
+                    continue
+                x = getattr(c, n, None)
+                if pr.type == "POINTER":
+                    v[n] = ("@", x.name if x is not None else None, x == ob)
+                elif getattr(pr, "is_array", False) or pr.type in ("FLOAT", "INT", "BOOLEAN") and hasattr(x, "__len__"):
+                    v[n] = tuple(x)
+                else:
+                    v[n] = x
+            ks.append((c.type, v))
+        g["bones"][pb.name] = {
+            "rot": pb.rotation_mode, "lr": tuple(pb.lock_rotation), "lrw": pb.lock_rotation_w,
+            "ll": tuple(pb.lock_location), "ls": tuple(pb.lock_scale), "k": ks}
+    return g
+
+
+def poner_propio(ob, g):
+    if not g:
+        return
+    for n, x in g["bones"].items():
+        pb = ob.pose.bones.get(n)
+        if pb is None:
+            continue
+        try:
+            pb.rotation_mode = x["rot"]
+            pb.lock_rotation = x["lr"]
+            pb.lock_rotation_w = x["lrw"]
+            pb.lock_location = x["ll"]
+            pb.lock_scale = x["ls"]
+        except (TypeError, ValueError, AttributeError):
+            pass
+        for tipo, v in x["k"]:
+            if v.get("name") and v["name"] in pb.constraints:
+                continue
+            try:
+                c = pb.constraints.new(tipo)
+            except (TypeError, ValueError):
+                continue
+            for k, val in v.items():
+                try:
+                    if isinstance(val, tuple) and len(val) == 3 and val[0] == "@":
+                        setattr(c, k, ob if val[2] else (bpy.data.objects.get(val[1]) if val[1] else None))
+                    else:
+                        setattr(c, k, val)
+                except (TypeError, ValueError, AttributeError):
+                    pass
+
+
 def rig_cambio(ob, a):
     """¿El rig que manda rivet (taller en vivo) es otro que el de este Armature? Compara con lo que hay de verdad (no
     con lo último que llegó): si moviste un hueso aquí y rivet lo tomó, no se rehace."""
     if ob.get("rivet_cajas_huella") != _huella_cajas(a):
+        _POR_QUE["r"] = "cajas"
         return True
     inv0 = de_roblox(a["raiz0"]).inverted() if a.get("raiz0") else ob.matrix_world.inverted()
     nombres = {h["n"] for h in a["huesos"]}
     if any(b.name not in nombres and not b.name.startswith("rivet") for b in ob.data.bones):
+        _POR_QUE["r"] = "sobra un hueso"
         return True
     for h in a["huesos"]:
         b = ob.data.bones.get(h["n"])
         papa = b.parent.name if b is not None and b.parent and not b.parent.name.startswith("rivet") else None
         if b is None or papa != h.get("papa"):
+            _POR_QUE["r"] = "papá " + h["n"]
             return True
         M = inv0 @ de_roblox(h["B"])
         L = b.matrix_local
         if (L.translation - M.translation).length > 1e-3:
+            _POR_QUE["r"] = "lugar " + h["n"]
             return True
         if L.to_quaternion().rotation_difference(M.to_quaternion()).angle > 1e-3:
+            _POR_QUE["r"] = "giro %s %.4f" % (h["n"], L.to_quaternion().rotation_difference(M.to_quaternion()).angle)
             return True
     return False
 
@@ -1684,6 +1765,7 @@ def recibir(d):
                 print("rivet: rig R6", e)
         ob = armadura_de(a["nombre"])
         faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
+        propio = guardar_propio(ob) if ob is not None and d.get("rig") else None
         if d.get("rig") and ob is not None and not faltan and rig_cambio(ob, a):
             # el rig del taller de rivet cambió: se rehace (el de antes se quita, no se queda como "viejo")
             quitar_armadura(ob)
@@ -1702,6 +1784,14 @@ def recibir(d):
             res["nuevos"].append(ob.name)
             if d.get("rig"):
                 ob["rivet_cajas_huella"] = _huella_cajas(a)
+                if propio:
+                    # tus restricciones, modo de giro y candados se quedan (rehacer el rig no los borra)
+                    try:
+                        poner_propio(ob, propio)
+                    except Exception as e:  # noqa: BLE001
+                        print("rivet: lo tuyo del rig", e)
+                    if vivo and propio.get("modo") in ("POSE", "EDIT"):
+                        res.setdefault("volver_modo", []).append((ob.name, propio["modo"]))
         else:
             res["emparejados"].append(ob.name)
             ob.show_in_front = False
@@ -1846,6 +1936,20 @@ def recibir(d):
     if res["nuevos"] or not vivo:
         mostrar_todas_las_partes()
     mostrar_una_vez(toma)
+    # si estabas en Pose/Edit Mode con ese rig y se rehízo, regresas a donde estabas
+    for n, m in res.pop("volver_modo", []):
+        o = bpy.data.objects.get(n)
+        if o is not None:
+            try:
+                if bpy.context.object and bpy.context.object.mode != "OBJECT":
+                    bpy.ops.object.mode_set(mode="OBJECT")
+                for x in bpy.context.selected_objects:
+                    x.select_set(False)
+                bpy.context.view_layer.objects.active = o
+                o.select_set(True)
+                bpy.ops.object.mode_set(mode=m)
+            except Exception as e:  # noqa: BLE001
+                print("rivet: volver al modo", e)
     if vivo:
         # que tu Cmd+Z en Blender no se salte lo que llegó de rivet
         try:

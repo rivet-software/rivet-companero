@@ -9,7 +9,7 @@ import time
 import zlib
 import bpy
 
-from . import idioma, servidor, animacion, comps, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar
+from . import idioma, servidor, animacion, comps, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar, taller
 from .idioma import T
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 17, 0),
+    "version": (1, 18, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -894,23 +894,27 @@ def _vigilar_eleccion():
     ob = bpy.context.view_layer.objects.active
     if not (ob and ob.type == "ARMATURE" and ob.get("rivet_actor")) or ob.mode not in ("POSE", "EDIT"):
         return
-    clave = (ob.name, _hueso_activo(ob))
+    clave = (ob.name, taller.elegido(ob))
     if clave != _eleccion["ultimo"]:
         _eleccion["ultimo"] = clave
-        if clave[1]:
-            ws.enviar({"tipo": "hueso", "armadura": str(ob.get("rivet_actor")), "hueso": clave[1]})
+        # (hueso "": diste clic afuera; en el taller tampoco queda nada elegido)
+        ws.enviar({"tipo": "hueso", "armadura": str(ob.get("rivet_actor")), "hueso": clave[1] or ""})
 
 
 def _rivet_elegir(m):
     ob = _arm_de_actor(m.get("armadura"))
-    n = m.get("hueso")
-    if ob is None or not n or n not in ob.data.bones:
+    n = m.get("hueso") or None
+    if ob is None or (n is not None and n not in ob.data.bones):
+        return
+    if taller.elegido(ob) == n:
+        # ya está así (p. ej. rivet repite lo que Blender le dijo): no se toca, así no se pierde lo demás elegido
+        _eleccion["ultimo"] = (ob.name, n)
         return
     if ob.mode == "EDIT":
         E = ob.data.edit_bones
         for eb in E:
             eb.select = eb.select_head = eb.select_tail = False
-        eb = E.get(n)
+        eb = E.get(n) if n else None
         if eb:
             eb.select = eb.select_head = eb.select_tail = True
             E.active = eb
@@ -920,7 +924,8 @@ def _rivet_elegir(m):
                 pb.select = pb.name == n  # Blender 5: lo elegido está en el hueso de la pose
             except AttributeError:
                 pb.bone.select = pb.name == n
-        ob.data.bones.active = ob.data.bones[n]
+        if n:
+            ob.data.bones.active = ob.data.bones[n]
     _eleccion["ultimo"] = (ob.name, n)  # (no se le regresa a rivet)
     _redibujar()
 
@@ -935,6 +940,7 @@ def _ws_tick():
         _vista_camara()
         _vigilar_rig()
         _vigilar_eleccion()
+        taller.tick()
     except Exception as e:  # noqa: BLE001
         print("rivet: ws", e)
     return 0.03
@@ -1207,6 +1213,7 @@ def register():
     if idioma.actual() != antes:
         bpy.app.timers.register(_reidiomar, first_interval=0.01)
     navegar.register()
+    taller.register()
     # al principio de la cabecera: en una ventana angosta lo del final no se ve
     bpy.types.VIEW3D_HT_header.prepend(_boton_cabecera)
     if not bpy.app.timers.is_registered(servidor.atender_cola):
@@ -1231,6 +1238,10 @@ def unregister():
         navegar.unregister()
     except Exception as e:  # noqa: BLE001
         print("rivet: navegar", e)
+    try:
+        taller.unregister()
+    except Exception as e:  # noqa: BLE001
+        print("rivet: taller", e)
     try:
         bpy.types.VIEW3D_HT_header.remove(_boton_cabecera)
     except Exception:  # noqa: BLE001

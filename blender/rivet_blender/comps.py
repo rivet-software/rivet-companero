@@ -144,10 +144,24 @@ def _esconder(ob, n):
         pb.hide = True
 
 
+_TIPOS_B = {"mov": ("LIMIT_ROTATION",), "copiar": ("COPY_ROTATION",), "ik": ("IK",), "placa": ("IK",),
+            "mirar": ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK")}
+
+
+def _ya_tuyo(ob, it):
+    pb = ob.pose.bones.get(it.get("hueso"))
+    tipos = _TIPOS_B.get(it.get("t"))
+    if pb is None or not tipos:
+        return False
+    return any(c.type in tipos and not c.name.startswith("rivet") for c in pb.constraints)
+
+
 def poner(ob, items):
     """Arma en el Armature `ob` lo que rivet dice (items = entrada.comps). Si ya está igual, no hace nada.
     Regresa True si lo rehizo."""
     items = [x for x in (items or []) if isinstance(x, dict) and x.get("hueso") in ob.data.bones]
+    # lo que ya pusiste tú en Blender manda: rivet no le pone encima el suyo (si no, quedarían dos)
+    items = [x for x in items if not _ya_tuyo(ob, x)]
     js = json.dumps(items, sort_keys=True)
     hechos = json.loads(ob.get("rivet_comps_huesos") or "[]")
     if ob.get("rivet_comps") == js and all(h in ob.data.bones for h in hechos):
