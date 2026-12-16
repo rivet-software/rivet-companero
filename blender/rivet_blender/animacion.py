@@ -633,6 +633,9 @@ def claves_huesos(ob, a):
                 tabla[('pose.bones["%s"].%s' % (h["n"], r), f)] = (ip, ea)
             n += 1
     ob["rivet_c1"] = json.dumps(c1s)
+    # los frames que rivet horneó (no son claves tuyas): al regresar a rivet no se mandan como claves
+    # (antes, mover algo que se desplaza y gira llenaba la toma de claves en cada frame)
+    ob["rivet_hz"] = json.dumps({h["n"]: sorted(h.get("hz") or []) for h in a["huesos"] if h.get("hz")})
     poner_curvas(ob, tabla)
     return n
 
@@ -2164,6 +2167,26 @@ def traer(nombre=None, hornear=False):
                 curva[(h, f)] = c
     if not porHueso:
         raise ValueError("sin_animacion")
+    # frames que rivet horneó al mandar (no son claves de verdad): si en ese frame solo hay claves horneadas,
+    # no regresa a rivet como clave (los ayudantes del IK tampoco)
+    try:
+        hzmap = {k: set(v) for k, v in json.loads(ob.get("rivet_hz") or "{}").items()}
+    except ValueError:
+        hzmap = {}
+    if hzmap:
+        reales = {h: fr for h, fr in porHueso.items() if h == RAIZ or not h.startswith("rivet ")}
+        todos_f = set().union(*reales.values()) if reales else set()
+        horneados = set()
+        for f in todos_f:
+            if all(f in hzmap.get(h, ()) for h, fr in reales.items() if f in fr):
+                horneados.add(f)
+        if horneados:
+            for h in list(porHueso):
+                porHueso[h] -= horneados
+                if not porHueso[h]:
+                    del porHueso[h]
+            if not porHueso:
+                raise ValueError("sin_animacion")
     a = min(min(s) for s in porHueso.values())
     b = max(max(s) for s in porHueso.values())
     sc = bpy.context.scene
