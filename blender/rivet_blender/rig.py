@@ -76,6 +76,9 @@ def candados(pb):
     return [bool(x) for x in pb.lock_rotation]
 
 
+_TIPO_ASA = {"AUTO": "a", "VECTOR": "v", "ALIGNED": "l", "FREE": "f"}
+
+
 def _curva(arm, cu):
     """La curva de un Spline IK para rivet: sus puntos (y manijas) en el mundo, en coordenadas de Roblox,
     y de qué hueso cuelga cada punto (modificador Hook o curva emparentada a un hueso)."""
@@ -100,7 +103,10 @@ def _curva(arm, cu):
         # los índices de los vértices cuentan todas las splines de antes
         for i, bp in enumerate(sp.bezier_points):
             h = hueso_de.get(i * 3 + 1) or papa
-            pts.append({"p": _v(M @ bp.co), "a": _v(M @ bp.handle_left), "b": _v(M @ bp.handle_right), "h": h})
+            # (con el tipo de cada asa: las AUTO y VECTOR Blender las vuelve a calcular cuando el Hook mueve un punto,
+            # y rivet hace lo mismo; si no, con la curva colgada de un hueso que se mueve, la curva quedaba distinta)
+            pts.append({"p": _v(M @ bp.co), "a": _v(M @ bp.handle_left), "b": _v(M @ bp.handle_right), "h": h,
+                        "ta": _TIPO_ASA.get(bp.handle_left_type, "f"), "tb": _TIPO_ASA.get(bp.handle_right_type, "f")})
     else:
         for i, pt in enumerate(sp.points):
             h = hueso_de.get(i) or papa
@@ -159,6 +165,8 @@ def _restriccion(pb, c):
         cv = _curva(pb.id_data, c.target)
         if cv:
             d["curva"] = cv
+            # cuántos pedacitos por tramo (Resolution): el Spline IK sigue la curva así de cortada
+            d["res"] = int(getattr(getattr(c.target, "data", None), "resolution_u", 12) or 12)
     elif c.type == "ARMATURE":
         d["objetivos"] = [{"objetivo": x.target.name if x.target else "", "sub": x.subtarget, "peso": round(x.weight, 4)}
                           for x in c.targets]
