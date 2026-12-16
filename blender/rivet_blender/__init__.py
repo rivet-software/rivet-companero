@@ -1065,7 +1065,8 @@ def register():
     if idioma.actual() != antes:
         bpy.app.timers.register(_reidiomar, first_interval=0.01)
     navegar.register()
-    bpy.types.VIEW3D_HT_header.append(_boton_cabecera)
+    # al principio de la cabecera: en una ventana angosta lo del final no se ve
+    bpy.types.VIEW3D_HT_header.prepend(_boton_cabecera)
     if not bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.register(servidor.atender_cola, persistent=True)
     if _al_guardar not in bpy.app.handlers.save_post:
