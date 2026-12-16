@@ -52,6 +52,23 @@ def _forma(pb, largo):
             "simplificada": False}
 
 
+def _lado_polo(pb, c):
+    """¿El polo del IK está enfrente o atrás de la rodilla? (en descanso; el frente de rivet es -Y del Armature)"""
+    ob = pb.id_data
+    try:
+        rodilla = pb.parent.bone.head_local if pb.parent is not None else pb.bone.head_local
+        pt = c.pole_target
+        if pt == ob and c.pole_subtarget in ob.data.bones:
+            polo = ob.data.bones[c.pole_subtarget].head_local
+        else:
+            polo = ob.matrix_world.inverted() @ pt.matrix_world.translation
+        if abs(polo.y - rodilla.y) < 1e-4:
+            return None
+        return "frente" if polo.y < rodilla.y else "atras"
+    except (AttributeError, KeyError, TypeError):
+        return None
+
+
 def _restriccion(pb, c):
     d = {"hueso": pb.name, "tipo": c.type, "nombre": c.name, "influencia": round(getattr(c, "influence", 1.0), 4),
          "apagada": bool(getattr(c, "mute", False))}
@@ -67,6 +84,9 @@ def _restriccion(pb, c):
             d["polo"] = c.pole_target.name
             d["polo_sub"] = c.pole_subtarget
             d["polo_angulo"] = round(c.pole_angle, 5)
+            lado = _lado_polo(pb, c)
+            if lado:
+                d["polo_lado"] = lado
         d["estirar"] = bool(c.use_stretch)
     elif c.type in ("COPY_ROTATION", "COPY_LOCATION", "COPY_SCALE"):
         d["ejes"] = [bool(c.use_x), bool(c.use_y), bool(c.use_z)]
@@ -336,6 +356,8 @@ def exportar(nombre=None, actor=None, propio=False):
             "rotacion": pb.rotation_mode,
             "colecciones": [bc.name for bc in getattr(b, "collections", [])],
             "tipo": str(b.get("rivet_tipo") or "") or None,
+            # Transform › candados de giro: esos ejes no giran (rivet los quita de su Movimiento)
+            "candados": [bool(x) for x in pb.lock_rotation],
         })
     restricciones = [_restriccion(pb, c) for pb in ob.pose.bones for c in pb.constraints
                      if not (propio and (pb.name.startswith("rivet") or c.name.startswith("rivet")))]
@@ -364,7 +386,8 @@ def firma(ob):
     for pb in ob.pose.bones:
         if pb.name.startswith("rivet"):
             continue
-        partes.append([pb.name, pb.rotation_mode, [_restriccion(pb, c) for c in pb.constraints if not c.name.startswith("rivet")]])
+        partes.append([pb.name, pb.rotation_mode, [bool(x) for x in pb.lock_rotation],
+                       [_restriccion(pb, c) for c in pb.constraints if not c.name.startswith("rivet")]])
     ad = ob.animation_data
     for fc in (ad.drivers if ad else []):
         dr = fc.driver

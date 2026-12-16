@@ -435,6 +435,7 @@ def armar(a, col, fuente=False):
     for h in a["huesos"]:
         if h.get("tipo") and h["n"] in arm.bones:
             arm.bones[h["n"]]["rivet_tipo"] = str(h["tipo"])
+            arm.bones[h["n"]]["rivet_tipo_rivet"] = str(h["tipo"])
     if fuente:
         ob.hide_select = True
         return ob
@@ -1795,6 +1796,18 @@ def recibir(d):
         else:
             res["emparejados"].append(ob.name)
             ob.show_in_front = False
+            if d.get("rig"):
+                # «Qué es» que cambiaste en el taller de rivet (solo si rivet lo cambió: lo que pones aquí manda)
+                for h in a["huesos"]:
+                    bn = ob.data.bones.get(h["n"])
+                    t = h.get("tipo") or ""
+                    if bn is None or bn.get("rivet_tipo_rivet", "") == t:
+                        continue
+                    bn["rivet_tipo_rivet"] = t
+                    if t:
+                        bn["rivet_tipo"] = t
+                    elif "rivet_tipo" in bn:
+                        del bn["rivet_tipo"]
             # un rig de antes con cajas fantasma: ahora llega la malla de verdad
             if not ob.get("rivet_mallas") and any(c.get("g") or c.get("cara") for c in a.get("cajas", [])):
                 try:
