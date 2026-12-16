@@ -893,10 +893,12 @@ def cambiar_ik(ob, si):
         pies_a_claves(ob, frames, {}, None)
     else:
         vis = {}
+        apagados = _sin_comps(ob)
         for f in frames:
             sc.frame_set(f)
             for n in piernas_de(ob):
                 vis[(n, f)] = matriz_hueso(ob, ob.pose.bones[n]).copy()
+        _con_comps(apagados)
         _influencia(ob, 0.0)
         ob["rivet_ik_on"] = 0
         for n in piernas_de(ob):
@@ -1173,17 +1175,40 @@ def _phi_r15(ob, mu_n, es_n, pie):
     return 0.0
 
 
-def _polo_de_pose(S, K, W, phi):
-    """Dónde va el polo para que la rodilla quede como está (None si la pierna está derecha del todo)."""
+def _polo_de_pose(S, K, W, phi, giro=None):
+    """Dónde va el polo para que la rodilla quede como está (None si la pierna está derecha del todo).
+    giro = hacia dónde mira el frente del muslo con su clave (de _frente_muslo): con la pierna casi derecha la
+    rodilla ya no dice para dónde dobla, y el muslo salía girado (7° en la clave de la pata estirada)."""
     u = W - S
     if u.length < 1e-5:
         return None
+    largo = u.length
     u = u.normalized()
     pk = (K - S) - u * (K - S).dot(u)
-    if pk.length < 1e-3:
+    d = None
+    if pk.length >= 1e-3:
+        d = Matrix.Rotation(-phi, 3, u) @ pk.normalized()
+    if giro is not None:
+        g = giro - u * giro.dot(u)
+        if g.length > 1e-4:
+            g = g.normalized()
+            # doblada se manda la rodilla; casi derecha, el muslo (sin brincos entre las dos)
+            w = min(1.0, pk.length / (0.06 * largo)) if d is not None else 0.0
+            d = (d * w + g * (1.0 - w)) if d is not None else g
+            if d.length < 1e-6:
+                d = g
+            d = d.normalized()
+    if d is None:
         return None
-    d = Matrix.Rotation(-phi, 3, u) @ pk.normalized()
     return S + u * (K - S).dot(u) + d * 1.5
+
+
+def _frente_muslo(ob, mu_n, pie):
+    """El frente de la pata (hacia la rodilla escondida) en descanso, girado como va el muslo ahorita."""
+    b, pb = ob.data.bones[mu_n], ob.pose.bones[mu_n]
+    fr = Vector(json.loads(ob.get("rivet_frentes") or "{}").get(pie, (0, -1, 0)))
+    R = pb.matrix.to_3x3() @ b.matrix_local.to_3x3().inverted()
+    return R @ fr
 
 
 def _estado_ik_r15(ob, si):
@@ -1456,6 +1481,29 @@ def _leer_claves(ob, sc, todos, r15, porHueso, placas, curva, salida, RAIZ):
                 salida[h].append([f, a_roblox(m), t or "Linear", d or "In"])
 
 
+def _sin_comps(ob):
+    """Apaga los Comportamientos (curva, fórmulas, mirar...) mientras se lee la pose de las claves.
+    En rivet van encima de la pose: si la placa del pie se saca con la curva puesta, el IK la trae ya
+    doblada y la curva la vuelve a doblar (la pata quedaba girada otra vez). Regresa cómo estaban."""
+    antes = []
+    for pb in ob.pose.bones:
+        for k in pb.constraints:
+            # las de rivet, y las tuyas que rivet también hace (como Comportamiento, encima de la pose)
+            if not k.mute and (k.name.startswith("rivet comp")
+                               or (k.type in _LAS_HACE_RIVET and not k.name.startswith("rivet"))):
+                antes.append(k)
+                k.mute = True
+    return antes
+
+
+def _con_comps(antes):
+    for k in antes:
+        try:
+            k.mute = False
+        except ReferenceError:
+            pass
+
+
 def matriz_hueso(ob, pb):
     """Lo que el hueso tiene de verdad en pantalla (con el IK encima), como matrix_basis."""
     return ob.convert_space(pose_bone=pb, matrix=pb.matrix, from_space="POSE", to_space="LOCAL")
@@ -1483,6 +1531,7 @@ def pies_a_claves(ob, frames, tabla, placas=None):
         if k:
             k.influence = 0.0
     pos = {}
+    apagados = _sin_comps(ob)
     for f in frames:
         sc.frame_set(f)
         for n in PIERNAS:
@@ -1495,6 +1544,7 @@ def pies_a_claves(ob, frames, tabla, placas=None):
                     pm = ob.pose.bones[MAESTRO]
                     rot = (pm.matrix @ pm.bone.matrix_local.inverted()).to_3x3()
                 pos[(n, f)] = pos[(n, f)] + rot @ (K @ Vector(d))
+    _con_comps(apagados)
     _influencia(ob, 1.0 if ik_prendido(ob) else 0.0)
     n_ = 0
     tabla2 = {}
@@ -1556,12 +1606,14 @@ def placas_r15_de_pose(ob, placas=None):
     placas = placas or {}
     phis = {pie: _phi_r15(ob, mu_n, es_n, pie) for pie, (mu_n, es_n) in patas_de(ob).items()}
     _influencia(ob, 0.0)
+    apagados = _sin_comps(ob)
     bpy.context.view_layer.update()
     pos, polos = {}, {}
     for pie, (mu_n, es_n) in patas_de(ob).items():
         pos[pie] = ob.pose.bones[pie].matrix.copy()
         polos[pie] = _polo_de_pose(ob.pose.bones[mu_n].head.copy(), ob.pose.bones[es_n].head.copy(),
-                                   ob.pose.bones[pie].head.copy(), phis[pie])
+                                   ob.pose.bones[pie].head.copy(), phis[pie], _frente_muslo(ob, mu_n, pie))
+    _con_comps(apagados)
     _influencia(ob, 1.0)
     rot = _rot_maestro(ob)
     n = 0
@@ -1601,6 +1653,7 @@ def _pies_a_claves_r15(ob, frames, tabla, placas=None):
     _influencia(ob, 0.0)
     pos = {}
     polos = {}
+    apagados = _sin_comps(ob)
     phis = {pie: _phi_r15(ob, mu_n, es_n, pie) for pie, (mu_n, es_n) in patas_de(ob).items()}
     for f in frames:
         sc.frame_set(f)
@@ -1608,7 +1661,8 @@ def _pies_a_claves_r15(ob, frames, tabla, placas=None):
             pos[(pie, f)] = ob.pose.bones[pie].matrix.copy()
             # la rodilla (polo) va a donde deja la rodilla como en rivet
             polos[(pie, f)] = _polo_de_pose(ob.pose.bones[mu_n].head.copy(), ob.pose.bones[es_n].head.copy(),
-                                            ob.pose.bones[pie].head.copy(), phis[pie])
+                                            ob.pose.bones[pie].head.copy(), phis[pie], _frente_muslo(ob, mu_n, pie))
+    _con_comps(apagados)
     _influencia(ob, 1.0)
     n_ = 0
     tabla2 = {}
