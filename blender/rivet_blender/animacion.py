@@ -1691,6 +1691,15 @@ def recibir(d):
                 _influencia(ob, 0.0 if animadas else 1.0)
         except Exception as e:  # noqa: BLE001 — sin IK, se queda como antes
             print("rivet: ik", e)
+        # los Comportamientos y el Movimiento del rig hecho en rivet (placas IK, IK, mirar, copiar giro, límites)
+        if a.get("comps") is not None:
+            try:
+                from . import comps
+                comps.poner(ob, a["comps"])
+            except Exception as e:  # noqa: BLE001 — sin eso, el rig se queda como antes
+                import traceback
+                traceback.print_exc()
+                print("rivet: comportamientos", e)
         res["claves"] += claves_huesos(ob, a)
         asegurar_curvas(ob)
         if a.get("raiz"):

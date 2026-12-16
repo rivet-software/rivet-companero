@@ -9,14 +9,14 @@ import time
 import zlib
 import bpy
 
-from . import idioma, servidor, animacion, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar
+from . import idioma, servidor, animacion, comps, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar
 from .idioma import T
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
 # partes; si no, Blender se queda con las viejas en memoria
 if "_cargado" in globals():
     import importlib
-    for _m in (idioma, servidor, conversion if "conversion" in globals() else None, r6ik, animacion, rig, vestir, malla, sesion, tomas, blends, ws, navegar):
+    for _m in (idioma, servidor, conversion if "conversion" in globals() else None, r6ik, animacion, comps, rig, vestir, malla, sesion, tomas, blends, ws, navegar):
         if _m is not None:
             importlib.reload(_m)
 _cargado = True
@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 11, 34),
+    "version": (1, 13, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
