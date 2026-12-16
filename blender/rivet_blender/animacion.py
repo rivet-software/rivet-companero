@@ -1042,11 +1042,13 @@ def _estado_ik_r15(ob, si):
 
 
 def _candado_piernas(ob, si):
-    """R15 con IK: muslo, pantorrilla y pie no se giran a mano (los mueve la placa)."""
+    """R15 con IK: muslo, pantorrilla y pie no se giran a mano (los mueve la placa). Y se esconden, como en los
+    rigs R15 de Blender (MrXen0, RRS): con IK los controles FK de la pierna no se ven, así no se enciman."""
     for pie, xs in patas_de(ob).items():
         for x in xs + (pie,):
             pb = ob.pose.bones.get(x)
             if pb:
+                ob.data.bones[x].hide = bool(si)
                 pb.lock_location = (si, si, si)
                 pb.lock_rotation = (si, si, si)
                 pb.lock_rotation_w = si
