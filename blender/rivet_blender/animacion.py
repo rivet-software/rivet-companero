@@ -8,7 +8,7 @@ import hashlib
 from array import array
 from mathutils import Matrix, Vector
 import math
-from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf, ejes, a_blender, a_rivet
+from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf, ejes, a_blender, a_rivet, canales_a_blender, es_permutacion
 from . import r6ik
 
 INTERP_OK = {"LINEAR", "CONSTANT", "SINE", "QUAD", "CUBIC", "QUART", "QUINT", "EXPO", "CIRC", "BACK", "BOUNCE"}
@@ -48,15 +48,23 @@ def curvas_de(ob):
 
 def poner_curvas(ob, tabla):
     for fc in curvas_de(ob):
+        mia = False
         for kp in fc.keyframe_points:
             x = tabla.get((fc.data_path, int(round(kp.co.x))))
             if x:
+                mia = True
                 kp.interpolation = x[0]
                 if x[0] == "BEZIER":
                     kp.handle_left_type = "AUTO_CLAMPED"
                     kp.handle_right_type = "AUTO_CLAMPED"
                 elif x[1] != "AUTO":
                     kp.easing = x[1]
+        if mia:
+            # manijas automáticas sin suavizado global (el de Blender 5 por omisión): las mismas cuentas que rivet
+            try:
+                fc.auto_smoothing = "NONE"
+            except (AttributeError, TypeError):
+                pass
         fc.update()
 
 
@@ -629,6 +637,21 @@ def claves_huesos(ob, a):
                 c1s[h["n"]] = h["c1"]
             elif any(abs(x - y) > 1e-5 for x, y in zip(c1s[h["n"]], h["c1"])):
                 ajuste = cf(h["c1"]).inverted() @ cf(c1s[h["n"]])
+        # rivet 0.612+: la pista va número por número desde su descanso -> sus canales, en Euler, tal cual
+        ch = h.get("ch")
+        if ch and len(ch) == len(h["k"]) and ajuste is None and es_permutacion(E.get(h["n"])):
+            for (f, c, ip, ea), x in zip(h["k"], ch):
+                orden, loc, eul = canales_a_blender(E, h["n"], x)
+                if pb.rotation_mode != orden:
+                    pb.rotation_mode = orden
+                pb.location = loc
+                pb.rotation_euler = eul
+                pb.keyframe_insert("location", frame=f, group=h["n"])
+                pb.keyframe_insert("rotation_euler", frame=f, group=h["n"])
+                for r in ("location", "rotation_euler"):
+                    tabla[('pose.bones["%s"].%s' % (h["n"], r), f)] = (ip, ea)
+                n += 1
+            continue
         # el modo de giro que le pusiste en Blender (Euler) se queda: las claves de rivet llegan en ese modo
         eu = pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX") else None
         if not eu:
@@ -663,9 +686,23 @@ def claves_huesos(ob, a):
     return n
 
 
-def claves_objeto(o, ks, camara=False):
-    o.rotation_mode = "QUATERNION"
+def claves_objeto(o, ks, camara=False, ch=None):
     tabla = {}
+    if ch and not camara and len(ch) == len(ks):
+        # rivet 0.612+: el CFrame del mundo número por número (lugar y giro Euler), como lo mezcla rivet
+        for (f, c, ip, ea), x in zip(ks, ch):
+            orden, loc, eul = canales_a_blender({}, None, x)
+            if o.rotation_mode != orden:
+                o.rotation_mode = orden
+            o.location = loc
+            o.rotation_euler = eul
+            o.keyframe_insert("location", frame=f, group="Objeto")
+            o.keyframe_insert("rotation_euler", frame=f, group="Objeto")
+            tabla[("location", f)] = (ip, ea)
+            tabla[("rotation_euler", f)] = (ip, ea)
+        poner_curvas(o, tabla)
+        return len(ks)
+    o.rotation_mode = "QUATERNION"
     q0 = None
     for (f, c, ip, ea) in ks:
         m = de_roblox(c)
@@ -1745,7 +1782,9 @@ def asegurar_curvas(ob):
     n = 0
     for pb in ob.pose.bones:
         base = 'pose.bones["%s"].' % pb.name.replace('"', '\\"')
-        for prop, k in (("location", 3), ("rotation_quaternion", 4)):
+        giro = ("rotation_quaternion", 4) if pb.rotation_mode == "QUATERNION" else (
+            ("rotation_axis_angle", 4) if pb.rotation_mode == "AXIS_ANGLE" else ("rotation_euler", 3))
+        for prop, k in (("location", 3), giro):
             for i in range(k):
                 try:
                     act.fcurve_ensure_for_datablock(ob, base + prop, index=i, group_name=pb.name)
@@ -2111,7 +2150,7 @@ def recibir(d):
         res["claves"] += claves_huesos(ob, a)
         asegurar_curvas(ob)
         if a.get("raiz"):
-            res["claves"] += claves_objeto(ob, a["raiz"])
+            res["claves"] += claves_objeto(ob, a["raiz"], False, a.get("raizCh"))
         pl = {}
         for h in a["huesos"]:
             for q in (h.get("placas") or []):
@@ -2156,7 +2195,7 @@ def recibir(d):
             col.objects.link(o)
         o["rivet_suelto"] = s["n"]
         accion_de_toma(o, toma, "%s · %s" % (toma, s["n"]), vivo)
-        claves_objeto(o, s["k"], bool(s.get("cam")))
+        claves_objeto(o, s["k"], bool(s.get("cam")), s.get("ch"))
         if s.get("cam") and o.type == "CAMERA":
             cd = o.data
             for fc in _curvas_id(cd):
@@ -2293,7 +2332,7 @@ def recibir_r6(a, col, vivo, toma, res):
         fu.matrix_world = de_roblox(a["raiz0"])
     claves_huesos(fu, a)
     if a.get("raiz"):
-        claves_objeto(fu, a["raiz"])
+        claves_objeto(fu, a["raiz"], False, a.get("raizCh"))
     elif fu.animation_data and fu.animation_data.action:
         pass
     # qué frames lleva cada control, y su curva

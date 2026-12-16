@@ -2,7 +2,8 @@
 # Roblox: Y arriba, el frente es -Z. Blender: Z arriba, el frente es -Y. 1 stud = 1 unidad de Blender.
 # K cambia los ejes y es su propia inversa (K @ K = I), así que sirve de ida y de regreso.
 import json
-from mathutils import Matrix, Vector
+import math
+from mathutils import Euler, Matrix, Vector
 
 K = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))
 
@@ -118,3 +119,40 @@ def orden_hueso(E, n, orden):
     if E.get(n) is None or not isinstance(orden, str) or len(orden) != 3:
         return orden
     return "".join("XYZ"[eje_hueso(E, n, "XYZ".index(x))[0]] if x in "XYZ" else x for x in orden)
+
+
+def es_permutacion(O):
+    """¿O solo cambia ejes de lugar y de signo? (los huesos de rivet siempre; si no, no se puede ir canal por canal)"""
+    if O is None:
+        return True
+    M = O.to_3x3()
+    for r in range(3):
+        for c in range(3):
+            x = abs(M[r][c])
+            if x > 1e-4 and abs(x - 1.0) > 1e-4:
+                return False
+    return True
+
+
+def canales_a_blender(E, n, ch):
+    """Los canales de rivet de una clave (px, py, pz, rx, ry, rz en grados: el C1 medido desde su descanso, o el
+    CFrame del mundo) -> (orden Euler, lugar, giro) del hueso u objeto de Blender, número por número.
+    rivet gira Rx·Ry·Rz (Euler XYZ de Roblox); con los ejes de Blender eso es Rx(-rx)·Rz(ry)·Ry(rz) (orden YZX), y el
+    hueso girado a lo largo de su pieza (O) solo cambia ejes de lugar y de signo. Así las curvas son las mismas que en
+    rivet y Blender las mezcla igual entre claves."""
+    px, py, pz, rx, ry, rz = ch
+    a, b, c = math.radians(rx), math.radians(ry), math.radians(rz)
+    m = (-px, pz, py)
+    i0, s0 = eje_hueso(E, n, 0)
+    i1, s1 = eje_hueso(E, n, 1)
+    i2, s2 = eje_hueso(E, n, 2)
+    eul = [0.0, 0.0, 0.0]
+    eul[i0] = -a * s0
+    eul[i2] = b * s2
+    eul[i1] = c * s1
+    loc = [0.0, 0.0, 0.0]
+    loc[i0] = s0 * m[0]
+    loc[i1] = s1 * m[1]
+    loc[i2] = s2 * m[2]
+    orden = "XYZ"[i1] + "XYZ"[i2] + "XYZ"[i0]
+    return orden, Vector(loc), Euler(eul, orden)
