@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 16, 0),
+    "version": (1, 17, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -870,12 +870,71 @@ def _vigilar_rig():
         servidor.anotar(T("rivet: el rig {} cambió", nombre))
 
 
+# ---------------------------------------------------------------- lo elegido, igual en los dos (taller de rivet en vivo)
+# Eliges un hueso aquí y en el taller de rivet se elige su pieza; eliges una pieza en el taller y aquí se elige su hueso.
+_eleccion = {"ultimo": None}
+
+
+def _arm_de_actor(actor):
+    for o in bpy.data.objects:
+        if o.type == "ARMATURE" and o.get("rivet_actor") == actor:
+            return o
+    return None
+
+
+def _hueso_activo(ob):
+    b = ob.data.edit_bones.active if ob.mode == "EDIT" else ob.data.bones.active
+    return b.name if b and not b.name.startswith("rivet") else None
+
+
+def _vigilar_eleccion():
+    rv = ws.estado.get("rivet") or {}
+    if not (ws.conectado() and rv.get("vivo") and rv.get("rig")):
+        return
+    ob = bpy.context.view_layer.objects.active
+    if not (ob and ob.type == "ARMATURE" and ob.get("rivet_actor")) or ob.mode not in ("POSE", "EDIT"):
+        return
+    clave = (ob.name, _hueso_activo(ob))
+    if clave != _eleccion["ultimo"]:
+        _eleccion["ultimo"] = clave
+        if clave[1]:
+            ws.enviar({"tipo": "hueso", "armadura": str(ob.get("rivet_actor")), "hueso": clave[1]})
+
+
+def _rivet_elegir(m):
+    ob = _arm_de_actor(m.get("armadura"))
+    n = m.get("hueso")
+    if ob is None or not n or n not in ob.data.bones:
+        return
+    if ob.mode == "EDIT":
+        E = ob.data.edit_bones
+        for eb in E:
+            eb.select = eb.select_head = eb.select_tail = False
+        eb = E.get(n)
+        if eb:
+            eb.select = eb.select_head = eb.select_tail = True
+            E.active = eb
+    else:
+        for pb in ob.pose.bones:
+            try:
+                pb.select = pb.name == n  # Blender 5: lo elegido está en el hueso de la pose
+            except AttributeError:
+                pb.bone.select = pb.name == n
+        ob.data.bones.active = ob.data.bones[n]
+    _eleccion["ultimo"] = (ob.name, n)  # (no se le regresa a rivet)
+    _redibujar()
+
+
+ws._al_mensaje["elegir"] = _rivet_elegir
+
+
 def _ws_tick():
     try:
         ws.atender()
         _vigilar_play()
         _vista_camara()
         _vigilar_rig()
+        _vigilar_eleccion()
     except Exception as e:  # noqa: BLE001
         print("rivet: ws", e)
     return 0.03
