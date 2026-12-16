@@ -198,7 +198,7 @@ def _al_abrir(*_a):
 def register():
     for c in CLASES:
         bpy.utils.register_class(c)
-    bpy.types.VIEW3D_HT_header.append(boton)
+    bpy.types.VIEW3D_HT_header.prepend(boton)  # al principio: en ventanas angostas el final no se ve
     if _al_abrir not in bpy.app.handlers.load_pre:
         bpy.app.handlers.load_pre.append(_al_abrir)
 
