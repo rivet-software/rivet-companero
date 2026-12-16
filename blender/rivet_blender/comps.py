@@ -40,12 +40,17 @@ def quitar(ob):
     for pb in ob.pose.bones:
         for k in [k for k in pb.constraints if k.name.startswith(RESTR)]:
             pb.constraints.remove(k)
-    if any(_es_mio(b.name) for b in ob.data.bones):
+    her = json.loads(ob.get("rivet_comps_heredar") or "[]")
+    if any(_es_mio(b.name) for b in ob.data.bones) or her:
         bpy.ops.object.mode_set(mode="EDIT")
         eb = ob.data.edit_bones
         for b in [b for b in eb if _es_mio(b.name)]:
             eb.remove(b)
+        for n in her:
+            if n in eb:
+                eb[n].use_inherit_rotation = True
         bpy.ops.object.mode_set(mode="OBJECT")
+        ob["rivet_comps_heredar"] = "[]"
 
 
 def _cadena(eb, tip, n):
@@ -170,6 +175,7 @@ def poner(ob, items):
 
     plan = []  # (item, cadena real, último hueso escondido)
     hechos = []
+    heredar = []
     bpy.ops.object.mode_set(mode="EDIT")
     eb = ob.data.edit_bones
     for it in items:
@@ -187,10 +193,17 @@ def poner(ob, items):
             ult = _hacer_cadena(eb, reales, eb[h].head.copy(), frente)
             if len(reales) == 2:
                 hechos.append(_polo(eb, reales, eb[h].head.copy(), frente, eb[obj], h))
+            # cuánto gira la placa desde su descanso (un hueso derecho, sin giro, colgado de la placa)
             g = eb.new(PREF_GIRO + h)
-            g.head, g.tail, g.roll = eb[h].head.copy(), eb[h].tail.copy(), eb[h].roll
+            g.head = eb[obj].head.copy()
+            g.tail = g.head + Vector((0, 0.2, 0))
+            g.roll = 0
             g.parent = eb[obj]
             g.use_deform = False
+            # la punta no hereda el giro de la pierna: gira como la placa y encima lo que la giraste tú (como rivet)
+            if eb[h].use_inherit_rotation:
+                eb[h].use_inherit_rotation = False
+                heredar.append(h)
             hechos += [PREF_CAD + r for r in reales] + [PREF_BLQ + r for r in reales] + [g.name]
             plan.append((it, reales, ult))
         elif t in ("ik", "mirar"):
@@ -246,6 +259,9 @@ def poner(ob, items):
                 cr.name = RESTR + " gira"
                 cr.target = ob
                 cr.subtarget = PREF_GIRO + h
+                cr.target_space = "POSE"
+                cr.owner_space = "POSE"
+                cr.mix_mode = "BEFORE"
                 cr.influence = w
                 _esconder(ob, PREF_GIRO + h)
                 _forma_placa(ob, it)
@@ -299,6 +315,7 @@ def poner(ob, items):
                 setattr(k, "max_" + b, mx * 3.141592653589793 / 180)
     ob["rivet_comps"] = js
     ob["rivet_comps_huesos"] = json.dumps(hechos)
+    ob["rivet_comps_heredar"] = json.dumps(heredar)
     bpy.ops.object.mode_set(mode="OBJECT")
     ob.hide_set(oculto)
     if modo != "OBJECT":
