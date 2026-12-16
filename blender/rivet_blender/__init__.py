@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 14, 0),
+    "version": (1, 15, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -329,6 +329,8 @@ class RIVET_PT_panel(bpy.types.Panel):
                 caja.label(text=T("rivet conectado (sin toma abierta)"), icon="LINKED")
             if rv.get("vivo"):
                 caja.label(text=T("En vivo"), icon="REC")
+            elif rv.get("toma"):
+                caja.operator("rivet.vivo_ahora", icon="PLAY")
             else:
                 caja.operator("rivet.en_vivo", icon="PLAY")
             p = _prefs()
@@ -973,7 +975,39 @@ class RIVET_OT_preguntar_vivo(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASES = CLASES + (RIVET_OT_preguntar_vivo,)
+class RIVET_OT_vivo_ahora(bpy.types.Operator):
+    bl_idname = "rivet.vivo_ahora"
+    bl_label = "En vivo con rivet"
+    bl_description = ("Abre el .blend de lo que tienes abierto en rivet (la toma o el rig del taller) y entran los dos en vivo. "
+                      "Sirve si cerraste la pregunta sin querer")
+
+    @classmethod
+    def poll(cls, context):
+        return ws.conectado()
+
+    def execute(self, context):
+        rv = ws.estado.get("rivet") or {}
+        toma = rv.get("toma")
+        if not toma:
+            self.report({"ERROR"}, T("En rivet no hay nada abierto"))
+            return {"CANCELLED"}
+        if _entrar_vivo(str(rv.get("lugar") or ""), str(toma)):
+            self.report({"INFO"}, T("En vivo con rivet: «{}»", toma))
+        return {"FINISHED"}
+
+
+def _boton_cabecera(self, context):
+    """Botón fijo arriba en el visor mientras rivet tenga algo abierto y no estén en vivo: si la pregunta se cerró
+    por un clic de más, entras con un clic."""
+    if not ws.conectado():
+        return
+    rv = ws.estado.get("rivet") or {}
+    if not rv.get("toma") or rv.get("vivo"):
+        return
+    self.layout.operator("rivet.vivo_ahora", text=T("En vivo con rivet"), icon="LINKED")
+
+
+CLASES = CLASES + (RIVET_OT_preguntar_vivo, RIVET_OT_vivo_ahora)
 
 
 def _redibujar():
@@ -1031,6 +1065,7 @@ def register():
     if idioma.actual() != antes:
         bpy.app.timers.register(_reidiomar, first_interval=0.01)
     navegar.register()
+    bpy.types.VIEW3D_HT_header.append(_boton_cabecera)
     if not bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.register(servidor.atender_cola, persistent=True)
     if _al_guardar not in bpy.app.handlers.save_post:
@@ -1053,6 +1088,10 @@ def unregister():
         navegar.unregister()
     except Exception as e:  # noqa: BLE001
         print("rivet: navegar", e)
+    try:
+        bpy.types.VIEW3D_HT_header.remove(_boton_cabecera)
+    except Exception:  # noqa: BLE001
+        pass
     if bpy.app.timers.is_registered(servidor.atender_cola):
         bpy.app.timers.unregister(servidor.atender_cola)
     if bpy.app.timers.is_registered(_revisar):
