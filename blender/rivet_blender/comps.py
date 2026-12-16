@@ -5,7 +5,13 @@
 #   · ik     {obj, n, punta, w}: la punta de `hueso` llega a la cabeza de `obj` (cadena de n huesos, él incluido);
 #   · mirar  {obj, punta, w}: el largo de `hueso` (de su articulación a su punta) apunta a la cabeza de `obj`;
 #   · copiar {de, ejes, inv, espejo, k, w}: copia el giro de `de` (en local, sumado);
-#   · mov    {lib, lim, orden}: por qué ejes gira y hasta dónde (Limit Rotation).
+#   · mov    {lib, lim, orden}: por qué ejes gira y hasta dónde (Limit Rotation);
+#   · curva  {pts, n, res, parejo, fija, ajustar}: Spline IK; pts en el mundo de Roblox (en descanso), cada uno con
+#     el hueso del que cuelga (h, con un Hook) o de la raíz;
+#   · lugar  {de, ejes, inv, suma, mundo, k}: copia la posición de `de` (Copy Location);
+#   · formula {de, cantidad, eje, expr}: gira `hueso` según una fórmula de cuánto se movió `de` (un driver).
+# Lo que hiciste tú en Blender rivet también lo manda: en otro .blend (el de una toma, el del taller) no existe y
+# aquí se arma igual, como de rivet. En su .blend de siempre ya está tuyo y no se le pone otro encima.
 # Como el IK de las piernas (animacion.poner_ik_r15): la cadena que se dobla es una cadena escondida con sus huesos
 # de articulación a articulación, y los huesos de rivet se pegan a ella. Así las claves que van y vienen siguen
 # siendo las de los Motor6D. Todo lo que pone este archivo se llama "rivet c…" y se rehace cuando cambia.
@@ -18,6 +24,9 @@ PREF_CAD = "rivet c· "      # cadena escondida (de articulación a articulació
 PREF_BLQ = "rivet cb· "     # el hueso de rivet pegado a la cadena
 PREF_GIRO = "rivet cg· "    # la punta girando como su placa
 PREF_POLO = "rivet cp· "    # hacia dónde se dobla la rodilla (enfrente; cadenas de 2)
+PREF_FORM = "rivet cf· "    # el giro que pone una fórmula (se suma al hueso, como en rivet)
+PREF_CURVA = "rivet curva · "  # el objeto curva de un Spline IK
+VAR = "rivet"               # la variable de los drivers de aquí (así no se leen como tuyos)
 RESTR = "rivet comp"        # nombre de las restricciones de aquí
 
 # ejes de rivet (Studio) -> ejes del hueso en Blender (al revés de BlenderVivo.compDeBlender)
@@ -25,7 +34,15 @@ EJE = {"X": "x", "Y": "z", "Z": "y"}
 
 
 def _es_mio(nombre):
-    return any(nombre.startswith(x) for x in (PREF_CAD, PREF_BLQ, PREF_GIRO, PREF_POLO))
+    return any(nombre.startswith(x) for x in (PREF_CAD, PREF_BLQ, PREF_GIRO, PREF_POLO, PREF_FORM))
+
+
+def es_driver_mio(fc):
+    """Un driver que puso rivet (su variable se llama "rivet")."""
+    try:
+        return any(v.name.startswith(VAR) for v in fc.driver.variables)
+    except AttributeError:
+        return False
 
 
 def _orden(o):
@@ -36,10 +53,22 @@ def _orden(o):
 
 
 def quitar(ob):
-    """Quita lo que puso este archivo (restricciones y huesos)."""
+    """Quita lo que puso este archivo (restricciones, drivers, curvas y huesos)."""
     for pb in ob.pose.bones:
         for k in [k for k in pb.constraints if k.name.startswith(RESTR)]:
             pb.constraints.remove(k)
+    ad = ob.animation_data
+    if ad:
+        for fc in [fc for fc in ad.drivers if es_driver_mio(fc)]:
+            ad.drivers.remove(fc)
+    for n in json.loads(ob.get("rivet_comps_objs") or "[]"):
+        o = bpy.data.objects.get(n)
+        if o is not None and o.name.startswith(PREF_CURVA):
+            dat = o.data
+            bpy.data.objects.remove(o)
+            if dat is not None and dat.users == 0:
+                bpy.data.curves.remove(dat)
+    ob["rivet_comps_objs"] = "[]"
     her = json.loads(ob.get("rivet_comps_heredar") or "[]")
     if any(_es_mio(b.name) for b in ob.data.bones) or her:
         bpy.ops.object.mode_set(mode="EDIT")
@@ -151,10 +180,153 @@ _TIPOS_B = {"mov": ("LIMIT_ROTATION",), "copiar": ("COPY_ROTATION",), "ik": ("IK
 
 def _ya_tuyo(ob, it):
     pb = ob.pose.bones.get(it.get("hueso"))
+    if pb is None:
+        return False
+    if it.get("t") == "formula":
+        # un driver tuyo que ya gira ese hueso
+        ad = ob.animation_data
+        ruta = 'pose.bones["%s"].rotation_euler' % pb.name
+        return bool(ad) and any(fc.data_path == ruta and not es_driver_mio(fc) for fc in ad.drivers)
     tipos = _TIPOS_B.get(it.get("t"))
-    if pb is None or not tipos:
+    if not tipos:
         return False
     return any(c.type in tipos and not c.name.startswith("rivet") for c in pb.constraints)
+
+
+# ---------------------------------------------------------------- fórmulas de rivet -> expresión de un driver
+# rivet: números, x (lo que mide), f (el frame), pi, + - * / % ^, paréntesis y sin cos tan (en grados), abs sqrt
+# floor ceil round sign min max clamp lerp suave. Se lee igual que Restricciones.compilar y sale con todos sus
+# paréntesis, en lo que entiende Blender sin Python (sus expresiones sencillas: sin ** ni %).
+_TOK = None
+
+
+def _a_python(txt, x):
+    """La fórmula de rivet como expresión de Blender (x: lo que va en lugar de la x). None si no se puede."""
+    import re
+    global _TOK
+    if _TOK is None:
+        _TOK = re.compile(r"\s*(?:(\d*\.?\d+|\d+\.?)|([A-Za-z_][A-Za-z0-9_]*)|([-+*/^%(),]))")
+    if not isinstance(txt, str) or not txt or len(txt) > 200:
+        return None
+    toks, i = [], 0
+    while i < len(txt):
+        if txt[i].isspace():
+            i += 1
+            continue
+        m = _TOK.match(txt, i)
+        if not m or m.end() == i:
+            return None
+        i = m.end()
+        num, nom, op = m.groups()
+        toks.append(("num", num) if num is not None else ("id", nom.lower()) if nom is not None else (op, op))
+    pos = [0]
+
+    def ver():
+        return toks[pos[0]][0] if pos[0] < len(toks) else None
+
+    def tomar(t):
+        if ver() == t:
+            pos[0] += 1
+            return True
+        return False
+
+    def primario():
+        k = ver()
+        if k is None:
+            raise ValueError
+        tipo, v = toks[pos[0]]
+        if tipo == "num":
+            pos[0] += 1
+            return "(%r)" % float(v)
+        if tipo == "(":
+            pos[0] += 1
+            e = expr()
+            if not tomar(")"):
+                raise ValueError
+            return "(%s)" % e
+        if tipo == "-":
+            pos[0] += 1
+            return "(-%s)" % primario()
+        if tipo == "id":
+            pos[0] += 1
+            if tomar("("):
+                args = []
+                if not tomar(")"):
+                    while True:
+                        args.append(expr())
+                        if not tomar(","):
+                            break
+                    if not tomar(")"):
+                        raise ValueError
+                return _funcion(v, args)
+            if v == "pi":
+                return "(pi)"
+            if v == "x":
+                return "(%s)" % x
+            if v == "f":
+                return "(frame)"
+            raise ValueError
+        raise ValueError
+
+    def potencia():
+        a = primario()
+        if tomar("^"):
+            return "pow(%s, %s)" % (a, potencia())
+        return a
+
+    def termino():
+        a = potencia()
+        while ver() in ("*", "/", "%"):
+            op = ver()
+            pos[0] += 1
+            b = potencia()
+            if op == "*":
+                a = "(%s*%s)" % (a, b)
+            elif op == "/":
+                # (rivet: entre 0 da 0)
+                a = "((%s/%s) if %s != 0 else 0.0)" % (a, b, b)
+            else:
+                # el % de rivet (como el de Lua) redondea hacia abajo; Blender sin Python no tiene %
+                a = "((%s - floor(%s/%s)*%s) if %s != 0 else 0.0)" % (a, a, b, b, b)
+        return a
+
+    def expr():
+        a = termino()
+        while ver() in ("+", "-"):
+            op = ver()
+            pos[0] += 1
+            a = "(%s%s%s)" % (a, op, termino())
+        return a
+    try:
+        e = expr()
+    except (ValueError, IndexError):
+        return None
+    if pos[0] != len(toks):
+        return None
+    return e
+
+
+def _funcion(nombre, a):
+    uno = {"abs": "abs(%s)", "floor": "floor(%s)", "ceil": "ceil(%s)", "round": "round(%s)",
+           "sin": "sin(radians(%s))", "cos": "cos(radians(%s))", "tan": "tan(radians(%s))",
+           "sqrt": "sqrt(max(%s, 0.0))", "suave": "smoothstep(0.0, 1.0, %s)",
+           "sign": "(1.0 if %s > 0 else (-1.0 if %s < 0 else 0.0))"}
+    if nombre in uno and len(a) == 1:
+        return "(" + uno[nombre].replace("%s", a[0]) + ")"
+    if nombre in ("min", "max") and len(a) >= 1:
+        return "(%s(%s))" % (nombre, ", ".join(a))
+    if nombre == "clamp" and len(a) == 3:
+        return "(clamp(%s, min(%s, %s), max(%s, %s)))" % (a[0], a[1], a[2], a[1], a[2])
+    if nombre == "lerp" and len(a) == 3:
+        return "(lerp(%s, %s, %s))" % (a[0], a[1], a[2])
+    raise ValueError
+
+
+# rivet (cantidad que mide) -> (ROT/LOC, eje del marco de rivet, signo): al revés de rig.TIPO_A_RIVET
+_CANTIDAD = {"giroX": ("ROT", 0, -1.0), "giroZ": ("ROT", 1, 1.0), "giroY": ("ROT", 2, 1.0),
+             "posX": ("LOC", 0, -1.0), "posZ": ("LOC", 1, 1.0), "posY": ("LOC", 2, 1.0)}
+# eje de rivet que gira -> (eje del marco de rivet, signo): al revés de rig.EJE_A_RIVET
+_EJE_GIRA = {"X": (0, -1.0), "Z": (1, 1.0), "Y": (2, 1.0)}
 
 
 def poner(ob, items):
@@ -190,6 +362,7 @@ def poner(ob, items):
 
     plan = []  # (item, cadena real, último hueso escondido)
     hechos = []
+    objs = []  # las curvas que se hicieron aquí
     heredar = []
     bpy.ops.object.mode_set(mode="EDIT")
     eb = ob.data.edit_bones
@@ -232,6 +405,16 @@ def poner(ob, items):
                 hechos.append(_polo(eb, reales, a_arm(it["punta"]), frente, eb[obj], h))
             hechos += [PREF_CAD + r for r in reales] + [PREF_BLQ + r for r in reales]
             plan.append((it, reales, ult))
+        elif t == "formula":
+            # un hueso escondido igual que `hueso` (mismo descanso y ejes): el driver lo gira y `hueso` le suma ese giro
+            if it.get("de") not in eb or it.get("de") == h or (PREF_FORM + h) in eb:
+                continue
+            f = eb.new(PREF_FORM + h)
+            f.head, f.tail, f.roll = eb[h].head.copy(), eb[h].tail.copy(), eb[h].roll
+            f.parent = eb[h].parent
+            f.use_deform = False
+            hechos.append(f.name)
+            plan.append((it, None, f.name))
         else:
             plan.append((it, None, None))
     bpy.ops.object.mode_set(mode="POSE")
@@ -336,6 +519,58 @@ def poner(ob, items):
                 setattr(k, "use_limit_" + b, True)
                 setattr(k, "min_" + b, mn * 3.141592653589793 / 180)
                 setattr(k, "max_" + b, mx * 3.141592653589793 / 180)
+        elif t == "lugar":
+            de = it.get("de")
+            if de not in pbs or de == h:
+                continue
+            k = pbs[h].constraints.new("COPY_LOCATION")
+            k.name = RESTR + " lugar"
+            k.target = ob
+            k.subtarget = de
+            k.use_offset = bool(it.get("suma"))
+            usa = it.get("ejes") or "XYZ"
+            inv = it.get("inv") or ""
+            if it.get("mundo"):
+                # en el mundo (rivet lo mide desde la raíz): los ejes de Roblox -> los del mundo de Blender
+                k.target_space = "WORLD"
+                k.owner_space = "WORLD"
+                for b, e in (("x", "X"), ("y", "Z"), ("z", "Y")):
+                    setattr(k, "use_" + b, e in usa)
+                    setattr(k, "invert_" + b, e in inv)
+            else:
+                k.target_space = "LOCAL"
+                k.owner_space = "LOCAL"
+                for e in "XYZ":
+                    b, _ = eje_b(h, EJE[e])
+                    setattr(k, "use_" + b, e in usa)
+                    setattr(k, "invert_" + b, e in inv)
+            k.influence = max(0.0, min(1.0, float(it.get("k") or 1.0) * w))
+        elif t == "curva":
+            co = _hacer_curva(ob, it, a_arm)
+            if co is None:
+                continue
+            objs.append(co.name)
+            k = pbs[h].constraints.new("SPLINE_IK")
+            k.name = RESTR + " curva"
+            k.target = co
+            k.chain_count = max(1, int(it.get("n") or 2))
+            k.use_even_divisions = bool(it.get("parejo"))
+            k.use_chain_offset = bool(it.get("fija"))
+            k.y_scale_mode = "FIT_CURVE" if it.get("ajustar") else "NONE"
+            k.xz_scale_mode = "NONE"
+            k.influence = w
+        elif t == "formula" and ult in pbs:
+            if not _hacer_formula(ob, it, ult, E, w):
+                continue
+            cr = pbs[h].constraints.new("COPY_ROTATION")
+            cr.name = RESTR + " formula"
+            cr.target = ob
+            cr.subtarget = ult
+            cr.mix_mode = "ADD"
+            cr.target_space = "LOCAL"
+            cr.owner_space = "LOCAL"
+            _esconder(ob, ult)
+    ob["rivet_comps_objs"] = json.dumps(objs)
     ob["rivet_comps"] = js
     ob["rivet_comps_huesos"] = json.dumps(hechos)
     ob["rivet_comps_heredar"] = json.dumps(heredar)
@@ -347,6 +582,101 @@ def poner(ob, items):
         ob.select_set(False)
         bpy.context.view_layer.objects.active = activo
         activo.select_set(True)
+    return True
+
+
+def _hacer_curva(ob, it, a_arm):
+    """La curva de un Spline IK: colgada del Armature (los puntos sin hueso van con la raíz, como en rivet) y con un
+    Hook a su hueso para los que cuelgan de uno."""
+    from mathutils import Matrix
+    pts = [q for q in (it.get("pts") or []) if isinstance(q, dict) and isinstance(q.get("p"), list) and len(q["p"]) == 3]
+    if len(pts) < 2:
+        return None
+    nombre = PREF_CURVA + it["hueso"]
+    cu = bpy.data.curves.new(nombre, "CURVE")
+    cu.dimensions = "3D"
+    cu.resolution_u = max(1, min(64, int(it.get("res") or 12)))
+    sp = cu.splines.new("BEZIER")
+    sp.bezier_points.add(len(pts) - 1)
+
+    def v(t, otro):
+        return a_arm(t) if isinstance(t, list) and len(t) == 3 else otro.copy()
+    for bp, q in zip(sp.bezier_points, pts):
+        p = a_arm(q["p"])
+        bp.handle_left_type = "FREE"
+        bp.handle_right_type = "FREE"
+        bp.co = p
+        bp.handle_left = v(q.get("a"), p)
+        bp.handle_right = v(q.get("b"), p)
+    # las manijas AUTO y VECTOR: Blender las calcula (igual que rivet), ya con todos los puntos puestos
+    tipo = {"a": "AUTO", "v": "VECTOR"}
+    for bp, q in zip(sp.bezier_points, pts):
+        if q.get("ta") in tipo:
+            bp.handle_left_type = tipo[q["ta"]]
+        if q.get("tb") in tipo:
+            bp.handle_right_type = tipo[q["tb"]]
+    co = bpy.data.objects.new(nombre, cu)
+    cols = list(ob.users_collection) or [bpy.context.scene.collection]
+    cols[0].objects.link(co)
+    co.parent = ob
+    co.matrix_parent_inverse = Matrix.Identity(4)
+    co.matrix_basis = Matrix.Identity(4)
+    co.hide_select = True
+    # cada punto con hueso: un Hook a ese hueso, que en descanso no lo mueve
+    por = {}
+    for i, q in enumerate(pts):
+        hb = q.get("h")
+        if isinstance(hb, str) and hb in ob.data.bones:
+            por.setdefault(hb, []).extend([i * 3, i * 3 + 1, i * 3 + 2])
+    for hb, idx in por.items():
+        md = co.modifiers.new("rivet " + hb, "HOOK")
+        md.object = ob
+        md.subtarget = hb
+        md.falloff_type = "NONE"
+        md.strength = 1.0
+        md.vertex_indices_set(idx)
+        # (el Hook mueve con: curva⁻¹ · Armature · hueso en pose · esto; la curva va con el Armature)
+        md.matrix_inverse = ob.data.bones[hb].matrix_local.inverted()
+    return co
+
+
+def _hacer_formula(ob, it, ayuda, E, w):
+    """El driver que gira el hueso escondido `ayuda` según la fórmula (en el marco de rivet, como rig.py la lee)."""
+    from .conversion import eje_hueso as eh
+    h, de = it["hueso"], it.get("de")
+    med = _CANTIDAD.get(it.get("cantidad") or "giroY")
+    gira = _EJE_GIRA.get(it.get("eje") or "Y")
+    if med is None or gira is None:
+        return False
+    tipo, j, sf = med
+    i_de, sgf = eh(E, de, j)
+    k = sf * sgf * (0.017453292519943295 if tipo == "ROT" else 1.0)
+    jh, sd0 = gira
+    i_h, sgh = eh(E, h, jh)
+    sd = sd0 * sgh
+    cuerpo = _a_python(it.get("expr"), "%s/%r" % (VAR, k))
+    if cuerpo is None:
+        print("rivet: fórmula que Blender no puede usar:", it.get("expr"))
+        return False
+    pb = ob.pose.bones[ayuda]
+    pb.rotation_mode = "XYZ"
+    fc = pb.driver_add("rotation_euler", i_h)
+    dr = fc.driver
+    dr.type = "SCRIPTED"
+    va = dr.variables.new()
+    va.name = VAR
+    va.type = "TRANSFORMS"
+    t = va.targets[0]
+    t.id = ob
+    t.bone_target = de
+    t.transform_type = "%s_%s" % (tipo, "XYZ"[i_de])
+    t.transform_space = "LOCAL_SPACE"
+    try:
+        t.rotation_mode = "AUTO"
+    except (AttributeError, TypeError):
+        pass
+    # (rivet: grados, girando por su eje; Blender: radianes por el eje del hueso)
+    dr.expression = "%s*%r" % (cuerpo, w * 0.017453292519943295 / sd)
     return True
 
 

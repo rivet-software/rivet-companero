@@ -332,10 +332,31 @@ def _driver_a_rivet(ob, fc):
     return {"hueso": hueso, "eje": eje, "fuente": fuente, "cantidad": cantidad, "expr": texto}, None
 
 
+def _driver_de_rivet(fc):
+    """Un driver que puso rivet (comps.py: su variable se llama "rivet"): no es tuyo."""
+    try:
+        return any(v.name.startswith("rivet") for v in fc.driver.variables)
+    except AttributeError:
+        return False
+
+
+def bid(ob):
+    """La marca de este Armature en este .blend. Lo que hiciste en Blender (una curva, un IK, límites) solo se quita
+    en rivet si lo quitas en el .blend de donde vino: en otro .blend no existe y rivet lo arma ahí como suyo."""
+    import uuid
+    b = ob.get("rivet_bid")
+    if not isinstance(b, str) or len(b) < 8:
+        b = uuid.uuid4().hex[:16]
+        ob["rivet_bid"] = b
+    return b
+
+
 def _drivers(ob):
     l = []
     ad = ob.animation_data
     for fc in (ad.drivers if ad else []):
+        if _driver_de_rivet(fc):
+            continue
         dr = fc.driver
         d = {"ruta": fc.data_path, "indice": fc.array_index, "expresion": dr.expression if dr.type == "SCRIPTED" else dr.type,
              "variables": [{"nombre": v.name, "tipo": v.type,
@@ -480,7 +501,7 @@ def exportar(nombre=None, actor=None, propio=False):
     mallas, shape, avisos = _mallas(ob, deforman)
     return {"nombre": ob.name, "huesos": huesos, "restricciones": restricciones, "drivers": _drivers(ob),
             "colecciones": colecciones, "mallas": mallas, "shape_keys": shape, "avisos": avisos,
-            "objeto": a_roblox(W)}
+            "objeto": a_roblox(W), "bid": bid(ob)}
 
 
 # ---------------------------------------------------------------- el rig en vivo (Blender -> rivet)
@@ -505,6 +526,8 @@ def firma(ob):
                        [_restriccion(pb, c) for c in pb.constraints if not c.name.startswith("rivet")]])
     ad = ob.animation_data
     for fc in (ad.drivers if ad else []):
+        if _driver_de_rivet(fc):
+            continue
         dr = fc.driver
         partes.append([fc.data_path, fc.array_index, dr.type, dr.expression,
                        [[v.name, v.type, [(t.id.name if t.id else "", t.bone_target, t.transform_type, t.transform_space, t.data_path)
