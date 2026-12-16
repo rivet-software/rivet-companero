@@ -138,6 +138,8 @@ def guardar_para_rivet(huella_fn, forzar=False, motivo=None):
     toma, lugar = sc.get("rivet_toma_vivo"), sc.get("rivet_lugar")
     if not toma or not lugar:
         return None
+    if str(toma).startswith("rig · "):
+        return None  # el .blend de un rig del taller no es una toma: su rig va con guardar_rig_para_rivet
     h = str(huella_fn(None))
     if not forzar and (h == str(sc.get("rivet_huella_rivet")) or _ultima.get((lugar, toma)) == h):
         return None  # nada nuevo de Blender
