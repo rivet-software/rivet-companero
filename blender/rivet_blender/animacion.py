@@ -604,6 +604,9 @@ def c1_guardados(ob):
         return {}
 
 
+_EULER = ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX")
+
+
 def claves_huesos(ob, a):
     """Las claves de rivet vienen como C1clave^-1 * C1descanso (el descanso que rivet usó al mandar).
     Si este Armature se armó con otro descanso, se pasan al suyo: así una toma nueva cae bien en un rig viejo."""
@@ -2523,9 +2526,13 @@ def ver_pose(d):
             if pb is None:
                 continue
             m = _base_de(v, c1n.get(n), c1g.get(n))
-            pb.rotation_mode = "QUATERNION"
             pb.location = m.translation
-            pb.rotation_quaternion = m.to_quaternion()
+            if pb.rotation_mode in _EULER:
+                # el hueso gira en Euler (tú lo pusiste así): se queda en Euler
+                pb.rotation_euler = m.to_quaternion().to_euler(pb.rotation_mode, pb.rotation_euler)
+            else:
+                pb.rotation_mode = "QUATERNION"
+                pb.rotation_quaternion = m.to_quaternion()
         if a.get("raiz") and MAESTRO not in ob.pose.bones:
             ob.matrix_world = de_roblox(a["raiz"])
         try:
