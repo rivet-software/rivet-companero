@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 23, 0),
+    "version": (1, 24, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -661,6 +661,18 @@ def _al_guardar(*_a):
             print("rivet: guardado para rivet", n)
     except Exception as e:  # noqa: BLE001 — guardar tu .blend nunca debe fallar por esto
         print("rivet: guardar para rivet", e)
+    # el rig del taller (su .blend): queda para rivet, que al conectarse pregunta si lo pone al día
+    try:
+        dr = blends.de_rivet()
+        if dr and blends.es_rig(dr[1]):
+            hecho = tomas.guardar_rig_para_rivet(dr[0], dr[1], str(dr[1])[len(blends.RIG):],
+                                                 blends.por_rivet() or taller._en_taller())
+            if hecho:
+                print("rivet: rig guardado para rivet", hecho)
+                if ws.conectado():
+                    ws.enviar({"tipo": "rigGuardado", "toma": str(dr[1]), "lugar": str(dr[0])})
+    except Exception as e:  # noqa: BLE001
+        print("rivet: guardar rig para rivet", e)
     # y se le avisa a rivet (si está conectado): en vivo guarda la toma; si trabajas aparte, la trae al abrirla
     try:
         sc = bpy.context.scene

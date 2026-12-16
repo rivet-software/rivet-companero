@@ -223,3 +223,64 @@ def nueva(nombre, lugar):
     sc["rivet_toma_nueva"] = 1
     sc["rivet_huella_rivet"] = ""  # todo lo que animes aquí es nuevo para rivet
     return [a for (_o, a) in obs]
+
+
+# ---------------------------------------------------------------- el rig del taller, guardado en Blender
+# Cmd+S en el .blend de un rig (Documentos/rivet/blender/<place>/rigs/<rig>.blend) sin el taller de rivet en vivo:
+# el rig queda para rivet en respaldos/<lugar>/rig · <rig>/Blender/ (como una toma). Al conectarse, rivet pregunta si
+# lo pone al día en su taller. Si rivet ya lo tiene (en vivo, o lo acaba de mandar), no se escribe nada.
+_rig_firmas = {}  # (lugar, toma) -> firma que rivet ya tiene o que ya se dejó
+
+
+def _ultimo_rig(c):
+    try:
+        xs = sorted(x for x in os.listdir(c) if x.endswith(".json"))
+        if not xs:
+            return None
+        with open(os.path.join(c, xs[-1]), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def guardar_rig_para_rivet(lugar, toma, nombre, rivet_lo_tiene):
+    """Deja el rig para rivet. rivet_lo_tiene: en vivo con el taller de rivet (o lo guardó rivet): solo se anota.
+    Regresa el nombre del archivo escrito, o None."""
+    from . import rig
+    ob = bpy.data.objects.get(nombre)
+    if ob is None or ob.type != "ARMATURE":
+        ob = next((o for o in bpy.context.scene.objects if o.type == "ARMATURE" and o.get("rivet_actor")), None)
+    if ob is None:
+        return None
+    f = rig.firma(ob)
+    clave = (str(lugar), str(toma))
+    if rivet_lo_tiene:
+        _rig_firmas[clave] = f
+        return None
+    if _rig_firmas.get(clave) == f:
+        return None
+    c = os.path.join(carpeta(), limpio(lugar), limpio(toma), "Blender")
+    if not _dentro(carpeta(), c):
+        return None
+    u = _ultimo_rig(c)
+    if isinstance(u, dict) and u.get("firma") == f:
+        _rig_firmas[clave] = f
+        return None
+    datos = rig.exportar(ob.name, None, True)
+    for k in ("mallas", "shape_keys"):
+        datos.pop(k, None)
+    os.makedirs(c, exist_ok=True)
+    ahora = time.time()
+    archivo = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(ahora)) + (".%03d" % int((ahora % 1) * 1000)) + ".json"
+    tmp = os.path.join(c, archivo + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump({"v": 1, "toma": toma, "lugar": lugar, "cuando": ahora, "modelo": str(toma)[len("rig · "):] or ob.name,
+                   "firma": f, "archivo_blend": bpy.data.filepath, "rig": datos}, fh, ensure_ascii=False)
+    os.replace(tmp, os.path.join(c, archivo))
+    for x in sorted(x for x in os.listdir(c) if x.endswith(".json"))[:-GUARDAR]:
+        try:
+            os.remove(os.path.join(c, x))
+        except OSError:
+            pass
+    _rig_firmas[clave] = f
+    return archivo
