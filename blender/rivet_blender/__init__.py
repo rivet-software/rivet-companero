@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 11, 29),
+    "version": (1, 11, 30),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -553,7 +553,9 @@ def pedir_vivo(tipo="abrir"):
     hr = str(sc.get("rivet_huella_rivet") or "")
     cambios = bool(hr) and str(huella(None)) != hr
     guardado = time.strftime("%H:%M", time.localtime(os.path.getmtime(bpy.data.filepath))) if bpy.data.filepath and os.path.exists(bpy.data.filepath) else ""
-    return ws.enviar({"tipo": tipo, "toma": str(toma or ""), "lugar": str(sc.get("rivet_lugar") or ""),
+    # cuántos personajes de rivet hay aquí: si no hay ninguno, rivet manda los suyos sin preguntar
+    n = sum(1 for o in sc.objects if o.type == "ARMATURE" and o.get("rivet_actor") and not str(o["rivet_actor"]).endswith("(viejo)"))
+    return ws.enviar({"tipo": tipo, "toma": str(toma or ""), "lugar": str(sc.get("rivet_lugar") or ""), "personajes": n,
                       "cambios": cambios, "guardado": guardado, "sinGuardar": bool(bpy.data.is_dirty),
                       "sinc": float(sc.get("rivet_sinc_cuando") or 0)})
 
@@ -561,7 +563,8 @@ def pedir_vivo(tipo="abrir"):
 class RIVET_OT_en_vivo(bpy.types.Operator):
     bl_idname = "rivet.en_vivo"
     bl_label = "Trabajar en vivo con rivet"
-    bl_description = "rivet te pregunta quién manda (lo de rivet o lo de aquí), los iguala y entran los dos en vivo"
+    bl_description = ("Iguala esta escena con la toma de rivet y entran los dos en vivo. Si solo un lado tiene cambios, se usa ese; "
+                      "si los dos tienen cambios distintos, rivet te pregunta con cuál te quedas")
 
     @classmethod
     def poll(cls, context):
@@ -571,7 +574,7 @@ class RIVET_OT_en_vivo(bpy.types.Operator):
         if not pedir_vivo():
             self.report({"ERROR"}, T("rivet no está conectado"))
             return {"CANCELLED"}
-        self.report({"INFO"}, T("Elige en rivet quién manda"))
+        self.report({"INFO"}, T("Igualando con rivet… (si los dos tienen cambios, rivet te pregunta)"))
         return {"FINISHED"}
 
 

@@ -328,13 +328,6 @@
   "it": "rivet non è collegato",
   "ru": "rivet не подключён"
  },
- "Elige en rivet quién manda": {
-  "en": "Choose in rivet which one wins",
-  "pt": "Escolha no rivet quem manda",
-  "fr": "Choisis dans rivet qui a la priorité",
-  "it": "Scegli in rivet chi comanda",
-  "ru": "Выберите в rivet, чья версия главная"
- },
  "Place de Roblox de donde vienen esos personajes": {
   "en": "Roblox place those characters come from",
   "pt": "Place do Roblox de onde vêm esses personagens",
@@ -720,13 +713,6 @@
   "it": "Lavora dal vivo con rivet",
   "ru": "Работать вживую с rivet"
  },
- "rivet te pregunta quién manda (lo de rivet o lo de aquí), los iguala y entran los dos en vivo": {
-  "en": "rivet asks which one wins (rivet’s or this one), matches them, and both go live",
-  "pt": "O rivet pergunta quem manda (o do rivet ou o daqui), iguala os dois e eles entram ao vivo",
-  "fr": "rivet te demande qui a la priorité (rivet ou ici), les aligne et les deux passent en direct",
-  "it": "rivet ti chiede chi comanda (quello di rivet o quello di qui), li allinea ed entrambi vanno dal vivo",
-  "ru": "rivet спросит, чья версия главная (rivet или эта), выровняет их, и оба перейдут в живой режим"
- },
  "Nueva toma para rivet…": {
   "en": "New take for rivet…",
   "pt": "Novo take para o rivet…",
@@ -894,5 +880,19 @@
   "fr": "Pieds fixés quand tu bouges le corps",
   "it": "Piedi fissi quando muovi il corpo",
   "ru": "Ноги закреплены при движении тела"
+ },
+ "Iguala esta escena con la toma de rivet y entran los dos en vivo. Si solo un lado tiene cambios, se usa ese; si los dos tienen cambios distintos, rivet te pregunta con cuál te quedas": {
+  "en": "Matches this scene with the rivet take and both go live. If only one side has changes, that one is used; if both have different changes, rivet asks you which one to keep",
+  "pt": "Iguala esta cena com a tomada do rivet e os dois entram ao vivo. Se só um lado tem mudanças, usa esse; se os dois têm mudanças diferentes, o rivet pergunta com qual você fica",
+  "fr": "Met cette scène à égalité avec la prise de rivet et les deux passent en direct. Si un seul côté a des changements, c'est lui qui compte ; si les deux en ont, rivet te demande lequel garder",
+  "it": "Allinea questa scena con la ripresa di rivet ed entrambi vanno dal vivo. Se solo un lato ha modifiche, si usa quello; se entrambi hanno modifiche diverse, rivet ti chiede quale tenere",
+  "ru": "Выравнивает эту сцену с дублем rivet, и оба переходят в живой режим. Если изменения только с одной стороны, берутся они; если с обеих, rivet спросит, что оставить"
+ },
+ "Igualando con rivet… (si los dos tienen cambios, rivet te pregunta)": {
+  "en": "Matching with rivet… (if both have changes, rivet will ask you)",
+  "pt": "Igualando com o rivet… (se os dois tiverem mudanças, o rivet pergunta)",
+  "fr": "Synchronisation avec rivet… (si les deux ont des changements, rivet te demande)",
+  "it": "Allineamento con rivet… (se entrambi hanno modifiche, rivet ti chiede)",
+  "ru": "Выравниваю с rivet… (если изменения с обеих сторон, rivet спросит вас)"
  }
 }
