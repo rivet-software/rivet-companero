@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 26, 0),
+    "version": (1, 26, 1),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -1175,7 +1175,7 @@ CLASES = CLASES + (RIVET_OT_preguntar_vivo, RIVET_OT_vivo_ahora, RIVET_OT_tipo_h
 # le pide a rivet que lo abra en su taller y Blender entra en vivo con su .blend. «Mandar a rivet» arma en el lugar el
 # Armature que hiciste aquí. Sin rivet: los .blend de tus rigs, para trabajarlos y que rivet los ponga al día al volver.
 _rigs = {"lugar": [], "total": 0, "taller": None, "cuando": 0.0, "aviso": "", "quiero": None, "quiero_hasta": 0.0}
-MAX_FILAS = 12
+MAX_FILAS = 8
 
 
 def _pedir_rigs():
@@ -1360,6 +1360,13 @@ class RIVET_PT_rigs(bpy.types.Panel):
             rv = ws.estado.get("rivet") or {}
             if rv.get("rig") and rv.get("toma"):
                 L.label(text=T("En el taller de rivet: {}", str(rv["toma"])[len(blends.RIG):]), icon="TOOL_SETTINGS")
+            ob = context.active_object
+            if ob is not None and ob.type == "ARMATURE" and ob.get("rivet_actor"):
+                L.label(text=T("«{}» ya está en rivet", ob.name), icon="LINKED")
+            elif ob is not None and ob.type == "ARMATURE":
+                L.operator("rivet.rig_nuevo", icon="EXPORT")
+            else:
+                L.label(text=T("Para mandar tu rig a rivet, elige su Armature"), icon="INFO")
             fila = L.row(align=True)
             fila.prop(wm, "rivet_rigs_buscar", text="", icon="VIEWZOOM")
             fila.operator("rivet.rigs_lista", text="", icon="FILE_REFRESH")
@@ -1380,14 +1387,6 @@ class RIVET_PT_rigs(bpy.types.Panel):
                 caja.label(text=T("Tu biblioteca ({})", len(bib)), icon="ASSET_MANAGER")
                 if not _filas(caja, [(x, 0, None) for x in bib], wm.rivet_rigs_buscar, "biblioteca", "ARMATURE_DATA"):
                     caja.label(text=T("Ninguno se llama así"))
-            caja = L.box()
-            caja.label(text=T("Tu Armature de Blender a rivet:"), icon="ADD")
-            ob = context.active_object
-            if ob is not None and ob.type == "ARMATURE" and ob.get("rivet_actor"):
-                caja.label(text=T("«{}» ya está en rivet: lo que le cambies se pone al día allá", ob.name), icon="LINKED")
-            elif ob is None or ob.type != "ARMATURE":
-                caja.label(text=T("Arma tus huesos y elige el Armature"), icon="INFO")
-            caja.operator("rivet.rig_nuevo", icon="EXPORT")
             if _rigs["aviso"]:
                 L.label(text=_rigs["aviso"], icon="INFO")
         else:
