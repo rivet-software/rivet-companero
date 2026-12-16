@@ -927,7 +927,9 @@ def cambiar_ik(ob, si):
     frames = _frames_con_clave(ob)
     if si:
         ob["rivet_ik_on"] = 1
-        pies_a_claves(ob, frames, {}, None)
+        # la placa en cada frame entre la primera y la última clave (el IK entre placas no dobla igual)
+        todos = sorted(set(frames) | set(range(int(min(frames)), int(max(frames)) + 1))) if frames else frames
+        pies_a_claves(ob, todos, {}, None)
     else:
         vis = {}
         apagados = _sin_comps(ob)
@@ -2178,6 +2180,10 @@ def recibir(d):
                     curv.setdefault(f, (ip, ea))
             for (f, *_r) in (a.get("raiz") or []):
                 fr.add(f)
+            if fr:
+                # la placa en cada frame (lineal): el IK entre dos placas no dobla la pata como las claves de
+                # rivet (que van número por número); así la pata queda igual que en rivet en todos los frames
+                fr |= set(range(int(min(fr)), int(max(fr)) + 1))
             try:
                 pies_a_claves(ob, sorted(fr), curv, pl)
             except Exception as e:  # noqa: BLE001
