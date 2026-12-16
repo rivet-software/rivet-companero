@@ -297,13 +297,13 @@ def poner(ob, items):
             k.mix_mode = "ADD"
             k.target_space = "LOCAL"
             k.owner_space = "LOCAL"
-            ejes = it.get("ejes") or "XYZ"
+            usa = it.get("ejes") or "XYZ"
             inv = it.get("inv") or ""
             if it.get("espejo"):
                 inv += "YZ"
             for e in "XYZ":
                 b, _ = eje_b(h, EJE[e])
-                setattr(k, "use_" + b, e in ejes)
+                setattr(k, "use_" + b, e in usa)
                 setattr(k, "invert_" + b, e in inv)
             k.influence = max(0.0, min(1.0, float(it.get("k") or 1.0) * w))
         elif t == "mov":
