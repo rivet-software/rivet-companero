@@ -9,7 +9,7 @@
 import re
 import bpy
 from mathutils import Vector, Matrix
-from .conversion import K, a_roblox
+from .conversion import K, a_roblox, ejes, eje_rivet, orden_rivet
 from .idioma import T
 
 MAX_ARISTAS = 600
@@ -21,7 +21,9 @@ def _v(p):
     return [round(q.x, 5), round(q.y, 5), round(q.z, 5)]
 
 
-def _forma(pb, largo):
+def _forma(pb, largo, O=None):
+    """La forma del control, en el marco de rivet (O: el giro que lleva el hueso a lo largo de su pieza)."""
+    O3 = O.to_3x3() if O is not None else Matrix.Identity(3)
     cs = pb.custom_shape
     if not cs or cs.type != "MESH":
         return None
@@ -35,7 +37,7 @@ def _forma(pb, largo):
     k = largo if pb.use_custom_shape_bone_size else 1.0
     def punto(co):
         p = rot @ Vector((co.x * esc.x, co.y * esc.y, co.z * esc.z)) * k + tr
-        return _v(p)
+        return _v(O3 @ p)
     aristas = [tuple(e.vertices) for e in me.edges]
     if len(aristas) > MAX_ARISTAS:
         # demasiado detalle: solo su caja (se ve igual de lejos y no pesa)
@@ -70,10 +72,15 @@ def _lado_polo(pb, c):
 
 
 def candados(pb):
-    """Los candados de giro que pusiste tú (los que pone rivet a las piernas con IK no cuentan)."""
+    """Los candados de giro que pusiste tú (los que pone rivet a las piernas con IK no cuentan), en los ejes del
+    marco de rivet (el hueso puede ir girado a lo largo de su pieza)."""
     if pb.get("rivet_candado") or (all(pb.lock_location) and all(pb.lock_rotation) and pb.lock_rotation_w):
         return [False, False, False]
-    return [bool(x) for x in pb.lock_rotation]
+    E = ejes(pb.id_data)
+    r = [False, False, False]
+    for i, x in enumerate(pb.lock_rotation):
+        r[eje_rivet(E, pb.name, i)[0]] = bool(x)
+    return r
 
 
 _TIPO_ASA = {"AUTO": "a", "VECTOR": "v", "ALIGNED": "l", "FREE": "f"}
@@ -114,7 +121,22 @@ def _curva(arm, cu):
     return pts if len(pts) >= 2 else None
 
 
+def _ejes3(E, n, xs, inv=None):
+    """Tres valores por eje de este hueso -> por eje del marco de rivet (inv: los que se voltean si el eje va al revés)."""
+    r = list(xs)
+    for i, x in enumerate(xs):
+        j, s = eje_rivet(E, n, i)
+        r[j] = (not x) if (inv and s < 0) else x
+    return r
+
+
+_TRACK = {"TRACK_X": (0, 1), "TRACK_Y": (1, 1), "TRACK_Z": (2, 1),
+          "TRACK_NEGATIVE_X": (0, -1), "TRACK_NEGATIVE_Y": (1, -1), "TRACK_NEGATIVE_Z": (2, -1)}
+_TRACK_DE = {v: k for k, v in _TRACK.items()}
+
+
 def _restriccion(pb, c):
+    E = ejes(pb.id_data)
     d = {"hueso": pb.name, "tipo": c.type, "nombre": c.name, "influencia": round(getattr(c, "influence", 1.0), 4),
          "apagada": bool(getattr(c, "mute", False))}
     t = getattr(c, "target", None)
@@ -134,8 +156,19 @@ def _restriccion(pb, c):
                 d["polo_lado"] = lado
         d["estirar"] = bool(c.use_stretch)
     elif c.type in ("COPY_ROTATION", "COPY_LOCATION", "COPY_SCALE"):
-        d["ejes"] = [bool(c.use_x), bool(c.use_y), bool(c.use_z)]
-        d["invertir"] = [bool(getattr(c, "invert_x", False)), bool(getattr(c, "invert_y", False)), bool(getattr(c, "invert_z", False))]
+        ej = [bool(c.use_x), bool(c.use_y), bool(c.use_z)]
+        iv = [bool(getattr(c, "invert_x", False)), bool(getattr(c, "invert_y", False)), bool(getattr(c, "invert_z", False))]
+        # (en espacio local, los ejes son los del hueso: van a los del marco de rivet)
+        if getattr(c, "owner_space", "") == "LOCAL":
+            sig = [eje_rivet(E, pb.name, i)[1] for i in range(3)]
+            ej2 = _ejes3(E, pb.name, ej)
+            iv2 = [False, False, False]
+            for i in range(3):
+                j, sg = eje_rivet(E, pb.name, i)
+                iv2[j] = iv[i] if sg > 0 else iv[i]
+            ej, iv = ej2, iv2
+        d["ejes"] = ej
+        d["invertir"] = iv
         d["mezcla"] = getattr(c, "mix_mode", "")
         # rivet copia giro en modo Add, espacio local; otro modo/espacio pasa, pero parecido (se avisa)
         d["espacio"] = [getattr(c, "owner_space", ""), getattr(c, "target_space", "")]
@@ -143,18 +176,29 @@ def _restriccion(pb, c):
             d["suma"] = bool(getattr(c, "use_offset", False))
             d["cabeza_cola"] = round(getattr(c, "head_tail", 0.0), 4)
     elif c.type == "LIMIT_ROTATION":
-        d["limites"] = {e: [bool(getattr(c, "use_limit_" + e)), round(getattr(c, "min_" + e), 5), round(getattr(c, "max_" + e), 5)]
-                        for e in ("x", "y", "z")}
+        lim = {}
+        for i, e in enumerate(("x", "y", "z")):
+            j, sg = eje_rivet(E, pb.name, i)
+            mn, mx = round(getattr(c, "min_" + e), 5), round(getattr(c, "max_" + e), 5)
+            if sg < 0:
+                mn, mx = -mx, -mn
+            lim["xyz"[j]] = [bool(getattr(c, "use_limit_" + e)), mn, mx]
+        d["limites"] = lim
         # el orden de los giros con el que mide (AUTO = el del hueso; si el hueso no usa euler, XYZ)
         orden = getattr(c, "euler_order", "AUTO")
         if orden == "AUTO":
             orden = pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX") else "XYZ"
-        d["orden"] = orden
+        d["orden"] = orden_rivet(E, pb.name, orden)
         d["espacio"] = [getattr(c, "owner_space", "")]
     elif c.type == "STRETCH_TO":
         d["cabeza_cola"] = round(getattr(c, "head_tail", 0.0), 4)
     elif c.type in ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK"):
-        d["eje"] = getattr(c, "track_axis", "")
+        ta = _TRACK.get(getattr(c, "track_axis", ""))
+        if ta:
+            j, sg = eje_rivet(E, pb.name, ta[0])
+            d["eje"] = _TRACK_DE[(j, int(ta[1] * sg))]
+        else:
+            d["eje"] = getattr(c, "track_axis", "")
         d["cabeza_cola"] = round(getattr(c, "head_tail", 0.0), 4)
     elif c.type == "SPLINE_IK":
         d["cadena"] = c.chain_count
@@ -264,6 +308,11 @@ def _driver_a_rivet(ob, fc):
         return None, "lee algo que rivet no mide"
     if fuente not in ob.pose.bones or tipo not in TIPO_A_RIVET:
         return None, "lee %s" % (tipo or "otra cosa").lower()
+    E = ejes(ob)
+    # (los ejes del hueso que lee y del que gira, en el marco de rivet: los huesos pueden ir a lo largo de su pieza)
+    j, sgf = eje_rivet(E, fuente, "XYZ".index(tipo[-1]))
+    tipo = tipo[:-1] + "XYZ"[j]
+    jh, sgh = eje_rivet(E, hueso, fc.array_index)
     if dr.type == "SCRIPTED":
         expr = dr.expression
     elif dr.type in ("AVERAGE", "SUM", "MIN", "MAX"):
@@ -271,11 +320,12 @@ def _driver_a_rivet(ob, fc):
     else:
         return None, "tipo de driver %s" % dr.type
     cantidad, sf = TIPO_A_RIVET[tipo]
-    k = sf * (0.01745329 if cantidad.startswith("giro") else 1.0)
+    k = sf * sgf * (0.01745329 if cantidad.startswith("giro") else 1.0)
     f = _formula(expr, v.name, k)
     if f is None:
         return None, "la fórmula usa algo que rivet no tiene"
-    eje, sd = EJE_A_RIVET.get(fc.array_index, ("Y", 1.0))
+    eje, sd = EJE_A_RIVET.get(jh, ("Y", 1.0))
+    sd *= sgh
     texto = "%s*(%s)" % (repr(round(sd * 57.29578, 5)), f)
     if len(texto) > 200:
         return None, "la fórmula es muy larga"
@@ -397,12 +447,18 @@ def exportar(nombre=None, actor=None, propio=False):
             colecciones[bc.name] = {"visible": bool(bc.is_visible), "huesos": [b.name for b in bc.bones]}
     except AttributeError:
         pass
+    E = ejes(ob)
     for b in arm.bones:
         if propio and b.name.startswith("rivet"):
             continue
         pb = ob.pose.bones[b.name]
-        M = W @ b.matrix_local
+        O = E.get(b.name)
+        # (el marco de rivet: sin el giro que lleva el hueso a lo largo de su pieza)
+        M = W @ b.matrix_local @ (O.transposed() if O is not None else Matrix.Identity(4))
+        # la punta del hueso en el marco de rivet (Roblox): rivet la usa para IK, Mirar, Curva…
+        pv = (O.to_3x3() if O is not None else Matrix.Identity(3)) @ Vector((0, b.length * W.to_scale().y, 0))
         huesos.append({
+            "punta": [round(x, 5) for x in (K @ pv)],
             "n": b.name,
             "papa": b.parent.name if b.parent and not (propio and b.parent.name.startswith("rivet")) else None,
             "cf": a_roblox(M),
@@ -410,9 +466,9 @@ def exportar(nombre=None, actor=None, propio=False):
             "cola": _v(W @ b.tail_local),
             "largo": round(b.length * W.to_scale().y, 5),
             "deforma": bool(b.use_deform),
-            "forma": _forma(pb, b.length),
+            "forma": _forma(pb, b.length, O),
             "oculto": bool(b.hide or getattr(pb, "hide", False)),
-            "rotacion": pb.rotation_mode,
+            "rotacion": orden_rivet(E, b.name, pb.rotation_mode),
             "colecciones": [bc.name for bc in getattr(b, "collections", [])],
             "tipo": str(b.get("rivet_tipo") or "") or None,
             # Transform › candados de giro: esos ejes no giran (rivet los quita de su Movimiento)

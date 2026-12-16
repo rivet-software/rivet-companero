@@ -8,7 +8,7 @@ import hashlib
 from array import array
 from mathutils import Matrix, Vector
 import math
-from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf
+from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf, ejes, a_blender, a_rivet
 from . import r6ik
 
 INTERP_OK = {"LINEAR", "CONSTANT", "SINE", "QUAD", "CUBIC", "QUART", "QUINT", "EXPO", "CIRC", "BACK", "BOUNCE"}
@@ -419,11 +419,15 @@ def armar(a, col, fuente=False):
     for c in a.get("cajas", []):
         if c["hueso"] in largo:
             largo[c["hueso"]] = max(0.2, max(c["t"]) * 0.5)
+    giros = {} if fuente else _ejes_de(a, inv)
     for h in a["huesos"]:
         eb = arm.edit_bones.new(h["n"])
         eb.head = (0, 0, 0)
-        eb.tail = (0, largo[h["n"]], 0)
-        eb.matrix = inv @ de_roblox(h["B"])
+        g = giros.get(h["n"])
+        eb.tail = (0, g[1] if g else largo[h["n"]], 0)
+        eb.matrix = inv @ de_roblox(h["B"]) @ (g[0] if g else Matrix.Identity(4))
+    # (vacío también cuenta: dice que este Armature ya es de los que llevan O)
+    ob["rivet_ejes"] = json.dumps({n: [x for fila in g[0].to_3x3() for x in fila] for n, g in giros.items()})
     for h in a["huesos"]:
         if h.get("papa"):
             eb = arm.edit_bones[h["n"]]
@@ -604,79 +608,78 @@ def c1_guardados(ob):
         return {}
 
 
-_EULER = ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX")
+# ---------------------------------------------------------------- huesos a lo largo de su pieza
+# En rivet cada hueso es el marco de su articulación (el C1 de descanso), que casi siempre está derecho en el mundo:
+# en Blender el hueso salía de lado (su Y es el Z de ese marco). Desde la 1.21, al armar un Armature cada hueso se
+# gira un cuarto (o media) vuelta, lo que haga falta para que vaya a lo largo de su pieza: O (giro de 90°/180°,
+# en el espacio del hueso; v_viejo = O @ v_nuevo). Todo lo que va y viene de rivet pasa por O, así rivet ve lo
+# mismo que antes. Los Armatures armados antes no tienen O (se quedan como estaban).
+def _giro_eje(d):
+    """El cuarto (o media) vuelta que lleva el eje Y del hueso al eje (±X, ±Y, ±Z) más parecido a d (espacio del
+    hueso). None si ya va por +Y."""
+    i = max(range(3), key=lambda k: abs(d[k]))
+    s = 1 if d[i] > 0 else -1
+    if i == 1:
+        return None if s > 0 else Matrix.Rotation(math.pi, 4, "X")
+    if i == 0:
+        return Matrix.Rotation(-math.pi / 2 * s, 4, "Z")
+    return Matrix.Rotation(math.pi / 2 * s, 4, "X")
 
 
-def claves_huesos(ob, a):
-    """Las claves de rivet vienen como C1clave^-1 * C1descanso (el descanso que rivet usó al mandar).
-    Si este Armature se armó con otro descanso, se pasan al suyo: así una toma nueva cae bien en un rig viejo."""
-    tabla = {}
-    n = 0
-    c1s = c1_guardados(ob)
+def _ejes_de(a, inv):
+    """Para cada hueso: (O, largo). Va hacia su hijo, si tiene uno solo lejos de su cabeza; si no, a lo largo del
+    lado largo de su pieza, hacia donde queda la pieza. Sin pieza ni hijo (o una pieza cuadrada con la articulación
+    en medio) se queda como en rivet."""
+    M = {h["n"]: inv @ de_roblox(h["B"]) for h in a["huesos"]}
+    hijos = {}
     for h in a["huesos"]:
-        pb = ob.pose.bones.get(h["n"])
-        if not pb:
+        if h.get("papa") in M:
+            hijos.setdefault(h["papa"], []).append(h["n"])
+    cajas = {}
+    for c in a.get("cajas", []):
+        v = c["t"][0] * c["t"][1] * c["t"][2]
+        if c["hueso"] in M and (c["hueso"] not in cajas or v > cajas[c["hueso"]][0]):
+            cajas[c["hueso"]] = (v, c)
+    out = {}
+    for n, Mh in M.items():
+        cab = Mh.translation
+        R = Mh.to_3x3().normalized()
+        lejos = [M[k].translation - cab for k in hijos.get(n, []) if (M[k].translation - cab).length > 0.05]
+        esq = []
+        d = None
+        if n in cajas:
+            c = cajas[n][1]
+            P = inv @ de_roblox(c["cf"])
+            Rp = P.to_3x3().normalized()
+            t = [abs(x) for x in c["t"]]  # tamaño en los ejes de la parte (Roblox): X, Y, Z
+            ejesP = [Rp @ (K @ Vector(e)) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+            esq = [P.translation + sum((ejesP[k] * (sg[k] * t[k] / 2) for k in range(3)), Vector())
+                   for sg in [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]]
+        if len(lejos) == 1:
+            d = lejos[0]
+        elif esq:
+            orden = sorted(range(3), key=lambda k: t[k])
+            ax = ejesP[orden[2]]
+            ctr = P.translation - cab
+            if ctr.dot(ax) < 0:
+                ax = -ax
+            if t[orden[2]] > 1.2 * t[orden[1]] or abs(ctr.dot(ax)) > 0.15:
+                d = ax
+            elif ctr.length > 0.15:
+                d = ctr
+        elif lejos:
+            d = sum(lejos, Vector()) / len(lejos)
+        if d is None or d.length < 1e-4:
             continue
-        ajuste = None
-        if h.get("c1"):
-            if h["n"] not in c1s:
-                c1s[h["n"]] = h["c1"]
-            elif any(abs(x - y) > 1e-5 for x, y in zip(c1s[h["n"]], h["c1"])):
-                ajuste = cf(h["c1"]).inverted() @ cf(c1s[h["n"]])
-        # el modo de giro que le pusiste en Blender (Euler) se queda: las claves de rivet llegan en ese modo
-        eu = pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX") else None
-        if not eu:
-            pb.rotation_mode = "QUATERNION"
-        rot = "rotation_euler" if eu else "rotation_quaternion"
-        q0 = None
-        e0 = None
-        for (f, c, ip, ea) in h["k"]:
-            if ajuste is not None:
-                c = lista_cf(cf(c) @ ajuste)
-            m = de_roblox(c)
-            q = m.to_quaternion()
-            if q0 is not None and q0.dot(q) < 0:
-                q.negate()
-            q0 = q
-            pb.location = m.translation
-            if eu:
-                e0 = q.to_euler(eu, e0) if e0 is not None else q.to_euler(eu)
-                pb.rotation_euler = e0
-            else:
-                pb.rotation_quaternion = q
-            pb.keyframe_insert("location", frame=f, group=h["n"])
-            pb.keyframe_insert(rot, frame=f, group=h["n"])
-            for r in ("location", rot):
-                tabla[('pose.bones["%s"].%s' % (h["n"], r), f)] = (ip, ea)
-            n += 1
-    ob["rivet_c1"] = json.dumps(c1s)
-    # los frames que rivet horneó (no son claves tuyas): al regresar a rivet no se mandan como claves
-    # (antes, mover algo que se desplaza y gira llenaba la toma de claves en cada frame)
-    ob["rivet_hz"] = json.dumps({h["n"]: sorted(h.get("hz") or []) for h in a["huesos"] if h.get("hz")})
-    poner_curvas(ob, tabla)
-    return n
-
-
-def claves_objeto(o, ks, camara=False):
-    o.rotation_mode = "QUATERNION"
-    tabla = {}
-    q0 = None
-    for (f, c, ip, ea) in ks:
-        m = de_roblox(c)
-        if camara:
-            m = m @ K.to_4x4()  # las dos cámaras ven hacia su -Z: se acomodan los ejes
-        q = m.to_quaternion()
-        if q0 is not None and q0.dot(q) < 0:
-            q.negate()
-        q0 = q
-        o.location = m.translation
-        o.rotation_quaternion = q
-        o.keyframe_insert("location", frame=f, group="Objeto")
-        o.keyframe_insert("rotation_quaternion", frame=f, group="Objeto")
-        tabla[("location", f)] = (ip, ea)
-        tabla[("rotation_quaternion", f)] = (ip, ea)
-    poner_curvas(o, tabla)
-    return len(ks)
+        O = _giro_eje(R.transposed() @ d)
+        if O is None:
+            continue
+        nuevo = (R @ O.to_3x3() @ Vector((0, 1, 0))).normalized()
+        L = d.dot(nuevo) if len(lejos) == 1 else 0.0
+        if L <= 0.05 and esq:
+            L = max((e - cab).dot(nuevo) for e in esq)
+        out[n] = (O, max(0.2, L))
+    return out
 
 
 # ---------------------------------------------------------------- IK de piernas y control maestro
@@ -1359,6 +1362,7 @@ def matriz_raiz(ob):
 
 
 def _leer_claves(ob, sc, todos, r15, porHueso, placas, curva, salida, RAIZ):
+    E = ejes(ob)
     for f in todos:
         sc.frame_set(f)
         if r15:
@@ -1370,7 +1374,7 @@ def _leer_claves(ob, sc, todos, r15, porHueso, placas, curva, salida, RAIZ):
                     placas.setdefault(pie, []).append([f, d[0], d[1], d[2]] + _SIN_GIRO + [0.0, 0.0, 0.0])
         for h, fr in porHueso.items():
             if f in fr:
-                m = matriz_raiz(ob) if h == RAIZ else matriz_hueso(ob, ob.pose.bones[h])
+                m = matriz_raiz(ob) if h == RAIZ else a_rivet(E, h, matriz_hueso(ob, ob.pose.bones[h]))
                 t, d = curva.get((h, f), ("Linear", "In"))
                 salida[h].append([f, a_roblox(m), t or "Linear", d or "In"])
 
@@ -1651,7 +1655,8 @@ _NO_COPIAR = {"rna_type", "type", "is_valid", "error_location", "error_rotation"
 
 
 def guardar_propio(ob):
-    g = {"bones": {}, "modo": ob.mode}
+    # (con los ejes de cada hueso: si al rehacerlo el hueso queda girado de otro modo, lo tuyo se pasa a los nuevos)
+    g = {"bones": {}, "modo": ob.mode, "ejes": ob.get("rivet_ejes") or "{}"}
     for pb in ob.pose.bones:
         if pb.name.startswith("rivet"):
             continue
@@ -1678,13 +1683,79 @@ def guardar_propio(ob):
     return g
 
 
+_LETRA = "xyz"
+
+
+def _pasar_ejes(x, P):
+    """Lo tuyo de un hueso (candados, modo de giro, restricciones) de sus ejes de antes a los de ahora.
+    P: v_ahora = P @ v_antes (giro de 90°/180°)."""
+    mapa = {}
+    for i in range(3):
+        v = P @ Vector([1.0 if k == i else 0.0 for k in range(3)])
+        j = max(range(3), key=lambda k: abs(v[k]))
+        mapa[i] = (j, 1.0 if v[j] > 0 else -1.0)
+
+    def tri(t, signo=False):
+        if not (isinstance(t, tuple) and len(t) == 3):
+            return t
+        r = list(t)
+        for i in range(3):
+            j, sg = mapa[i]
+            r[j] = t[i]
+        return tuple(r)
+
+    def orden(o):
+        if not (isinstance(o, str) and len(o) == 3 and all(c in "XYZ" for c in o)):
+            return o
+        return "".join("XYZ"[mapa["XYZ".index(c)][0]] for c in o)
+    x = dict(x)
+    x["rot"] = orden(x.get("rot"))
+    x["lr"] = tri(x.get("lr"))
+    ks = []
+    for tipo, v in x.get("k", []):
+        v = dict(v)
+        nuevo = dict(v)
+        for i, e in enumerate(_LETRA):
+            j, sg = mapa[i]
+            f = _LETRA[j]
+            for pre in ("use_", "invert_", "use_limit_"):
+                if pre + e in v:
+                    nuevo[pre + f] = v[pre + e]
+            if "min_" + e in v and "max_" + e in v and isinstance(v["min_" + e], (int, float)):
+                mn, mx = v["min_" + e], v["max_" + e]
+                if sg < 0:
+                    mn, mx = -mx, -mn
+                nuevo["min_" + f], nuevo["max_" + f] = mn, mx
+        ta = v.get("track_axis")
+        if isinstance(ta, str) and ta.startswith("TRACK_"):
+            neg = "NEGATIVE_" in ta
+            i = "XYZ".index(ta[-1])
+            j, sg = mapa[i]
+            nuevo["track_axis"] = "TRACK_" + ("NEGATIVE_" if (neg != (sg < 0)) else "") + "XYZ"[j]
+        if isinstance(v.get("euler_order"), str):
+            nuevo["euler_order"] = orden(v["euler_order"])
+        ks.append((tipo, nuevo))
+    x["k"] = ks
+    return x
+
+
 def poner_propio(ob, g):
     if not g:
         return
+    try:
+        antes = json.loads(g.get("ejes") or "{}")
+    except (ValueError, TypeError):
+        antes = {}
+    ahora = ejes(ob)
     for n, x in g["bones"].items():
         pb = ob.pose.bones.get(n)
         if pb is None:
             continue
+        Oa = Matrix((antes[n][0:3], antes[n][3:6], antes[n][6:9])) if isinstance(antes.get(n), list) and len(antes[n]) == 9 else Matrix.Identity(3)
+        On = ahora[n].to_3x3() if n in ahora else Matrix.Identity(3)
+        P = On.transposed() @ Oa
+        if any(abs(P[i][j] - (1.0 if i == j else 0.0)) > 1e-3 for i in range(3) for j in range(3)):
+            x = _pasar_ejes(x, P)
         try:
             pb.rotation_mode = x["rot"]
             pb.lock_rotation = x["lr"]
@@ -1716,8 +1787,13 @@ def rig_cambio(ob, a):
     if ob.get("rivet_cajas_huella") != _huella_cajas(a):
         _POR_QUE["r"] = "cajas"
         return True
+    if "rivet_ejes" not in ob:
+        # armado antes de que los huesos fueran a lo largo de su pieza: se rehace una vez (lo tuyo se queda)
+        _POR_QUE["r"] = "ejes"
+        return True
     inv0 = de_roblox(a["raiz0"]).inverted() if a.get("raiz0") else ob.matrix_world.inverted()
     nombres = {h["n"] for h in a["huesos"]}
+    E = ejes(ob)
     if any(b.name not in nombres and not b.name.startswith("rivet") for b in ob.data.bones):
         _POR_QUE["r"] = "sobra un hueso"
         return True
@@ -1727,7 +1803,7 @@ def rig_cambio(ob, a):
         if b is None or papa != h.get("papa"):
             _POR_QUE["r"] = "papá " + h["n"]
             return True
-        M = inv0 @ de_roblox(h["B"])
+        M = inv0 @ de_roblox(h["B"]) @ E.get(h["n"], Matrix.Identity(4))
         L = b.matrix_local
         if (L.translation - M.translation).length > 1e-3:
             _POR_QUE["r"] = "lugar " + h["n"]
@@ -2480,7 +2556,8 @@ def pose_ahora():
                             "huesos": {n: a_roblox(m) for n, m in B.items()}, "c1": c1_guardados(fu) if fu else {},
                             "placas": placas})
             continue
-        huesos = _sin_las_tuyas(ob, lambda: {pb.name: a_roblox(matriz_hueso(ob, pb)) for pb in ob.pose.bones
+        E = ejes(ob)
+        huesos = _sin_las_tuyas(ob, lambda: {pb.name: a_roblox(a_rivet(E, pb.name, matriz_hueso(ob, pb))) for pb in ob.pose.bones
                                              if not es_control(pb.name)})
         actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)), "huesos": huesos,
                         "c1": c1_guardados(ob), "placas": placas_r15_ahora(ob)})
@@ -2557,11 +2634,12 @@ def ver_pose(d):
         if ob is None:
             continue
         c1g = c1_guardados(ob)
+        E = ejes(ob)
         for n, v in huesos.items():
             pb = ob.pose.bones.get(n)
             if pb is None:
                 continue
-            m = _base_de(v, c1n.get(n), c1g.get(n))
+            m = a_blender(E, n, _base_de(v, c1n.get(n), c1g.get(n)))
             pb.location = m.translation
             if pb.rotation_mode in _EULER:
                 # el hueso gira en Euler (tú lo pusiste así): se queda en Euler

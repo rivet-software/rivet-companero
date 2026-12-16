@@ -12,7 +12,7 @@
 import json
 import bpy
 from mathutils import Vector
-from .conversion import K, de_roblox
+from .conversion import K, de_roblox, ejes, eje_hueso, orden_hueso
 
 PREF_CAD = "rivet c· "      # cadena escondida (de articulación a articulación)
 PREF_BLQ = "rivet cb· "     # el hueso de rivet pegado a la cadena
@@ -238,6 +238,12 @@ def poner(ob, items):
     pbs = ob.pose.bones
     # los límites de giro al final: si no, lo que sigue a la cadena se los salta
     plan.sort(key=lambda x: x[0].get("t") == "mov")
+    E = ejes(ob)
+
+    def eje_b(n, b):
+        """Eje (x/y/z) del marco de rivet en Blender -> el del hueso (puede ir girado a lo largo de su pieza), y signo."""
+        i, sg = eje_hueso(E, n, "xyz".index(b))
+        return "xyz"[i], sg
     for it, reales, ult in plan:
         t, h = it.get("t"), it["hueso"]
         w = max(0.0, min(1.0, float(it.get("w") or 1.0)))
@@ -296,7 +302,7 @@ def poner(ob, items):
             if it.get("espejo"):
                 inv += "YZ"
             for e in "XYZ":
-                b = EJE[e]
+                b, _ = eje_b(h, EJE[e])
                 setattr(k, "use_" + b, e in ejes)
                 setattr(k, "invert_" + b, e in inv)
             k.influence = max(0.0, min(1.0, float(it.get("k") or 1.0) * w))
@@ -311,11 +317,11 @@ def poner(ob, items):
             k.name = RESTR + " movimiento"
             k.owner_space = "LOCAL"
             try:
-                k.euler_order = _orden(it.get("orden"))
+                k.euler_order = orden_hueso(E, h, _orden(it.get("orden")))
             except (AttributeError, TypeError):
                 pass
             for e in "XYZ":
-                b = EJE[e]
+                b, sg = eje_b(h, EJE[e])
                 l = lim.get(e)
                 if e not in lib:
                     mn, mx = 0.0, 0.0
@@ -324,6 +330,8 @@ def poner(ob, items):
                 else:
                     continue
                 if e == "X":
+                    mn, mx = -mx, -mn
+                if sg < 0:
                     mn, mx = -mx, -mn
                 setattr(k, "use_limit_" + b, True)
                 setattr(k, "min_" + b, mn * 3.141592653589793 / 180)
