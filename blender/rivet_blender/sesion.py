@@ -79,7 +79,7 @@ def cerrar(motivo, huella):
     except Exception:  # noqa: BLE001
         rv = {}
     # (si rivet contó que tenía todo guardado, no hace falta)
-    if estaba_vivo and motivo not in ("en vivo apagado", "toma cerrada") and rv.get("sucia") is not False:
+    if estaba_vivo and motivo not in ("en vivo apagado", "toma cerrada") and rv.get("sucia") is not False and not rv.get("rig"):
         try:
             from . import tomas
             tomas.guardar_para_rivet(lambda _x: huella, forzar=True, motivo="rivet se cerró")

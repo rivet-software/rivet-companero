@@ -288,7 +288,8 @@ def _mallas(ob, huesos_def):
     return salida, shape, avisos
 
 
-def exportar(nombre=None, actor=None):
+def exportar(nombre=None, actor=None, propio=False):
+    """propio: un rig hecho en rivet (taller en vivo): sin los huesos ni las restricciones que puso rivet."""
     ob = bpy.data.objects.get(nombre) if nombre else None
     if ob is None:
         x = bpy.context.view_layer.objects.active
@@ -318,11 +319,13 @@ def exportar(nombre=None, actor=None):
     except AttributeError:
         pass
     for b in arm.bones:
+        if propio and b.name.startswith("rivet"):
+            continue
         pb = ob.pose.bones[b.name]
         M = W @ b.matrix_local
         huesos.append({
             "n": b.name,
-            "papa": b.parent.name if b.parent else None,
+            "papa": b.parent.name if b.parent and not (propio and b.parent.name.startswith("rivet")) else None,
             "cf": a_roblox(M),
             "cabeza": _v(W @ b.head_local),
             "cola": _v(W @ b.tail_local),
@@ -333,7 +336,8 @@ def exportar(nombre=None, actor=None):
             "rotacion": pb.rotation_mode,
             "colecciones": [bc.name for bc in getattr(b, "collections", [])],
         })
-    restricciones = [_restriccion(pb, c) for pb in ob.pose.bones for c in pb.constraints]
+    restricciones = [_restriccion(pb, c) for pb in ob.pose.bones for c in pb.constraints
+                     if not (propio and (pb.name.startswith("rivet") or c.name.startswith("rivet")))]
     deforman = {b.name for b in arm.bones if b.use_deform}
     mallas, shape, avisos = _mallas(ob, deforman)
     return {"nombre": ob.name, "huesos": huesos, "restricciones": restricciones, "drivers": _drivers(ob),
@@ -349,12 +353,17 @@ def firma(ob):
     import zlib
     arm = ob.data
     partes = []
+    # (lo que pone rivet, huesos y restricciones que empiezan con "rivet", no cuenta: así rivet no se avisa a sí mismo)
     for b in arm.bones:
+        if b.name.startswith("rivet"):
+            continue
         M = b.matrix_local
         partes.append([b.name, b.parent.name if b.parent else "", [round(x, 4) for fila in M for x in fila], round(b.length, 4),
                        bool(b.use_deform)])
     for pb in ob.pose.bones:
-        partes.append([pb.name, pb.rotation_mode, [_restriccion(pb, c) for c in pb.constraints]])
+        if pb.name.startswith("rivet"):
+            continue
+        partes.append([pb.name, pb.rotation_mode, [_restriccion(pb, c) for c in pb.constraints if not c.name.startswith("rivet")]])
     ad = ob.animation_data
     for fc in (ad.drivers if ad else []):
         dr = fc.driver

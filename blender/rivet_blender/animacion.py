@@ -1597,6 +1597,50 @@ def _pose_sin_clave(ob, guardada):
             pb.matrix_basis = guardada[pb.name]
 
 
+def _huella_cajas(a):
+    inv0 = de_roblox(a["raiz0"]).inverted() if a.get("raiz0") else Matrix.Identity(4)
+    x = []
+    for c in a.get("cajas", []):
+        M = inv0 @ de_roblox(c["cf"]) if c.get("cf") else Matrix.Identity(4)
+        x.append([c.get("n"), c.get("hueso"), [round(v, 3) for v in c.get("t") or []], [round(v, 3) for v in c.get("c") or []],
+                  round(c.get("tr") or 0, 2), [round(v, 3) for fila in M for v in fila]])
+    return hashlib.sha1(json.dumps(x, sort_keys=True).encode()).hexdigest()
+
+
+def rig_cambio(ob, a):
+    """¿El rig que manda rivet (taller en vivo) es otro que el de este Armature? Compara con lo que hay de verdad (no
+    con lo último que llegó): si moviste un hueso aquí y rivet lo tomó, no se rehace."""
+    if ob.get("rivet_cajas_huella") != _huella_cajas(a):
+        return True
+    inv0 = de_roblox(a["raiz0"]).inverted() if a.get("raiz0") else ob.matrix_world.inverted()
+    nombres = {h["n"] for h in a["huesos"]}
+    if any(b.name not in nombres and not b.name.startswith("rivet") for b in ob.data.bones):
+        return True
+    for h in a["huesos"]:
+        b = ob.data.bones.get(h["n"])
+        papa = b.parent.name if b is not None and b.parent and not b.parent.name.startswith("rivet") else None
+        if b is None or papa != h.get("papa"):
+            return True
+        M = inv0 @ de_roblox(h["B"])
+        L = b.matrix_local
+        if (L.translation - M.translation).length > 1e-3:
+            return True
+        if L.to_quaternion().rotation_difference(M.to_quaternion()).angle > 1e-3:
+            return True
+    return False
+
+
+def quitar_armadura(ob):
+    """Quita un Armature de rivet con sus piezas (para rehacerlo)."""
+    modo_objeto()
+    for o in list(ob.children_recursive):
+        bpy.data.objects.remove(o, do_unlink=True)
+    arm = ob.data
+    bpy.data.objects.remove(ob, do_unlink=True)
+    if arm is not None and arm.users == 0:
+        bpy.data.armatures.remove(arm)
+
+
 def recibir(d):
     """Una toma de rivet (ver rivet: Blender.datos). Regresa un resumen.
     d["vivo"]: viene sola de rivet en vivo; reescribe la acción que ya tiene cada Armature (no hace una nueva)
@@ -1636,16 +1680,24 @@ def recibir(d):
                 print("rivet: rig R6", e)
         ob = armadura_de(a["nombre"])
         faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
+        if d.get("rig") and ob is not None and not faltan and rig_cambio(ob, a):
+            # el rig del taller de rivet cambió: se rehace (el de antes se quita, no se queda como "viejo")
+            quitar_armadura(ob)
+            ob = None
         # en vivo, un personaje que ya estaba: su pose sin clave (la que tiene igual en rivet) se queda. Si no,
         # al agregar algo a la toma regresaba a su pose de descanso y luego rivet también
         guardada = None
         if vivo and ob is not None and not faltan:
             guardada = {pb.name: pb.matrix_basis.copy() for pb in ob.pose.bones}
         if ob is None or faltan:
-            if ob is not None:
+            if ob is not None and d.get("rig"):
+                quitar_armadura(ob)
+            elif ob is not None:
                 ob["rivet_actor"] = a["nombre"] + " (viejo)"
             ob = armar(a, col)
             res["nuevos"].append(ob.name)
+            if d.get("rig"):
+                ob["rivet_cajas_huella"] = _huella_cajas(a)
         else:
             res["emparejados"].append(ob.name)
             ob.show_in_front = False

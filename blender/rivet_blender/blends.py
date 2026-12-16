@@ -37,7 +37,17 @@ def carpeta():
     return os.path.join(os.path.expanduser("~"), "Documents", "rivet", "blender")
 
 
+RIG = "rig · "  # así se llama la "toma" de un rig que estás editando en el taller de rivet
+
+
+def es_rig(toma):
+    return str(toma or "").startswith(RIG)
+
+
 def ruta(lugar, toma):
+    if es_rig(toma):
+        # cada rig del taller tiene su .blend: Documentos/rivet/blender/<place>/rigs/<rig>.blend
+        return os.path.join(carpeta(), tomas.limpio(lugar), "rigs", tomas.limpio(str(toma)[len(RIG):]) + ".blend")
     return os.path.join(carpeta(), tomas.limpio(lugar), tomas.limpio(toma) + ".blend")
 
 

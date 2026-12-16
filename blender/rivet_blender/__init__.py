@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 13, 1),
+    "version": (1, 14, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -222,7 +222,7 @@ def _traer(args, cuerpo):
 
 @servidor.ruta("/rig")
 def _rig(args, cuerpo):
-    r = servidor.en_blender(rig.exportar, args.get("armadura") or None, args.get("actor") or None)
+    r = servidor.en_blender(rig.exportar, args.get("armadura") or None, args.get("actor") or None, args.get("propio") == "1")
     servidor.anotar(T("rivet trajo el rig {}", r.get("nombre", "")))
     return r
 
@@ -917,7 +917,7 @@ def _auto_vivo():
         return
     try:
         with bpy.context.temp_override(window=win, screen=win.screen):
-            bpy.ops.rivet.preguntar_vivo("INVOKE_DEFAULT", toma=clave[1], lugar=clave[0], sucia=bool(rv.get("sucia")))
+            bpy.ops.rivet.preguntar_vivo("INVOKE_DEFAULT", toma=clave[1], lugar=clave[0], sucia=bool(rv.get("sucia")), rig=bool(rv.get("rig")))
     except Exception as e:  # noqa: BLE001
         print("rivet: preguntar en vivo", e)
 
@@ -941,6 +941,7 @@ class RIVET_OT_preguntar_vivo(bpy.types.Operator):
     toma: bpy.props.StringProperty()
     lugar: bpy.props.StringProperty()
     sucia: bpy.props.BoolProperty()
+    rig: bpy.props.BoolProperty()
 
     def invoke(self, context, event):
         try:
@@ -950,6 +951,13 @@ class RIVET_OT_preguntar_vivo(bpy.types.Operator):
 
     def draw(self, context):
         L = self.layout
+        if self.rig:
+            nombre = self.toma[len(blends.RIG):] if blends.es_rig(self.toma) else self.toma
+            L.label(text=T("En rivet estás editando el rig «{}» en el taller.", nombre), icon="ARMATURE_DATA")
+            L.label(text=T("¿Trabajarlo en vivo aquí?"))
+            if blends.de_rivet() != (self.lugar, self.toma):
+                L.label(text=T("Blender guarda lo que tienes y abre el .blend de ese rig."), icon="FILE_BLEND")
+            return
         L.label(text=T("En rivet tienes abierta «{}» (sin guardar).", self.toma) if self.sucia else T("En rivet tienes abierta «{}».", self.toma), icon="LINKED")
         L.label(text=T("¿Trabajarla en vivo aquí?"))
         actual = blends.de_rivet()
