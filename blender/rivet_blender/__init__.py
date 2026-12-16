@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 11, 31),
+    "version": (1, 11, 32),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -671,6 +671,13 @@ def _clave_completa():
 
 def _revisar():
     _clave_completa()
+    # rigs R15 hechos con un addon anterior: la rodilla pasa de bolita a flecha (como en rivet)
+    try:
+        for ob in bpy.data.objects:
+            if ob.type == "ARMATURE" and ob.get("rivet_ik_r15"):
+                animacion.rodillas_flecha(ob)
+    except Exception as e:  # noqa: BLE001
+        print("rivet: flecha", e)
     try:
         blends.revisar_recuperar()
     except Exception as e:  # noqa: BLE001 — el temporizador nunca debe morir por esto

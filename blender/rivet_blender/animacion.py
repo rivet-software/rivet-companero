@@ -1010,6 +1010,48 @@ def _bolita(r, n=16):
     return v, e
 
 
+def _flecha(largo=1.4, r=0.13, n=12):
+    """La rodilla como en rivet: una flecha que sale de la rodilla y apunta hacia donde se dobla.
+    El hueso de la rodilla (el polo) está enfrente de ella, con su Y hacia adelante: la flecha va de la
+    rodilla (atrás, -Y) a la punta (en el hueso)."""
+    v, e = [], []
+    # el palo, punteado (como la línea del polo)
+    pasos = 6
+    for i in range(pasos):
+        y0 = -largo + (largo - 0.32) * i / pasos
+        y1 = y0 + (largo - 0.32) / pasos * 0.6
+        b = len(v)
+        v += [(0, y0, 0), (0, y1, 0)]
+        e.append((b, b + 1))
+    # la punta: un cono de alambre
+    b = len(v)
+    v.append((0, 0, 0))
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        v.append((math.cos(a) * r, -0.32, math.sin(a) * r))
+    for i in range(n):
+        e.append((b + 1 + i, b + 1 + (i + 1) % n))
+        if i % 3 == 0:
+            e.append((b, b + 1 + i))
+    return v, e
+
+
+def rodillas_flecha(ob):
+    """Rigs R15 hechos antes: su rodilla era una bolita; ahora es la flecha (sin rehacer el rig)."""
+    if not (ob and ob.type == "ARMATURE" and ob.get("rivet_ik_r15")):
+        return
+    for pie in patas_de(ob):
+        pb = ob.pose.bones.get(_rodilla(pie))
+        if pb is None:
+            continue
+        cs = pb.custom_shape
+        if cs is not None and cs.data is not None and cs.data.get("rivet_flecha"):
+            continue
+        _forma_ctrl(ob, pb.name, *_flecha())
+        if pb.custom_shape is not None:
+            pb.custom_shape.data["rivet_flecha"] = 1
+
+
 def _phi_r15(ob, mu_n, es_n, pie):
     """El ángulo de la rodilla respecto a su polo, medido en descanso (igual que rivet en Studio)."""
     S0 = ob.data.bones[mu_n].head_local
@@ -1250,12 +1292,13 @@ def poner_ik_r15(ob):
         # pantorrilla y pie se ven y se eligen, pero con IK los mueve la placa (candado puesto)
         for x in (_muslo(pie), _espinilla(pie), _bloque(mu_n), _bloque(es_n)):
             _esconder(ob, x, True)
-        # la rodilla se ve (bolita): solo se mueve, no gira
+        # la rodilla se ve (una flecha desde la rodilla, como en rivet): solo se mueve, no gira
         pr_ = ob.pose.bones[_rodilla(pie)]
         pr_.lock_rotation = (True, True, True)
         pr_.lock_rotation_w = True
         pr_.lock_scale = (True, True, True)
-        _forma_ctrl(ob, _rodilla(pie), *_bolita(0.14))
+        _forma_ctrl(ob, _rodilla(pie), *_flecha())
+        ob.pose.bones[_rodilla(pie)].custom_shape.data["rivet_flecha"] = 1
         _candado_piernas(ob, True)
         pt = ob.pose.bones[_pie(pie)]
         pt.rotation_mode = "QUATERNION"
