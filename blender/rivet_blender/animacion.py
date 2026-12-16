@@ -248,7 +248,8 @@ def pieza_malla(nombre, g, color):
     me.update()
     ob = bpy.data.objects.new(nombre, me)
     ob.color = (color[0], color[1], color[2], 1)
-    me.materials.append(material("rivet " + nombre, color))
+    # el material con el nombre del objeto (único): dos personajes con una parte "Head" no se pisan el color
+    me.materials.append(material("rivet " + ob.name, color))
     return ob
 
 
@@ -273,7 +274,8 @@ def caja(nombre, t, color, forma=None):
     me.update()
     ob = bpy.data.objects.new(nombre, me)
     ob.color = (color[0], color[1], color[2], 1)
-    me.materials.append(material("rivet " + nombre, color))
+    # el material con el nombre del objeto (único): dos personajes con una parte "Head" no se pisan el color
+    me.materials.append(material("rivet " + ob.name, color))
     return ob
 
 
@@ -667,6 +669,18 @@ def es_control(nombre):
     return nombre.startswith("rivet ")
 
 
+def _esconder(ob, n, si):
+    """Esconde o muestra un hueso. En Blender 5 el modo pose usa PoseBone.hide (Bone.hide ya no lo esconde ahí):
+    se ponen los dos para que funcione en cualquier versión y modo."""
+    si = bool(si)
+    b = ob.data.bones.get(n)
+    if b is not None:
+        b.hide = si
+    pb = ob.pose.bones.get(n)
+    if pb is not None and hasattr(pb, "hide"):
+        pb.hide = si
+
+
 def _pie(n):
     return "rivet pie · " + n
 
@@ -797,9 +811,9 @@ def cambiar_ik(ob, si):
     if ob.get("rivet_ik_r15"):
         # R15: con IK las placas mueven la pierna; sin IK, la pierna y el pie a mano (las placas se esconden)
         for pie in patas_de(ob):
-            ob.data.bones[_pie(pie)].hide = not si
+            _esconder(ob, _pie(pie), not si)
             if _rodilla(pie) in ob.data.bones:
-                ob.data.bones[_rodilla(pie)].hide = not si
+                _esconder(ob, _rodilla(pie), not si)
         _candado_piernas(ob, si)
     sc.frame_set(f0)
     return True
@@ -942,7 +956,7 @@ def poner_ik(ob):
         ct.target = ob
         ct.subtarget = _bloque(n)
         for x in (_muslo(n), _espinilla(n), _bloque(n), _rodilla(n), n):
-            ob.data.bones[x].hide = True
+            _esconder(ob, x, True)
         ob.pose.bones[_pie(n)].rotation_mode = "QUATERNION"
         # la placa como en rivet (Studio): pegada a la suela, 0.05 más ancha por lado, 0.18 de alto
         tx, tz = tam_pierna[n][0] / 2 + 0.05, tam_pierna[n][2] / 2 + 0.05
@@ -1037,7 +1051,7 @@ def _estado_ik_r15(ob, si):
     for pie in patas_de(ob):
         for x in (_pie(pie), _rodilla(pie)):
             if x in ob.data.bones:
-                ob.data.bones[x].hide = not si
+                _esconder(ob, x, not si)
     _candado_piernas(ob, si)
 
 
@@ -1048,7 +1062,7 @@ def _candado_piernas(ob, si):
         for x in xs + (pie,):
             pb = ob.pose.bones.get(x)
             if pb:
-                ob.data.bones[x].hide = bool(si)
+                _esconder(ob, x, si)
                 pb.lock_location = (si, si, si)
                 pb.lock_rotation = (si, si, si)
                 pb.lock_rotation_w = si
@@ -1235,7 +1249,7 @@ def poner_ik_r15(ob):
         # 15 partes + 2 placas = 17 controles (como el R6: 6 + 2). Los ayudantes van escondidos; muslo,
         # pantorrilla y pie se ven y se eligen, pero con IK los mueve la placa (candado puesto)
         for x in (_muslo(pie), _espinilla(pie), _bloque(mu_n), _bloque(es_n)):
-            ob.data.bones[x].hide = True
+            _esconder(ob, x, True)
         # la rodilla se ve (bolita): solo se mueve, no gira
         pr_ = ob.pose.bones[_rodilla(pie)]
         pr_.lock_rotation = (True, True, True)

@@ -318,7 +318,7 @@ def exportar(nombre=None, actor=None):
             "largo": round(b.length * W.to_scale().y, 5),
             "deforma": bool(b.use_deform),
             "forma": _forma(pb, b.length),
-            "oculto": bool(b.hide),
+            "oculto": bool(b.hide or getattr(pb, "hide", False)),
             "rotacion": pb.rotation_mode,
             "colecciones": [bc.name for bc in getattr(b, "collections", [])],
         })
