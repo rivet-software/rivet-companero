@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 11, 33),
+    "version": (1, 11, 34),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -191,6 +191,21 @@ def _toma(args, cuerpo):
     r = servidor.en_blender(recibir)
     servidor.anotar(T("llegó la toma {}", cuerpo.get("nombre", "")))
     return {"resumen": r, "rev": servidor.en_blender(huella, None)}
+
+
+@servidor.ruta("/blend")
+def _blend(args, cuerpo):
+    """¿Esta toma tiene .blend? Con borrar=1 (POST): se manda a la papelera de rivet (no se borra)."""
+    d = cuerpo if isinstance(cuerpo, dict) else {}
+    lugar, toma = d.get("lugar") or args.get("lugar"), d.get("toma") or args.get("toma")
+    if not lugar or not toma:
+        raise ValueError("falta_toma")
+    if d.get("borrar"):
+        r = servidor.en_blender(blends.a_papelera, str(lugar), str(toma))
+        if r.get("movido"):
+            servidor.anotar(T("a la papelera: {}", toma))
+        return r
+    return {"existe": blends.existe(str(lugar), str(toma))}
 
 
 @servidor.ruta("/traer")

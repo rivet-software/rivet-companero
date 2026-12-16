@@ -88,11 +88,78 @@ def asegurar(lugar, toma):
     sc["rivet_blend"] = "%s|%s" % (lugar, toma)
     sc["rivet_lugar"] = str(lugar)
     sc["rivet_toma_vivo"] = str(toma)
+    faltaba = False
     if nuevo:
         os.makedirs(os.path.dirname(destino), exist_ok=True)
         with callado():
             bpy.ops.wm.save_as_mainfile(filepath=destino)
-    return {"blend": destino, "nuevo": nuevo, "copia": copia, "cambio": True}
+        # ya tenía archivo y alguien lo borró a mano (no rivet): se avisa en rivet
+        faltaba = _clave(lugar, toma) in _vistos()
+    _anotar_visto(lugar, toma, True)
+    return {"blend": destino, "nuevo": nuevo, "copia": copia, "cambio": True, "faltaba": faltaba}
+
+
+# ---------------------------------------------------------------- tomas que ya tuvieron .blend
+# (para saber si un .blend que falta lo borraste a mano; los que borra rivet se quitan de aquí)
+def _vistos_ruta():
+    return os.path.join(carpeta(), "vistos.json")
+
+
+def _clave(lugar, toma):
+    return "%s|%s" % (tomas.limpio(lugar), tomas.limpio(toma))
+
+
+def _vistos():
+    try:
+        with open(_vistos_ruta(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _anotar_visto(lugar, toma, si):
+    d = _vistos()
+    k = _clave(lugar, toma)
+    if si:
+        d[k] = int(time.time())
+    else:
+        d.pop(k, None)
+    try:
+        os.makedirs(carpeta(), exist_ok=True)
+        with open(_vistos_ruta(), "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    except OSError as e:
+        print("rivet: vistos", e)
+
+
+def existe(lugar, toma):
+    return bool(lugar and toma) and os.path.exists(ruta(lugar, toma))
+
+
+def a_papelera(lugar, toma):
+    """Borraste la toma en rivet y dijiste que también su .blend: se MUEVE a Documentos/rivet/blender/papelera
+    (no se borra; de ahí lo puedes sacar). Si estaba abierto, antes se guarda y Blender queda en un archivo vacío."""
+    p = ruta(lugar, toma)
+    if not os.path.exists(p):
+        _anotar_visto(lugar, toma, False)
+        return {"movido": False, "existia": False}
+    abierto = de_rivet() == (str(lugar), str(toma))
+    if abierto:
+        with callado():
+            bpy.ops.wm.save_mainfile()
+        bpy.ops.wm.read_homefile(use_empty=True)
+    dest_dir = os.path.join(carpeta(), "papelera", tomas.limpio(lugar))
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, "%s %s.blend" % (tomas.limpio(toma), time.strftime("%Y-%m-%d %H.%M.%S")))
+    os.replace(p, dest)
+    if os.path.exists(p + "1"):
+        try:
+            os.replace(p + "1", dest + "1")
+        except OSError:
+            pass
+    _anotar_visto(lugar, toma, False)
+    return {"movido": True, "existia": True, "abierto": abierto, "papelera": dest}
 
 
 def guardar(toma=None):

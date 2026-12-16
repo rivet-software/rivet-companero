@@ -894,5 +894,12 @@
   "fr": "Synchronisation avec rivet… (si les deux ont des changements, rivet te demande)",
   "it": "Allineamento con rivet… (se entrambi hanno modifiche, rivet ti chiede)",
   "ru": "Выравниваю с rivet… (если изменения с обеих сторон, rivet спросит вас)"
+ },
+ "a la papelera: {}": {
+  "en": "to the trash: {}",
+  "pt": "para a lixeira: {}",
+  "fr": "à la corbeille : {}",
+  "it": "nel cestino: {}",
+  "ru": "в корзину: {}"
  }
 }
