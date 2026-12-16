@@ -69,6 +69,45 @@ def _lado_polo(pb, c):
         return None
 
 
+def candados(pb):
+    """Los candados de giro que pusiste tú (los que pone rivet a las piernas con IK no cuentan)."""
+    if pb.get("rivet_candado") or (all(pb.lock_location) and all(pb.lock_rotation) and pb.lock_rotation_w):
+        return [False, False, False]
+    return [bool(x) for x in pb.lock_rotation]
+
+
+def _curva(arm, cu):
+    """La curva de un Spline IK para rivet: sus puntos (y manijas) en el mundo, en coordenadas de Roblox,
+    y de qué hueso cuelga cada punto (modificador Hook o curva emparentada a un hueso)."""
+    if cu is None or cu.type != "CURVE" or not cu.data.splines:
+        return None
+    sp = cu.data.splines[0]
+    M = cu.matrix_world
+    # el hueso de cada vértice (en una Bézier cada punto son 3: manija izq., punto, manija der.)
+    hueso_de = {}
+    for md in cu.modifiers:
+        if md.type == "HOOK" and md.object == arm and md.subtarget in arm.data.bones:
+            for i in md.vertex_indices:
+                hueso_de[i] = md.subtarget
+    papa = cu.parent_bone if (cu.parent == arm and cu.parent_type == "BONE" and cu.parent_bone in arm.data.bones) else None
+    if papa:
+        # en descanso (si no, cada pose cambiaría la curva): emparentar a un hueso cuelga de su cola
+        from mathutils import Matrix
+        bn = arm.data.bones[papa]
+        M = arm.matrix_world @ bn.matrix_local @ Matrix.Translation((0, bn.length, 0)) @ cu.matrix_parent_inverse @ cu.matrix_basis
+    pts = []
+    if sp.type == "BEZIER":
+        # los índices de los vértices cuentan todas las splines de antes
+        for i, bp in enumerate(sp.bezier_points):
+            h = hueso_de.get(i * 3 + 1) or papa
+            pts.append({"p": _v(M @ bp.co), "a": _v(M @ bp.handle_left), "b": _v(M @ bp.handle_right), "h": h})
+    else:
+        for i, pt in enumerate(sp.points):
+            h = hueso_de.get(i) or papa
+            pts.append({"p": _v(M @ pt.co.xyz), "h": h})
+    return pts if len(pts) >= 2 else None
+
+
 def _restriccion(pb, c):
     d = {"hueso": pb.name, "tipo": c.type, "nombre": c.name, "influencia": round(getattr(c, "influence", 1.0), 4),
          "apagada": bool(getattr(c, "mute", False))}
@@ -94,6 +133,9 @@ def _restriccion(pb, c):
         d["mezcla"] = getattr(c, "mix_mode", "")
         # rivet copia giro en modo Add, espacio local; otro modo/espacio pasa, pero parecido (se avisa)
         d["espacio"] = [getattr(c, "owner_space", ""), getattr(c, "target_space", "")]
+        if c.type == "COPY_LOCATION":
+            d["suma"] = bool(getattr(c, "use_offset", False))
+            d["cabeza_cola"] = round(getattr(c, "head_tail", 0.0), 4)
     elif c.type == "LIMIT_ROTATION":
         d["limites"] = {e: [bool(getattr(c, "use_limit_" + e)), round(getattr(c, "min_" + e), 5), round(getattr(c, "max_" + e), 5)]
                         for e in ("x", "y", "z")}
@@ -103,11 +145,20 @@ def _restriccion(pb, c):
             orden = pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX") else "XYZ"
         d["orden"] = orden
         d["espacio"] = [getattr(c, "owner_space", "")]
+    elif c.type == "STRETCH_TO":
+        d["cabeza_cola"] = round(getattr(c, "head_tail", 0.0), 4)
     elif c.type in ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK"):
         d["eje"] = getattr(c, "track_axis", "")
         d["cabeza_cola"] = round(getattr(c, "head_tail", 0.0), 4)
     elif c.type == "SPLINE_IK":
         d["cadena"] = c.chain_count
+        d["parejo"] = bool(c.use_even_divisions)
+        d["fija"] = bool(c.use_chain_offset)
+        d["ajuste"] = getattr(c, "y_scale_mode", "")
+        d["grosor"] = getattr(c, "xz_scale_mode", "")
+        cv = _curva(pb.id_data, c.target)
+        if cv:
+            d["curva"] = cv
     elif c.type == "ARMATURE":
         d["objetivos"] = [{"objetivo": x.target.name if x.target else "", "sub": x.subtarget, "peso": round(x.weight, 4)}
                           for x in c.targets]
@@ -357,7 +408,7 @@ def exportar(nombre=None, actor=None, propio=False):
             "colecciones": [bc.name for bc in getattr(b, "collections", [])],
             "tipo": str(b.get("rivet_tipo") or "") or None,
             # Transform › candados de giro: esos ejes no giran (rivet los quita de su Movimiento)
-            "candados": [bool(x) for x in pb.lock_rotation],
+            "candados": candados(pb),
         })
     restricciones = [_restriccion(pb, c) for pb in ob.pose.bones for c in pb.constraints
                      if not (propio and (pb.name.startswith("rivet") or c.name.startswith("rivet")))]
@@ -386,7 +437,7 @@ def firma(ob):
     for pb in ob.pose.bones:
         if pb.name.startswith("rivet"):
             continue
-        partes.append([pb.name, pb.rotation_mode, [bool(x) for x in pb.lock_rotation],
+        partes.append([pb.name, pb.rotation_mode, candados(pb),
                        [_restriccion(pb, c) for c in pb.constraints if not c.name.startswith("rivet")]])
     ad = ob.animation_data
     for fc in (ad.drivers if ad else []):

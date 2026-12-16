@@ -145,7 +145,8 @@ def _esconder(ob, n):
 
 
 _TIPOS_B = {"mov": ("LIMIT_ROTATION",), "copiar": ("COPY_ROTATION",), "ik": ("IK",), "placa": ("IK",),
-            "mirar": ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK")}
+            "mirar": ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK", "STRETCH_TO"), "lugar": ("COPY_LOCATION",),
+            "curva": ("SPLINE_IK",)}
 
 
 def _ya_tuyo(ob, it):

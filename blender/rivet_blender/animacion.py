@@ -1128,6 +1128,8 @@ def _candado_piernas(ob, si):
                 pb.lock_location = (si, si, si)
                 pb.lock_rotation = (si, si, si)
                 pb.lock_rotation_w = si
+                # (candado de rivet, no tuyo: no se le manda a rivet como Movimiento)
+                pb["rivet_candado"] = 1 if si else 0
 
 
 def _caja_verts(c, h):
