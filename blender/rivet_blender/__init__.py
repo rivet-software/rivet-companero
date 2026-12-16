@@ -854,11 +854,26 @@ def _vista_camara():
         _redibujar()
 
 
+_rig_vivo = {"t": 0.0}
+
+
+def _vigilar_rig():
+    # cada segundo: si cambiaste el rig de un personaje que está en rivet, rivet lo pone al día (Blender manda)
+    import time
+    if not ws.conectado() or time.time() - _rig_vivo["t"] < 1.0:
+        return
+    _rig_vivo["t"] = time.time()
+    for nombre in rig.vigilar():
+        ws.enviar({"tipo": "rig", "armadura": nombre})
+        servidor.anotar(T("rivet: el rig {} cambió", nombre))
+
+
 def _ws_tick():
     try:
         ws.atender()
         _vigilar_play()
         _vista_camara()
+        _vigilar_rig()
     except Exception as e:  # noqa: BLE001
         print("rivet: ws", e)
     return 0.03

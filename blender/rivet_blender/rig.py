@@ -72,9 +72,20 @@ def _restriccion(pb, c):
         d["ejes"] = [bool(c.use_x), bool(c.use_y), bool(c.use_z)]
         d["invertir"] = [bool(getattr(c, "invert_x", False)), bool(getattr(c, "invert_y", False)), bool(getattr(c, "invert_z", False))]
         d["mezcla"] = getattr(c, "mix_mode", "")
+        # rivet copia giro en modo Add, espacio local; otro modo/espacio pasa, pero parecido (se avisa)
+        d["espacio"] = [getattr(c, "owner_space", ""), getattr(c, "target_space", "")]
     elif c.type == "LIMIT_ROTATION":
         d["limites"] = {e: [bool(getattr(c, "use_limit_" + e)), round(getattr(c, "min_" + e), 5), round(getattr(c, "max_" + e), 5)]
                         for e in ("x", "y", "z")}
+        # el orden de los giros con el que mide (AUTO = el del hueso; si el hueso no usa euler, XYZ)
+        orden = getattr(c, "euler_order", "AUTO")
+        if orden == "AUTO":
+            orden = pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX") else "XYZ"
+        d["orden"] = orden
+        d["espacio"] = [getattr(c, "owner_space", "")]
+    elif c.type in ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK"):
+        d["eje"] = getattr(c, "track_axis", "")
+        d["cabeza_cola"] = round(getattr(c, "head_tail", 0.0), 4)
     elif c.type == "SPLINE_IK":
         d["cadena"] = c.chain_count
     elif c.type == "ARMATURE":
@@ -328,3 +339,54 @@ def exportar(nombre=None, actor=None):
     return {"nombre": ob.name, "huesos": huesos, "restricciones": restricciones, "drivers": _drivers(ob),
             "colecciones": colecciones, "mallas": mallas, "shape_keys": shape, "avisos": avisos,
             "objeto": a_roblox(W)}
+
+
+# ---------------------------------------------------------------- el rig en vivo (Blender -> rivet)
+# Una firma de lo que es el rig (huesos en descanso, de quién cuelgan, restricciones y drivers), sin la pose ni las
+# mallas. Si cambia, rivet pide /rig otra vez y pone al día su modelo (Blender manda).
+def firma(ob):
+    import json
+    import zlib
+    arm = ob.data
+    partes = []
+    for b in arm.bones:
+        M = b.matrix_local
+        partes.append([b.name, b.parent.name if b.parent else "", [round(x, 4) for fila in M for x in fila], round(b.length, 4),
+                       bool(b.use_deform)])
+    for pb in ob.pose.bones:
+        partes.append([pb.name, pb.rotation_mode, [_restriccion(pb, c) for c in pb.constraints]])
+    ad = ob.animation_data
+    for fc in (ad.drivers if ad else []):
+        dr = fc.driver
+        partes.append([fc.data_path, fc.array_index, dr.type, dr.expression,
+                       [[v.name, v.type, [(t.id.name if t.id else "", t.bone_target, t.transform_type, t.transform_space, t.data_path)
+                                         for t in v.targets]] for v in dr.variables]])
+    partes.append([round(x, 4) for fila in ob.matrix_world for x in fila])
+    return "%08x" % (zlib.crc32(json.dumps(partes, sort_keys=True, default=str).encode("utf-8")) & 0xFFFFFFFF)
+
+
+_vistas = {}
+
+
+def vigilar():
+    """Los Armatures que vinieron de rivet o fueron a rivet y cuyo rig cambió desde la última vez. Regresa sus nombres."""
+    cambiados = []
+    vivos = set()
+    for ob in bpy.data.objects:
+        if ob.type != "ARMATURE" or not ob.get("rivet_actor"):
+            continue
+        if ob.mode == "EDIT":
+            continue  # en Edit Mode los huesos se ponen al día al salir
+        vivos.add(ob.name)
+        try:
+            f = firma(ob)
+        except Exception:  # noqa: BLE001
+            continue
+        antes = _vistas.get(ob.name)
+        _vistas[ob.name] = f
+        if antes is not None and antes != f:
+            cambiados.append(ob.name)
+    for n in list(_vistas):
+        if n not in vivos:
+            del _vistas[n]
+    return cambiados

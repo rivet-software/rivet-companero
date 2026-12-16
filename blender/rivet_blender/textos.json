@@ -901,5 +901,12 @@
   "fr": "à la corbeille : {}",
   "it": "nel cestino: {}",
   "ru": "в корзину: {}"
+ },
+ "rivet: el rig {} cambió": {
+  "en": "rivet: rig {} changed",
+  "pt": "rivet: o rig {} mudou",
+  "fr": "rivet : le rig {} a changé",
+  "it": "rivet: il rig {} è cambiato",
+  "ru": "rivet: риг {} изменился"
  }
 }
