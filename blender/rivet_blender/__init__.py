@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 25, 1),
+    "version": (1, 26, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -358,12 +358,6 @@ class RIVET_PT_panel(bpy.types.Panel):
         L.separator()
         L.label(text=T("Ropa y texturas de tu personaje:"))
         L.operator("rivet.vestir", icon="MATCLOTH")
-        L.separator()
-        L.label(text=T("Tu rig para Roblox Studio:"))
-        L.operator("rivet.exportar_rig", icon="ARMATURE_DATA")
-        L.label(text=T("Elige el Armature y en rivet: + › Rig de Blender"))
-        L.operator("rivet.exportar_malla", icon="EXPORT")
-        L.label(text=T("En Studio: Import 3D, y en rivet: Poner la malla"))
 
 
 class RIVET_OT_copiar(bpy.types.Operator):
@@ -985,6 +979,13 @@ def _auto_vivo():
         return
     if _auto["pedida"] == clave or not ws.conectado():
         return
+    q = _rigs.get("quiero")
+    if rv.get("rig") and q and time.time() < _rigs.get("quiero_hasta", 0) and str(toma) == blends.RIG + q:
+        # lo abriste desde el panel Rigs de Blender: se entra en vivo de una vez, sin preguntar
+        _rigs["quiero"] = None
+        _auto["pedida"] = clave
+        _entrar_vivo(clave[0], clave[1])
+        return
     _auto["pedida"] = clave
     if bpy.app.background:
         _entrar_vivo(clave[0], clave[1])
@@ -1169,6 +1170,244 @@ class RIVET_PT_hueso(bpy.types.Panel):
 
 CLASES = CLASES + (RIVET_OT_preguntar_vivo, RIVET_OT_vivo_ahora, RIVET_OT_tipo_hueso, RIVET_PT_hueso)
 
+# ---------------------------------------------------------------- panel N › rivet › Rigs
+# Con rivet conectado: los rigs de tu lugar (los mismos de rivet › Rigs › Editar un rig) y los de tu biblioteca; «Taller»
+# le pide a rivet que lo abra en su taller y Blender entra en vivo con su .blend. «Mandar a rivet» arma en el lugar el
+# Armature que hiciste aquí. Sin rivet: los .blend de tus rigs, para trabajarlos y que rivet los ponga al día al volver.
+_rigs = {"lugar": [], "total": 0, "taller": None, "cuando": 0.0, "aviso": "", "quiero": None, "quiero_hasta": 0.0}
+MAX_FILAS = 12
+
+
+def _pedir_rigs():
+    if ws.conectado():
+        ws.enviar({"tipo": "pedirRigs"})
+
+
+def _rivet_rigs(m):
+    _rigs["lugar"] = [x for x in (m.get("lugar") or []) if isinstance(x, dict) and x.get("n")]
+    _rigs["total"] = int(m.get("total") or len(_rigs["lugar"]))
+    _rigs["taller"] = m.get("taller")
+    _rigs["cuando"] = time.time()
+    _redibujar()
+
+
+def _rivet_aviso(m):
+    _rigs["aviso"] = str(m.get("texto") or "")
+    servidor.anotar(_rigs["aviso"])
+    _redibujar()
+
+
+def _rivet_rig_creado(m):
+    _rigs["aviso"] = T("«{}» ya está en tu lugar de rivet", m.get("modelo") or m.get("armadura") or "")
+    _redibujar()
+
+
+def _biblioteca():
+    """Los rigs de tu biblioteca (Documentos/rivet/biblioteca): solo se leen los nombres."""
+    c = os.path.join(os.path.expanduser("~"), "Documents", "rivet", "biblioteca")
+    try:
+        return sorted((os.path.splitext(x)[0] for x in os.listdir(c) if x.endswith(".rbxm")), key=str.lower)
+    except OSError:
+        return []
+
+
+def _rigs_en_blender():
+    """Los .blend de rigs que ya trabajaste con el taller: [(carpeta del lugar, rig, ruta)]."""
+    base = blends.carpeta()
+    out = []
+    try:
+        for lugar in sorted(os.listdir(base)):
+            c = os.path.join(base, lugar, "rigs")
+            if not os.path.isdir(c):
+                continue
+            for x in sorted(os.listdir(c), key=str.lower):
+                if x.endswith(".blend"):
+                    out.append((lugar, x[:-6], os.path.join(c, x)))
+    except OSError:
+        pass
+    return out
+
+
+def _al_rivet_rigs():
+    # rivet cambió de toma o de taller: la lista se pone al día (sin pedirla a cada rato)
+    if ws.conectado() and time.time() - _rigs["cuando"] > 20:
+        _rigs["cuando"] = time.time()
+        _pedir_rigs()
+
+
+ws._al_mensaje["rigs"] = _rivet_rigs
+ws._al_mensaje["aviso"] = _rivet_aviso
+ws._al_mensaje["rigCreado"] = _rivet_rig_creado
+ws._al_conectar.append(_pedir_rigs)
+ws._al_rivet.append(_al_rivet_rigs)
+ws._al_cerrar.append(lambda: _rigs.update(lugar=[], total=0, taller=None, cuando=0.0, quiero=None))
+
+
+class RIVET_OT_rigs_lista(bpy.types.Operator):
+    bl_idname = "rivet.rigs_lista"
+    bl_label = "Volver a pedir la lista"
+    bl_description = "Le pide a rivet otra vez los rigs de tu lugar"
+
+    @classmethod
+    def poll(cls, context):
+        return ws.conectado()
+
+    def execute(self, context):
+        _rigs["aviso"] = ""
+        _pedir_rigs()
+        return {"FINISHED"}
+
+
+class RIVET_OT_abrir_rig(bpy.types.Operator):
+    bl_idname = "rivet.abrir_rig"
+    bl_label = "Taller"
+    bl_description = ("Lo abre en el taller de rivet y aquí entran en vivo con su .blend (el tuyo se guarda antes). "
+                      "Lo que cambies en los dos lados se ve en el otro; en rivet, Guardar lo pasa a tu modelo")
+    nombre: bpy.props.StringProperty()
+    id: bpy.props.IntProperty()
+    de: bpy.props.StringProperty(default="lugar")
+
+    @classmethod
+    def poll(cls, context):
+        return ws.conectado()
+
+    def execute(self, context):
+        if not ws.enviar({"tipo": "abrirRig", "nombre": self.nombre, "id": self.id, "de": self.de}):
+            self.report({"ERROR"}, T("rivet no está conectado"))
+            return {"CANCELLED"}
+        _rigs["quiero"] = self.nombre
+        _rigs["quiero_hasta"] = time.time() + 30
+        _rigs["aviso"] = ""
+        self.report({"INFO"}, T("Abriendo «{}» en el taller de rivet…", self.nombre))
+        return {"FINISHED"}
+
+
+class RIVET_OT_rig_nuevo(bpy.types.Operator):
+    bl_idname = "rivet.rig_nuevo"
+    bl_label = "Mandar a rivet como rig nuevo"
+    bl_description = ("Arma en tu lugar de Roblox Studio el Armature elegido (huesos, controles y restricciones). "
+                      "Queda en rivet › Rigs › Editar un rig, y lo que le cambies aquí se pone al día allá")
+
+    @classmethod
+    def poll(cls, context):
+        ob = context.active_object
+        return ws.conectado() and ob is not None and ob.type == "ARMATURE" and not ob.get("rivet_actor")
+
+    def execute(self, context):
+        ob = context.active_object
+        try:
+            r = rig.exportar(ob.name)
+        except Exception as e:  # noqa: BLE001
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        if not r["huesos"]:
+            self.report({"ERROR"}, T("Ese Armature no tiene huesos"))
+            return {"CANCELLED"}
+        if not ws.enviar({"tipo": "rigNuevo", "armadura": ob.name}):
+            self.report({"ERROR"}, T("rivet no está conectado"))
+            return {"CANCELLED"}
+        _rigs["aviso"] = T("Armando «{}» en rivet…", ob.name)
+        self.report({"INFO"}, _rigs["aviso"])
+        return {"FINISHED"}
+
+
+class RIVET_OT_abrir_rig_blend(bpy.types.Operator):
+    bl_idname = "rivet.abrir_rig_blend"
+    bl_label = "Abrir"
+    bl_description = ("Abre aquí el .blend de este rig (el tuyo se guarda antes). Al guardarlo con Cmd+S, "
+                      "rivet te pregunta si lo pone al día la próxima vez que se conecten")
+    lugar: bpy.props.StringProperty()
+    rig: bpy.props.StringProperty()
+
+    def execute(self, context):
+        try:
+            blends.asegurar(self.lugar, blends.RIG + self.rig)
+        except Exception as e:  # noqa: BLE001
+            self.report({"ERROR"}, str(e))
+            return {"CANCELLED"}
+        self.report({"INFO"}, T("Rig «{}» abierto. Cmd+S lo deja para rivet", self.rig))
+        return {"FINISHED"}
+
+
+def _filas(L, nombres, buscar, de, icono):
+    """Hasta MAX_FILAS renglones (nombre + Taller); regresa cuántos coinciden."""
+    b = buscar.strip().lower()
+    hay = [x for x in nombres if not b or b in x[0].lower()]
+    col = L.column(align=True)
+    for (n, i, ic) in hay[:MAX_FILAS]:
+        fila = col.row(align=True)
+        fila.label(text=n, icon=ic or icono)
+        op = fila.operator("rivet.abrir_rig", text=T("Taller"), icon="TOOL_SETTINGS")
+        op.nombre, op.id, op.de = n, i, de
+    if len(hay) > MAX_FILAS:
+        col.label(text=T("y {} más: búscalo arriba", len(hay) - MAX_FILAS))
+    return len(hay)
+
+
+class RIVET_PT_rigs(bpy.types.Panel):
+    bl_label = "Rigs"
+    bl_idname = "RIVET_PT_rigs"
+    bl_parent_id = "RIVET_PT_panel"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "rivet"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        L = self.layout
+        wm = context.window_manager
+        if ws.conectado():
+            rv = ws.estado.get("rivet") or {}
+            if rv.get("rig") and rv.get("toma"):
+                L.label(text=T("En el taller de rivet: {}", str(rv["toma"])[len(blends.RIG):]), icon="TOOL_SETTINGS")
+            fila = L.row(align=True)
+            fila.prop(wm, "rivet_rigs_buscar", text="", icon="VIEWZOOM")
+            fila.operator("rivet.rigs_lista", text="", icon="FILE_REFRESH")
+            caja = L.box()
+            caja.label(text=T("En tu lugar ({})", _rigs["total"]) if _rigs["cuando"] else T("En tu lugar"), icon="WORLD")
+            if not _rigs["cuando"]:
+                caja.label(text=T("Abre la ventana de rivet para ver tus rigs"), icon="INFO")
+            elif not _rigs["lugar"]:
+                caja.label(text=T("No hay modelos con rig en tu lugar"))
+            else:
+                n = _filas(caja, [(x["n"], int(x.get("id") or 0), "OUTLINER_OB_ARMATURE" if x.get("pj") else "ARMATURE_DATA")
+                                  for x in _rigs["lugar"]], wm.rivet_rigs_buscar, "lugar", "ARMATURE_DATA")
+                if not n:
+                    caja.label(text=T("Ninguno se llama así"))
+            bib = _biblioteca()
+            if bib:
+                caja = L.box()
+                caja.label(text=T("Tu biblioteca ({})", len(bib)), icon="ASSET_MANAGER")
+                if not _filas(caja, [(x, 0, None) for x in bib], wm.rivet_rigs_buscar, "biblioteca", "ARMATURE_DATA"):
+                    caja.label(text=T("Ninguno se llama así"))
+            caja = L.box()
+            caja.label(text=T("Tu Armature de Blender a rivet:"), icon="ADD")
+            ob = context.active_object
+            if ob is not None and ob.type == "ARMATURE" and ob.get("rivet_actor"):
+                caja.label(text=T("«{}» ya está en rivet: lo que le cambies se pone al día allá", ob.name), icon="LINKED")
+            elif ob is None or ob.type != "ARMATURE":
+                caja.label(text=T("Arma tus huesos y elige el Armature"), icon="INFO")
+            caja.operator("rivet.rig_nuevo", icon="EXPORT")
+            if _rigs["aviso"]:
+                L.label(text=_rigs["aviso"], icon="INFO")
+        else:
+            L.label(text=T("Conecta con rivet para ver los rigs de tu lugar"), icon="UNLINKED")
+            rs = _rigs_en_blender()
+            if rs:
+                caja = L.box()
+                caja.label(text=T("Tus rigs en Blender (sin rivet):"), icon="FILE_BLEND")
+                for (lugar, n, _r) in rs[:MAX_FILAS * 2]:
+                    fila = caja.row(align=True)
+                    fila.label(text=n, icon="ARMATURE_DATA")
+                    op = fila.operator("rivet.abrir_rig_blend", icon="FILE_FOLDER")
+                    op.lugar, op.rig = lugar, n
+        L.separator()
+        L.operator("rivet.exportar_rig", icon="CHECKMARK")
+        L.operator("rivet.exportar_malla", icon="EXPORT")
+
+
+CLASES = CLASES + (RIVET_OT_rigs_lista, RIVET_OT_abrir_rig, RIVET_OT_rig_nuevo, RIVET_OT_abrir_rig_blend, RIVET_PT_rigs)
+
 
 def _redibujar():
     for w in bpy.context.window_manager.windows:
@@ -1220,6 +1459,7 @@ def register():
     for c in CLASES:
         idioma.traducir_clase(c)
         bpy.utils.register_class(c)
+    bpy.types.WindowManager.rivet_rigs_buscar = bpy.props.StringProperty(name="Buscar", description="Busca un rig por su nombre")
     antes = idioma.actual()
     idioma.olvidar()
     if idioma.actual() != antes:
@@ -1273,3 +1513,7 @@ def unregister():
             bpy.app.handlers.save_post.remove(h)
     for c in reversed(CLASES):
         bpy.utils.unregister_class(c)
+    try:
+        del bpy.types.WindowManager.rivet_rigs_buscar
+    except AttributeError:
+        pass
