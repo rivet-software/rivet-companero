@@ -1358,6 +1358,23 @@ def matriz_raiz(ob):
     return ob.matrix_world
 
 
+def _leer_claves(ob, sc, todos, r15, porHueso, placas, curva, salida, RAIZ):
+    for f in todos:
+        sc.frame_set(f)
+        if r15:
+            # placas de los pies: si el pie no alcanza su placa (cuelga arriba de ella), va cuánto le falta, para que
+            # en rivet la placa quede donde está aquí (como en el R6)
+            for pie in patas_de(ob):
+                if f in porHueso.get(pie, ()):
+                    d = _falta_r15(ob, pie) or (0.0, 0.0, 0.0)
+                    placas.setdefault(pie, []).append([f, d[0], d[1], d[2]] + _SIN_GIRO + [0.0, 0.0, 0.0])
+        for h, fr in porHueso.items():
+            if f in fr:
+                m = matriz_raiz(ob) if h == RAIZ else matriz_hueso(ob, ob.pose.bones[h])
+                t, d = curva.get((h, f), ("Linear", "In"))
+                salida[h].append([f, a_roblox(m), t or "Linear", d or "In"])
+
+
 def matriz_hueso(ob, pb):
     """Lo que el hueso tiene de verdad en pantalla (con el IK encima), como matrix_basis."""
     return ob.convert_space(pose_bone=pb, matrix=pb.matrix, from_space="POSE", to_space="LOCAL")
@@ -2422,20 +2439,8 @@ def traer(nombre=None, hornear=False):
     salida = {h: [] for h in porHueso}
     placas = {}
     r15 = bool(ob.get("rivet_ik_r15")) and ik_prendido(ob)
-    for f in todos:
-        sc.frame_set(f)
-        if r15:
-            # placas de los pies: si el pie no alcanza su placa (cuelga arriba de ella), va cuánto le falta, para que
-            # en rivet la placa quede donde está aquí (como en el R6)
-            for pie in patas_de(ob):
-                if f in porHueso.get(pie, ()):
-                    d = _falta_r15(ob, pie) or (0.0, 0.0, 0.0)
-                    placas.setdefault(pie, []).append([f, d[0], d[1], d[2]] + _SIN_GIRO + [0.0, 0.0, 0.0])
-        for h, fr in porHueso.items():
-            if f in fr:
-                m = matriz_raiz(ob) if h == RAIZ else matriz_hueso(ob, ob.pose.bones[h])
-                t, d = curva.get((h, f), ("Linear", "In"))
-                salida[h].append([f, a_roblox(m), t or "Linear", d or "In"])
+    # (sin tus restricciones que rivet ya hace: rivet las pone otra vez encima de las claves)
+    _sin_las_tuyas(ob, lambda: _leer_claves(ob, sc, todos, r15, porHueso, placas, curva, salida, RAIZ))
     sc.frame_set(f0)
     raiz = salida.pop(RAIZ, None)
     act = ob.animation_data.action
@@ -2561,7 +2566,10 @@ def ver_pose(d):
         if a.get("raiz") and MAESTRO not in ob.pose.bones:
             ob.matrix_world = de_roblox(a["raiz"])
         try:
-            placas_r15_de_pose(ob, a.get("placas") if isinstance(a.get("placas"), dict) else {})
+            # (las placas van a donde queda el pie con la pose de rivet, sin tus restricciones que rivet ya hace:
+            # con un Spline IK puesto, la placa se iba a donde la curva doblaba el pie y la pierna se quedaba así)
+            pl = a.get("placas") if isinstance(a.get("placas"), dict) else {}
+            _sin_las_tuyas(ob, lambda ob=ob, pl=pl: placas_r15_de_pose(ob, pl))
         except Exception as e:  # noqa: BLE001
             print("rivet: placas en vivo", e)
         puestos += 1
