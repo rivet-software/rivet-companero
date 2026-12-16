@@ -384,9 +384,10 @@ def vigilar():
     for ob in bpy.data.objects:
         if ob.type != "ARMATURE" or not ob.get("rivet_actor"):
             continue
+        # (antes de ver si está en Edit Mode: si no, al entrar se olvidaba la firma y al salir no se notaba el cambio)
+        vivos.add(ob.name)
         if ob.mode == "EDIT":
             continue  # en Edit Mode los huesos se ponen al día al salir
-        vivos.add(ob.name)
         try:
             f = firma(ob)
         except Exception:  # noqa: BLE001
