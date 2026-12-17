@@ -193,7 +193,7 @@ def _esconder(ob, n):
         pb.hide = True
 
 
-_TIPOS_B = {"mov": ("LIMIT_ROTATION",), "copiar": ("COPY_ROTATION",), "ik": ("IK",), "placa": ("IK",),
+_TIPOS_B = {"mov": ("LIMIT_ROTATION",), "copiar": ("COPY_ROTATION", "TRANSFORM"), "ik": ("IK",), "placa": ("IK",),
             "mirar": ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK", "STRETCH_TO"), "lugar": ("COPY_LOCATION",),
             "curva": ("SPLINE_IK",)}
 
@@ -494,26 +494,42 @@ def poner(ob, items):
             de = it.get("de")
             if de not in pbs or de == h:
                 continue
-            k = pbs[h].constraints.new("COPY_ROTATION")
+            # como rivet: el giro de `de` (desde su descanso, en los ejes de SU pieza) se pone en los ejes de la pieza
+            # de `h`. Los huesos no tienen sus ejes igual que sus piezas (cada uno va a lo largo de su pieza), así que
+            # un Copy Rotation pasaría el giro a otros ejes: un Transformation de giro a giro pasa cada eje de rivet
+            # de un hueso al otro, con su signo, en el orden de rivet (primero Z, luego Y, luego X)
+            k = pbs[h].constraints.new("TRANSFORM")
             k.name = RESTR + " copiar"
             k.target = ob
             k.subtarget = de
-            k.mix_mode = "ADD"
             k.target_space = "LOCAL"
             k.owner_space = "LOCAL"
+            k.map_from = "ROTATION"
+            k.map_to = "ROTATION"
+            k.mix_mode_rot = "AFTER"
+            k.use_motion_extrapolate = True
             usa = it.get("ejes") or "XYZ"
             inv = it.get("inv") or ""
             if it.get("espejo"):
                 inv += "YZ"
+            od = "".join(eje_b(de, EJE[e])[0].upper() for e in "ZYX")
+            oh = "".join(eje_b(h, EJE[e])[0].upper() for e in "ZYX")
+            if od in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"):
+                k.from_rotation_mode = od
+            if oh in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"):
+                k.to_euler_order = oh
+            pi = 3.141592653589793
             for e in "XYZ":
-                b, _ = eje_b(h, EJE[e])
-                setattr(k, "use_" + b, e in usa)
-                setattr(k, "invert_" + b, e in inv)
-            # el mismo orden de giros que rivet (CFrame.Angles: primero Z, luego Y, luego X, en los ejes de la pieza):
-            # con un eje apagado o volteado, otro orden da otro giro
-            orden = "".join(eje_b(h, EJE[e])[0].upper() for e in "ZYX")
-            if orden in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"):
-                k.euler_order = orden
+                bd, sd = eje_b(de, EJE[e])
+                bh, sh = eje_b(h, EJE[e])
+                setattr(k, "from_min_" + bd + "_rot", -pi)
+                setattr(k, "from_max_" + bd + "_rot", pi)
+                setattr(k, "map_to_" + bh + "_from", bd.upper())
+                sg = sd * sh * (-1.0 if e in inv else 1.0)
+                if e not in usa:
+                    sg = 0.0
+                setattr(k, "to_min_" + bh + "_rot", -pi * sg)
+                setattr(k, "to_max_" + bh + "_rot", pi * sg)
             k.influence = max(0.0, min(1.0, float(it.get("k") or 1.0) * w))
         elif t == "mov":
             lib = it.get("lib")
