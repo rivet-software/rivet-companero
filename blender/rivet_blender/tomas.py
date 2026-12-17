@@ -135,6 +135,7 @@ def anotar_rivet(huella_actual):
     if str(sc.get("rivet_huella_rivet")) != h or not sc.get("rivet_sinc_cuando"):
         sc["rivet_sinc_cuando"] = time.time()
     sc["rivet_huella_rivet"] = h
+    animacion.anotar_huesos()
 
 
 def guardar_para_rivet(huella_fn, forzar=False, motivo=None):

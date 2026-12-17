@@ -2776,6 +2776,49 @@ def _hueso_de(data_path):
     return data_path[len('pose.bones["'):].split('"]', 1)[0]
 
 
+def crc_huesos(ob):
+    """Una huella por hueso de sus claves (y «» para lo que no es de un hueso: la raíz y lo demás)."""
+    import zlib
+    d = {}
+    for fc in curvas_de(ob):
+        h = _hueso_de(fc.data_path) or ""
+        c = zlib.crc32(("%s %d" % (fc.data_path, fc.array_index)).encode(), d.get(h, 0))
+        for kp in fc.keyframe_points:
+            c = zlib.crc32(("%.3f %.5f %s %s" % (kp.co.x, kp.co.y, kp.interpolation, kp.easing)).encode(), c)
+        d[h] = c
+    return d
+
+
+def anotar_huesos():
+    """Lo que hay ahora en cada personaje ya lo tiene rivet: se anota la huella de cada hueso. Al traer, rivet sabe
+    qué huesos cambiaste aquí desde entonces (si en rivet cambiaste otros, no se los pisa)."""
+    for ob in bpy.data.objects:
+        if ob.type == "ARMATURE" and ob.get("rivet_actor"):
+            try:
+                ob["rivet_crc_huesos"] = json.dumps({k: v for k, v in crc_huesos(ob).items()})
+            except Exception as e:  # noqa: BLE001
+                print("rivet: huella por hueso", e)
+
+
+def huesos_cambiados(ob):
+    """Los huesos que cambiaste aquí desde que rivet los tiene; None si no se sabe (o cambió algo que no es de un
+    hueso, como un control o la raíz: entonces cuenta todo como cambiado)."""
+    try:
+        antes = json.loads(ob.get("rivet_crc_huesos") or "")
+    except ValueError:
+        return None
+    if not isinstance(antes, dict):
+        return None
+    ahora = crc_huesos(ob)
+    cambiados = []
+    for h in set(antes) | set(ahora):
+        if antes.get(h) != ahora.get(h):
+            if h == "" or h not in ob.pose.bones or es_control(h) or h == MAESTRO:
+                return None
+            cambiados.append(h)
+    return cambiados
+
+
 def traer(nombre=None, hornear=False):
     """La acción de un Armature como claves de rivet. nombre = el personaje de rivet (o el del objeto)."""
     ob = armadura_de(nombre) if nombre else None
@@ -2893,7 +2936,7 @@ def traer(nombre=None, hornear=False):
     act = ob.animation_data.action
     return {"raiz": raiz,"armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
             "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob), "placas": placas,
-            "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id")}
+            "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id"), "cambiados": huesos_cambiados(ob)}
 
 
 # ---------------------------------------------------------------- en vivo: la pose y el frame de ahorita
