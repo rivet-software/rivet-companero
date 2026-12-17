@@ -17,7 +17,8 @@
 # siendo las de los Motor6D. Todo lo que pone este archivo se llama "rivet c…" y se rehace cuando cambia.
 import json
 import bpy
-from mathutils import Vector
+import math
+from mathutils import Quaternion, Vector
 from .conversion import K, de_roblox, ejes, eje_hueso, orden_hueso
 
 PREF_CAD = "rivet c· "      # cadena escondida (de articulación a articulación)
@@ -96,21 +97,16 @@ def _hacer_cadena(eb, reales, cola, frente):
     """Cadena escondida: un hueso por pieza, de su articulación a la siguiente (el último hasta `cola`).
     Regresa el nombre del último."""
     pts = [eb[r].head.copy() for r in reales] + [cola]
-    # casi derecha (las articulaciones de en medio a menos del 5% del largo de la línea): esas van al frente, al 5%
-    # del largo. Con la pierna casi recta el IK de Blender no sabe a dónde doblar: no llegaba a la placa o la doblaba
-    # chueca; así siempre llega y dobla hacia enfrente. Tus piezas no se mueven: van pegadas a esta cadena con su descanso real.
-    # rivet hace la misma cuenta (placaDosPiezas)
-    if len(reales) >= 2:
+    # cadenas de 3 o más (sin polo), derechas del todo: las articulaciones de en medio un pelito al frente (si no, el
+    # IK no sabe a dónde doblar). Las de 2 (placa con polo) van justo por tus articulaciones: si se recorren, la
+    # pieza de abajo se separa de la de arriba al doblar. A esas las dobla _doblar_poquito en la pose
+    if len(reales) >= 3:
         u = (pts[-1] - pts[0])
-        largo = sum((pts[i + 1] - pts[i]).length for i in range(len(pts) - 1))
-        fp = frente - u.normalized() * frente.dot(u.normalized()) if u.length > 1e-6 else Vector()
-        if u.length > 1e-6 and fp.length > 1e-6:
+        if u.length > 1e-6:
             u.normalize()
-            fp.normalize()
-            s = 0.05 * largo
-            if all(((p - pts[0]) - u * (p - pts[0]).dot(u)).length < s for p in pts[1:-1]):
+            if all(((p - pts[0]) - u * (p - pts[0]).dot(u)).length < 0.01 for p in pts[1:-1]):
                 for i in range(1, len(pts) - 1):
-                    pts[i] = pts[0] + u * (pts[i] - pts[0]).dot(u) + fp * s
+                    pts[i] = pts[i] + frente * 0.01
     papa = eb[reales[0]].parent
     ultimo = None
     for i, r in enumerate(reales):
@@ -159,6 +155,32 @@ def _polo_descanso(ob, k, reales, h):
     if x.cross(hacia).dot(eje) > 0:
         a = -a
     k.pole_angle = a
+    bpy.context.view_layer.update()
+
+
+def _doblar_poquito(ob, reales, frente):
+    """El IK de Blender empieza desde la pose: con la pierna recta o casi recta no sabe a dónde doblar y apunta la
+    pierna derecha a la placa (no llega). Por eso la cadena escondida va un poco doblada en la pose, hacia el lado
+    al que ya está doblada en descanso (o al frente si está derecha del todo), como rivet. La pose de la cadena
+    escondida no mueve tus piezas: las mueve el IK."""
+    B, P = ob.data.bones, ob.pose.bones
+    mu, es = B.get(PREF_CAD + reales[0]), B.get(PREF_CAD + reales[1])
+    if mu is None or es is None:
+        return
+    H, Kn, T = mu.head_local, es.head_local, es.tail_local
+    u = T - H
+    if u.length < 1e-6:
+        return
+    u = u.normalized()
+    off = (Kn - H) - u * (Kn - H).dot(u)
+    d = off if off.length > 1e-4 else frente - u * frente.dot(u)
+    if d.length < 1e-6:
+        return
+    w = u.cross(d.normalized())
+    for b, ang in ((mu, math.radians(10.0)), (es, math.radians(-20.0))):
+        pb = P[b.name]
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = Quaternion(b.matrix_local.to_3x3().inverted() @ w, ang)
     bpy.context.view_layer.update()
 
 
@@ -455,6 +477,7 @@ def poner(ob, items):
                 _esconder(ob, PREF_CAD + r)
                 _esconder(ob, PREF_BLQ + r)
             if k.type == "IK" and PREF_POLO + h in pbs:
+                _doblar_poquito(ob, reales, frente)
                 _polo_descanso(ob, k, reales, h)
             if t == "placa":
                 cr = pbs[h].constraints.new("COPY_ROTATION")
