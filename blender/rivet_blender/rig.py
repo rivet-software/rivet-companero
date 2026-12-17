@@ -492,6 +492,8 @@ def exportar(nombre=None, actor=None, propio=False):
             "rotacion": orden_rivet(E, b.name, pb.rotation_mode),
             "colecciones": [bc.name for bc in getattr(b, "collections", [])],
             "tipo": str(b.get("rivet_tipo") or "") or None,
+            # conectado a la punta de su papá (Alt+P «Disconnect» lo suelta): rivet lo pone igual
+            "conectado": bool(b.use_connect),
             # Transform › candados de giro: esos ejes no giran (rivet los quita de su Movimiento)
             "candados": candados(pb),
         })
@@ -518,7 +520,7 @@ def firma(ob):
             continue
         M = b.matrix_local
         partes.append([b.name, b.parent.name if b.parent else "", [round(x, 4) for fila in M for x in fila], round(b.length, 4),
-                       bool(b.use_deform), str(b.get("rivet_tipo") or "")])
+                       bool(b.use_deform), str(b.get("rivet_tipo") or ""), bool(b.use_connect)])
     for pb in ob.pose.bones:
         if pb.name.startswith("rivet"):
             continue

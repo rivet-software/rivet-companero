@@ -441,6 +441,9 @@ def armar(a, col, fuente=False):
             eb = arm.edit_bones[h["n"]]
             eb.parent = arm.edit_bones[h["papa"]]
             eb.use_connect = False
+            # conectado como en rivet (su unión en la punta de su papá); suelto = con la raya punteada de Blender
+            if h.get("con") and (eb.head - eb.parent.tail).length < 1e-3:
+                eb.use_connect = True
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.view_layer.update()
     # qué es cada hueso según rivet (pierna, cola…): lo ves y lo cambias en la pestaña «rivet hueso»
@@ -754,10 +757,18 @@ def _ejes_de(a, inv):
         v = c["t"][0] * c["t"][1] * c["t"][2]
         if c["hueso"] in M and (c["hueso"] not in cajas or v > cajas[c["hueso"]][0]):
             cajas[c["hueso"]] = (v, c)
+    # la punta que dibuja el taller de rivet (si la manda): el hueso va justo así, igual que allá
+    colas = {h["n"]: inv @ (K @ Vector(h["cola"])) for h in a["huesos"]
+             if isinstance(h.get("cola"), list) and len(h["cola"]) == 3}
     out = {}
     for n, Mh in M.items():
         cab = Mh.translation
         R = Mh.to_3x3().normalized()
+        if n in colas and (colas[n] - cab).length > 1e-3:
+            d = colas[n] - cab
+            O = _giro_eje(R.transposed() @ d)
+            out[n] = (O if O is not None else Matrix.Identity(4), d.length)
+            continue
         lejos = [M[k].translation - cab for k in hijos.get(n, []) if (M[k].translation - cab).length > 0.05]
         esq = []
         d = None
@@ -1977,6 +1988,21 @@ def rig_cambio(ob, a, toma=False):
     inv0 = de_roblox(a["raiz0"]).inverted() if a.get("raiz0") else ob.matrix_world.inverted()
     nombres = {h["n"] for h in a["huesos"]}
     E = ejes(ob)
+    # (taller de rivet con puntas: cómo quedaría cada hueso y cuáles irían conectados)
+    n_cola = any(isinstance(h.get("cola"), list) for h in a["huesos"])
+    esperado, conecta = {}, {}
+    if not toma and n_cola:
+        esperado = _ejes_de(a, inv0)
+        cab, punta = {}, {}
+        for h in a["huesos"]:
+            Mh = inv0 @ de_roblox(h["B"])
+            ex = esperado.get(h["n"])
+            Mo = Mh @ (ex[0] if ex else Matrix.Identity(4))
+            cab[h["n"]] = Mh.translation
+            punta[h["n"]] = Mh.translation + Mo.to_3x3().normalized() @ Vector((0, ex[1] if ex else 0.4, 0))
+        for h in a["huesos"]:
+            p = h.get("papa")
+            conecta[h["n"]] = bool(h.get("con")) and p in punta and (cab[h["n"]] - punta[p]).length < 1e-3
     if any(b.name not in nombres and not b.name.startswith("rivet") for b in ob.data.bones):
         _POR_QUE["r"] = "sobra un hueso"
         return True
@@ -1988,6 +2014,19 @@ def rig_cambio(ob, a, toma=False):
             return True
         M = inv0 @ de_roblox(h["B"]) @ E.get(h["n"], Matrix.Identity(4))
         L = b.matrix_local
+        if not toma and n_cola:
+            # la punta y si va conectado, como lo armaría ahora (el hueso va por un eje de su unión, como siempre)
+            ex = esperado.get(h["n"])
+            if ex is not None and abs(b.length - ex[1]) > 1e-3:
+                _POR_QUE["r"] = "largo " + h["n"]
+                return True
+            Oe = ex[0] if ex is not None else Matrix.Identity(4)
+            if E.get(h["n"], Matrix.Identity(4)).to_quaternion().rotation_difference(Oe.to_quaternion()).angle > 1e-3:
+                _POR_QUE["r"] = "eje " + h["n"]
+                return True
+            if h.get("papa") and bool(conecta.get(h["n"])) != bool(b.use_connect):
+                _POR_QUE["r"] = "conectado " + h["n"]
+                return True
         if (L.translation - M.translation).length > 1e-3:
             _POR_QUE["r"] = "lugar " + h["n"]
             return True
