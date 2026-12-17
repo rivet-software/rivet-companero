@@ -2087,6 +2087,19 @@ def recibir(d):
         ob = armadura_de(a["nombre"])
         faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
         cambio = ob is not None and not faltan and rig_cambio(ob, a, toma=not d.get("rig"))
+        sin_rehacer = False
+        if cambio and vivo and d.get("rig"):
+            # (el taller de rivet en vivo) cambiaste aquí el rig y rivet todavía no lo trae: no se rehace con lo de
+            # rivet (se perdía lo tuyo); en cuanto rivet lo trae, los dos quedan iguales
+            from . import rig as _rig
+            try:
+                f_ahora = _rig.firma(ob)
+            except Exception:  # noqa: BLE001
+                f_ahora = None
+            if f_ahora is not None and ob.get("rivet_firma_rivet") not in (None, f_ahora):
+                print("rivet: no rehago el rig de", a["nombre"], "(tus cambios de aquí todavía no llegan a rivet)")
+                cambio = False
+                sin_rehacer = True
         propio = guardar_propio(ob) if ob is not None and (d.get("rig") or cambio) else None
         if cambio:
             # el rig de rivet cambió (en el taller, o lo guardaste ahí y esta toma lo usa): se rehace (el de antes se
@@ -2227,6 +2240,13 @@ def recibir(d):
                 pies_a_claves(ob, sorted(fr), curv, pl)
             except Exception as e:  # noqa: BLE001
                 print("rivet: pies", e)
+        if vivo and d.get("rig") and not sin_rehacer:
+            # así quedó con lo de rivet: lo que cambies aquí después de esto, rivet todavía no lo tiene
+            try:
+                from . import rig as _rig
+                ob["rivet_firma_rivet"] = _rig.firma(ob)
+            except Exception:  # noqa: BLE001
+                pass
     for s in d.get("sueltos", []):
         nombre = "rivet " + s["n"]
         o = bpy.data.objects.get(nombre)

@@ -449,6 +449,12 @@ def exportar(nombre=None, actor=None, propio=False):
         ob = arms[0] if len(arms) == 1 else None
     if ob is None or ob.type != "ARMATURE":
         raise ValueError(T("Elige un Armature en Blender"))
+    # rivet se lleva el rig como está ahora: ya lo tiene
+    try:
+        if ob.mode != "EDIT":
+            ob["rivet_firma_rivet"] = firma(ob)
+    except Exception:  # noqa: BLE001
+        pass
     if actor == "*":
         actor = ob.name
     if actor:
