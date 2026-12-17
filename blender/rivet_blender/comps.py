@@ -509,6 +509,11 @@ def poner(ob, items):
                 b, _ = eje_b(h, EJE[e])
                 setattr(k, "use_" + b, e in usa)
                 setattr(k, "invert_" + b, e in inv)
+            # el mismo orden de giros que rivet (CFrame.Angles: primero Z, luego Y, luego X, en los ejes de la pieza):
+            # con un eje apagado o volteado, otro orden da otro giro
+            orden = "".join(eje_b(h, EJE[e])[0].upper() for e in "ZYX")
+            if orden in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"):
+                k.euler_order = orden
             k.influence = max(0.0, min(1.0, float(it.get("k") or 1.0) * w))
         elif t == "mov":
             lib = it.get("lib")
