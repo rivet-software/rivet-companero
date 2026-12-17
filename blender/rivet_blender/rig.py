@@ -575,15 +575,21 @@ MAX_TRIANGULOS = 20000  # lo más que acepta Roblox en una malla
 
 
 def _color_material(mat, ob):
+    # el color del material: su Base Color; si esa no se tocó (o lleva una imagen), el color con que se ve en el visor
     if mat is None:
         return list(ob.color[:3])
     try:
+        vista = list(mat.diffuse_color[:3])
         if mat.use_nodes and mat.node_tree:
             for n in mat.node_tree.nodes:
                 if n.type == "BSDF_PRINCIPLED":
-                    c = n.inputs["Base Color"].default_value
-                    return [c[0], c[1], c[2]]
-        return list(mat.diffuse_color[:3])
+                    entrada = n.inputs["Base Color"]
+                    c = list(entrada.default_value[:3])
+                    sin_tocar = all(abs(x - 0.8) < 1e-3 for x in c)
+                    if entrada.is_linked or (sin_tocar and not all(abs(x - 0.8) < 1e-3 for x in vista)):
+                        return vista
+                    return c
+        return vista
     except Exception:  # noqa: BLE001
         return [0.8, 0.8, 0.8]
 
