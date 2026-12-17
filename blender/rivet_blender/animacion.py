@@ -2934,9 +2934,15 @@ def traer(nombre=None, hornear=False):
     sc.frame_set(f0)
     raiz = salida.pop(RAIZ, None)
     act = ob.animation_data.action
+    # lo que cambiaste aquí desde la última vez; desde ahora rivet ya lo tiene
+    cambiados = huesos_cambiados(ob)
+    try:
+        ob["rivet_crc_huesos"] = json.dumps(crc_huesos(ob))
+    except Exception:  # noqa: BLE001
+        pass
     return {"raiz": raiz,"armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
             "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob), "placas": placas,
-            "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id"), "cambiados": huesos_cambiados(ob)}
+            "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id"), "cambiados": cambiados}
 
 
 # ---------------------------------------------------------------- en vivo: la pose y el frame de ahorita
