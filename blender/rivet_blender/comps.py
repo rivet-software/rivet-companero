@@ -96,14 +96,21 @@ def _hacer_cadena(eb, reales, cola, frente):
     """Cadena escondida: un hueso por pieza, de su articulación a la siguiente (el último hasta `cola`).
     Regresa el nombre del último."""
     pts = [eb[r].head.copy() for r in reales] + [cola]
-    # derecha del todo: las articulaciones de en medio un pelito al frente (si no, el IK no sabe a dónde doblar)
+    # casi derecha (las articulaciones de en medio a menos del 5% del largo de la línea): esas van al frente, al 5%
+    # del largo. Con la pierna casi recta el IK de Blender no sabe a dónde doblar: no llegaba a la placa o la doblaba
+    # chueca; así siempre llega y dobla hacia enfrente. Tus piezas no se mueven: van pegadas a esta cadena con su descanso real.
+    # rivet hace la misma cuenta (placaDosPiezas)
     if len(reales) >= 2:
         u = (pts[-1] - pts[0])
-        if u.length > 1e-6:
+        largo = sum((pts[i + 1] - pts[i]).length for i in range(len(pts) - 1))
+        fp = frente - u.normalized() * frente.dot(u.normalized()) if u.length > 1e-6 else Vector()
+        if u.length > 1e-6 and fp.length > 1e-6:
             u.normalize()
-            if all(((p - pts[0]) - u * (p - pts[0]).dot(u)).length < 0.01 for p in pts[1:-1]):
+            fp.normalize()
+            s = 0.05 * largo
+            if all(((p - pts[0]) - u * (p - pts[0]).dot(u)).length < s for p in pts[1:-1]):
                 for i in range(1, len(pts) - 1):
-                    pts[i] = pts[i] + frente * 0.01
+                    pts[i] = pts[0] + u * (pts[i] - pts[0]).dot(u) + fp * s
     papa = eb[reales[0]].parent
     ultimo = None
     for i, r in enumerate(reales):
@@ -134,33 +141,24 @@ def _polo(eb, reales, cola, frente, papa, h):
     return po.name
 
 
-def _rodilla_enfrente(ob, k, obj, reales, frente):
-    """El ángulo del polo con el que la rodilla queda enfrente al doblar (rivet voltea la pierna si la rodilla
-    queda atrás). Se prueba con la placa un poco arriba y luego se regresa."""
-    pl = ob.pose.bones[obj]
-    antes = pl.matrix_basis.copy()
-    mu, es = ob.pose.bones[PREF_CAD + reales[0]], ob.pose.bones[PREF_CAD + reales[1]]
-    largo = (mu.bone.length + es.bone.length)
-    pl.location = pl.location + pl.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, largo * 0.3))
-    import math
-
-    def enfrente(ang):
-        k.pole_angle = ang
-        bpy.context.view_layer.update()
-        H, Kn, T = mu.head, mu.tail, es.tail
-        u = T - H
-        if u.length < 1e-6:
-            return 0.0
-        u.normalize()
-        off = (Kn - H) - u * (Kn - H).dot(u)
-        return off.dot(frente) - 0.2 * abs(off.cross(frente).dot(u))
-    mejor = max((enfrente(a), a) for a in [i * math.pi / 18 - math.pi for i in range(36)])
-    paso = math.pi / 36
-    while paso > 1e-3:
-        mejor = max(mejor, (enfrente(mejor[1] - paso), mejor[1] - paso), (enfrente(mejor[1] + paso), mejor[1] + paso))
-        paso /= 2
-    k.pole_angle = mejor[1]
-    pl.matrix_basis = antes
+def _polo_descanso(ob, k, reales, h):
+    """El ángulo del polo con el que, en descanso, la cadena queda tal cual (sin girar sobre sí misma): la rodilla
+    va del mismo lado que en descanso respecto al polo, como en rivet. Antes se buscaba probando el ángulo con la
+    rodilla más al frente; con la pierna casi recta eso no da un ángulo exacto y la pierna quedaba un poco chueca."""
+    B = ob.data.bones
+    base, ult, po = B.get(PREF_CAD + reales[0]), B.get(PREF_CAD + reales[-1]), B.get(PREF_POLO + h)
+    if base is None or ult is None or po is None:
+        return
+    eje = base.tail_local - base.head_local
+    n = (ult.tail_local - base.head_local).cross(po.head_local - base.head_local)
+    hacia = n.cross(eje)
+    x = base.matrix_local.col[0].xyz
+    if eje.length < 1e-6 or hacia.length < 1e-6 or x.length < 1e-6:
+        return
+    a = x.angle(hacia)
+    if x.cross(hacia).dot(eje) > 0:
+        a = -a
+    k.pole_angle = a
     bpy.context.view_layer.update()
 
 
@@ -457,7 +455,7 @@ def poner(ob, items):
                 _esconder(ob, PREF_CAD + r)
                 _esconder(ob, PREF_BLQ + r)
             if k.type == "IK" and PREF_POLO + h in pbs:
-                _rodilla_enfrente(ob, k, it["obj"], reales, frente)
+                _polo_descanso(ob, k, reales, h)
             if t == "placa":
                 cr = pbs[h].constraints.new("COPY_ROTATION")
                 cr.name = RESTR + " gira"
