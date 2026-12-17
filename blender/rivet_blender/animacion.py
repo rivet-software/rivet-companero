@@ -2201,6 +2201,11 @@ def recibir(d):
                 import traceback
                 traceback.print_exc()
                 print("rivet: comportamientos", e)
+        if d.get("rig"):
+            # el rig del taller: su descanso es el que rivet tiene ahorita (no el de cuando se armó)
+            c1s = c1_guardados(ob)
+            c1s.update({h["n"]: h["c1"] for h in a["huesos"] if h.get("c1")})
+            ob["rivet_c1"] = json.dumps(c1s)
         res["claves"] += claves_huesos(ob, a)
         asegurar_curvas(ob)
         if a.get("raiz"):
@@ -2883,6 +2888,11 @@ def ver_pose(d):
         if ob is None:
             continue
         c1g = c1_guardados(ob)
+        if c1n and str(bpy.context.scene.get("rivet_toma_vivo") or "").startswith("rig · "):
+            # el rig del taller de rivet: este Armature es ese rig, y su descanso es el de rivet de ahorita (si moviste
+            # un hueso aquí y rivet ya lo tomó, el guardado era el de antes y la pose llegaba torcida)
+            c1g.update(c1n)
+            ob["rivet_c1"] = json.dumps(c1g)
         E = ejes(ob)
         for n, v in huesos.items():
             pb = ob.pose.bones.get(n)
