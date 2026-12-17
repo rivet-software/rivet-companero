@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 26, 1),
+    "version": (1, 26, 2),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -1141,7 +1141,8 @@ class RIVET_PT_hueso(bpy.types.Panel):
     bl_idname = "RIVET_PT_hueso"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "rivet hueso"
+    bl_category = "rivet rigs"
+    bl_order = 1
 
     @classmethod
     def poll(cls, context):
@@ -1347,11 +1348,10 @@ def _filas(L, nombres, buscar, de, icono):
 class RIVET_PT_rigs(bpy.types.Panel):
     bl_label = "Rigs"
     bl_idname = "RIVET_PT_rigs"
-    bl_parent_id = "RIVET_PT_panel"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
-    bl_category = "rivet"
-    bl_options = {"DEFAULT_CLOSED"}
+    bl_category = "rivet rigs"
+    bl_order = 0
 
     def draw(self, context):
         L = self.layout
