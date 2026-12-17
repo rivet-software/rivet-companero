@@ -9,7 +9,11 @@
 #   · curva  {pts, n, res, parejo, fija, ajustar}: Spline IK; pts en el mundo de Roblox (en descanso), cada uno con
 #     el hueso del que cuelga (h, con un Hook) o de la raíz;
 #   · lugar  {de, ejes, inv, suma, mundo, k}: copia la posición de `de` (Copy Location);
-#   · formula {de, cantidad, eje, expr}: gira `hueso` según una fórmula de cuánto se movió `de` (un driver).
+#   · formula {de, cantidad, eje, expr}: gira `hueso` según una fórmula de cuánto se movió `de` (un driver);
+#   · ik {…, polo}: el hueso polo (Pole Target) dice hacia dónde se dobla la cadena;
+#   · hijo {de, w}: se mueve con `de` (Child Of, con su inverso en descanso);
+#   · piso {de | y, alto, w}: la cabeza no baja de la cabeza de `de` (Floor) o de la altura y (Limit Location);
+#   · distancia {de, r, modo, w}: la cabeza dentro / fuera / en el borde de una esfera en `de` (Limit Distance).
 # Lo que hiciste tú en Blender rivet también lo manda: en otro .blend (el de una toma, el del taller) no existe y
 # aquí se arma igual, como de rivet. En su .blend de siempre ya está tuyo y no se le pone otro encima.
 # Como el IK de las piernas (animacion.poner_ik_r15): la cadena que se dobla es una cadena escondida con sus huesos
@@ -137,12 +141,12 @@ def _polo(eb, reales, cola, frente, papa, h):
     return po.name
 
 
-def _polo_descanso(ob, k, reales, h):
+def _polo_descanso(ob, k, reales, h, polo=None):
     """El ángulo del polo con el que, en descanso, la cadena queda tal cual (sin girar sobre sí misma): la rodilla
     va del mismo lado que en descanso respecto al polo, como en rivet. Antes se buscaba probando el ángulo con la
     rodilla más al frente; con la pierna casi recta eso no da un ángulo exacto y la pierna quedaba un poco chueca."""
     B = ob.data.bones
-    base, ult, po = B.get(PREF_CAD + reales[0]), B.get(PREF_CAD + reales[-1]), B.get(PREF_POLO + h)
+    base, ult, po = B.get(PREF_CAD + reales[0]), B.get(PREF_CAD + reales[-1]), B.get(polo or (PREF_POLO + h))
     if base is None or ult is None or po is None:
         return
     eje = base.tail_local - base.head_local
@@ -195,7 +199,8 @@ def _esconder(ob, n):
 
 _TIPOS_B = {"mov": ("LIMIT_ROTATION",), "copiar": ("COPY_ROTATION", "TRANSFORM"), "ik": ("IK",), "placa": ("IK",),
             "mirar": ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK", "STRETCH_TO"), "lugar": ("COPY_LOCATION",),
-            "curva": ("SPLINE_IK",)}
+            "curva": ("SPLINE_IK",), "hijo": ("CHILD_OF",), "piso": ("FLOOR", "LIMIT_LOCATION"),
+            "distancia": ("LIMIT_DISTANCE",)}
 
 
 def _ya_tuyo(ob, it):
@@ -421,7 +426,7 @@ def poner(ob, items):
             if not reales:
                 continue
             ult = _hacer_cadena(eb, reales, a_arm(it["punta"]), frente)
-            if t == "ik" and len(reales) == 2:
+            if t == "ik" and len(reales) == 2 and not (isinstance(it.get("polo"), str) and it["polo"] in eb and it["polo"] != h):
                 hechos.append(_polo(eb, reales, a_arm(it["punta"]), frente, eb[obj], h))
             hechos += [PREF_CAD + r for r in reales] + [PREF_BLQ + r for r in reales]
             plan.append((it, reales, ult))
@@ -461,7 +466,12 @@ def poner(ob, items):
                 k.use_stretch = False
                 for r in reales:
                     pbs[PREF_CAD + r].ik_stretch = 0
-                if PREF_POLO + h in pbs:
+                polo = it.get("polo") if t == "ik" else None
+                if isinstance(polo, str) and polo in pbs and polo != h:
+                    # el polo que eligió el usuario (un hueso suyo)
+                    k.pole_target = ob
+                    k.pole_subtarget = polo
+                elif PREF_POLO + h in pbs:
                     k.pole_target = ob
                     k.pole_subtarget = PREF_POLO + h
                     _esconder(ob, PREF_POLO + h)
@@ -476,7 +486,11 @@ def poner(ob, items):
                 ct.subtarget = PREF_BLQ + r
                 _esconder(ob, PREF_CAD + r)
                 _esconder(ob, PREF_BLQ + r)
-            if k.type == "IK" and PREF_POLO + h in pbs:
+            if k.type == "IK" and k.pole_subtarget and k.pole_subtarget != PREF_POLO + h:
+                if len(reales) == 2:
+                    _doblar_poquito(ob, reales, frente)
+                _polo_descanso(ob, k, reales, h, k.pole_subtarget)
+            elif k.type == "IK" and PREF_POLO + h in pbs:
                 _doblar_poquito(ob, reales, frente)
                 _polo_descanso(ob, k, reales, h)
             if t == "placa":
@@ -587,6 +601,57 @@ def poner(ob, items):
                     setattr(k, "use_" + b, e in usa)
                     setattr(k, "invert_" + b, e in inv)
             k.influence = max(0.0, min(1.0, float(it.get("k") or 1.0) * w))
+        elif t == "hijo":
+            de = it.get("de")
+            if de not in pbs or de == h:
+                continue
+            k = pbs[h].constraints.new("CHILD_OF")
+            k.name = RESTR + " agarrado"
+            k.target = ob
+            k.subtarget = de
+            # «Set Inverse» en descanso, como lo hace Blender: lo que `de` se mueve desde su descanso se le pone encima
+            # (como rivet). El Armature está donde la raíz en descanso; se rehace cada vez que rivet lo manda
+            k.owner_space = "WORLD"
+            k.target_space = "WORLD"
+            k.inverse_matrix = (ob.matrix_world @ ob.data.bones[de].matrix_local).inverted()
+            k.influence = w
+        elif t == "piso":
+            de = it.get("de")
+            alto = float(it.get("alto") or 0.0)
+            if isinstance(de, str) and de in pbs and de != h:
+                k = pbs[h].constraints.new("FLOOR")
+                k.target = ob
+                k.subtarget = de
+                k.floor_location = "FLOOR_Z"
+                k.offset = alto
+                k.use_rotation = False
+            elif isinstance(it.get("y"), (int, float)):
+                # sin pieza: una altura fija en el espacio del Armature (la raíz en descanso, como rivet)
+                k = pbs[h].constraints.new("LIMIT_LOCATION")
+                k.use_min_z = True
+                k.min_z = float(it["y"]) + alto
+                k.use_transform_limit = False
+            else:
+                continue
+            for a in ("owner_space", "target_space"):
+                try:
+                    setattr(k, a, "POSE")
+                except (AttributeError, TypeError):
+                    pass
+            k.name = RESTR + " piso"
+            k.influence = w
+        elif t == "distancia":
+            de = it.get("de")
+            if de not in pbs or de == h:
+                continue
+            k = pbs[h].constraints.new("LIMIT_DISTANCE")
+            k.name = RESTR + " distancia"
+            k.target = ob
+            k.subtarget = de
+            k.distance = max(0.0, float(it.get("r") or 0.0))
+            k.limit_mode = {"fuera": "LIMITDIST_OUTSIDE", "borde": "LIMITDIST_ONSURFACE"}.get(it.get("modo"), "LIMITDIST_INSIDE")
+            k.use_transform_limit = False
+            k.influence = w
         elif t == "curva":
             co = _hacer_curva(ob, it, a_arm)
             if co is None:

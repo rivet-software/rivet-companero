@@ -190,6 +190,12 @@ def _restriccion(pb, c):
             orden = pb.rotation_mode if pb.rotation_mode in ("XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX") else "XYZ"
         d["orden"] = orden_rivet(E, pb.name, orden)
         d["espacio"] = [getattr(c, "owner_space", "")]
+    elif c.type == "FLOOR":
+        d["offset"] = round(c.offset, 5)
+        d["piso_eje"] = c.floor_location
+    elif c.type == "LIMIT_DISTANCE":
+        d["distancia"] = round(c.distance, 5)
+        d["modo"] = c.limit_mode
     elif c.type == "STRETCH_TO":
         d["cabeza_cola"] = round(getattr(c, "head_tail", 0.0), 4)
     elif c.type in ("DAMPED_TRACK", "TRACK_TO", "LOCKED_TRACK"):
