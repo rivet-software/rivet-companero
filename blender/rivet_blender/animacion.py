@@ -568,6 +568,10 @@ def armar(a, col, fuente=False):
         poner_formas(ob)
     except Exception as e:  # noqa: BLE001 — si algo falla, se queda con los palitos de siempre
         print("rivet: formas", e)
+    try:
+        poner_vis(ob, a)
+    except Exception as e:  # noqa: BLE001
+        print("rivet: forma, color y grupo", e)
     return ob  # el IK lo pone recibir (también a los rigs que ya estaban)
 
 
@@ -713,8 +717,103 @@ def poner_formas(ob):
             pass
         hechas += 1
     ob.data.show_names = False
+    # (lo que rivet le puso a cada control se vuelve a poner encima: poner_vis)
+    for b in ob.data.bones:
+        if "rivet_vis" in b:
+            del b["rivet_vis"]
     ob["rivet_formas"] = 6  # sube este número si cambian las formas: los rigs viejos se ponen al día
     return hechas
+
+
+def _color_hueso(pb, col):
+    """Color del control: el que le pusiste en rivet o, si no, el de su lado (como siempre)."""
+    try:
+        if isinstance(col, list) and len(col) == 3:
+            pb.color.palette = "CUSTOM"
+            pb.color.custom.normal = col
+            pb.color.custom.select = [min(1.0, x * 1.3 + 0.1) for x in col]
+            pb.color.custom.active = [min(1.0, x * 1.5 + 0.2) for x in col]
+        else:
+            pb.color.palette = _lado(pb.name)
+    except AttributeError:
+        pass
+
+
+def poner_vis(ob, a):
+    """Cómo se ve cada control según el taller de rivet: su forma (Custom Shape, con lo que le ajustaste), su
+    color y su grupo (Bone Collections). Solo rehace lo que cambió, para no pisar lo que hagas aquí sin razón."""
+    arm = ob.data
+    try:
+        r0 = de_roblox(json.loads(ob["rivet_raiz0"])) if ob.get("rivet_raiz0") else ob.matrix_world.copy()
+    except (ValueError, KeyError):
+        r0 = ob.matrix_world.copy()
+    volver = False
+    for h in a.get("huesos", []):
+        pb = ob.pose.bones.get(h["n"])
+        if pb is None:
+            continue
+        vis = h.get("vis") or {}
+        clave = json.dumps(vis, sort_keys=True)
+        if pb.bone.get("rivet_vis", "") == clave:
+            continue
+        antes = pb.bone.get("rivet_vis", "")
+        pb.bone["rivet_vis"] = clave
+        if vis.get("f"):
+            nm = "rivet forma · %s · %s" % (ob.name, pb.name)
+            m = (r0 @ pb.bone.matrix_local).inverted()
+            if vis.get("v"):
+                vs = [tuple(m @ (K @ Vector(v))) for v in vis["v"]]
+                aristas = [tuple(x) for x in vis.get("a", [])]
+            else:
+                # el cubito de rivet: uno chiquito en la articulación
+                c = Vector((0, 0, 0))
+                vs = _caja_verts((c.x, c.y, c.z), (0.12, 0.12, 0.12))
+                aristas = list(_ARISTAS)
+            me = bpy.data.meshes.get(nm) or bpy.data.meshes.new(nm)
+            me.clear_geometry()
+            me.from_pydata(vs, aristas, [])
+            me.update()
+            fo = bpy.data.objects.get(nm) or bpy.data.objects.new(nm, me)
+            fo.data = me
+            pb.custom_shape = fo
+            pb.use_custom_shape_bone_size = False
+            try:
+                pb.custom_shape_wire_width = 2.0
+            except AttributeError:
+                pass
+        elif antes and json.loads(antes).get("f"):
+            volver = True  # regresó a la forma de siempre
+            pb.custom_shape = None
+        _color_hueso(pb, vis.get("c"))
+        # su grupo: una Bone Collection de rivet (las tuyas no se tocan)
+        try:
+            for bc in list(pb.bone.collections):
+                if bc.get("rivet_grupo") and bc.name != vis.get("g"):
+                    bc.unassign(pb.bone)
+            if vis.get("g"):
+                bc = arm.collections_all.get(vis["g"]) or arm.collections.new(vis["g"])
+                bc["rivet_grupo"] = 1
+                bc.assign(pb.bone)
+        except AttributeError:
+            pass
+    if volver:
+        poner_formas(ob)
+        return poner_vis(ob, a)
+    # grupos escondidos o no; los de rivet que ya no existen se quitan
+    try:
+        nombres = {}
+        for g in a.get("grupos") or []:
+            if isinstance(g, dict) and g.get("n"):
+                nombres[g["n"]] = bool(g.get("oculto"))
+        for bc in list(arm.collections_all):
+            if not bc.get("rivet_grupo"):
+                continue
+            if bc.name in nombres:
+                bc.is_visible = not nombres[bc.name]
+            elif len(bc.bones) == 0:
+                arm.collections.remove(bc)
+    except AttributeError:
+        pass
 
 
 def c1_guardados(ob):
@@ -2271,6 +2370,11 @@ def recibir(d):
                                 poner_guia(o)
                 except Exception as e:  # noqa: BLE001
                     print("rivet: formas", e)
+            if d.get("rig") or any(h.get("vis") for h in a["huesos"]) or a.get("grupos") is not None:
+                try:
+                    poner_vis(ob, a)
+                except Exception as e:  # noqa: BLE001
+                    print("rivet: forma, color y grupo", e)
         # las patas con IK que dice rivet (R15 y rigs propios): si cambian, el IK se rehace
         pj = json.dumps(a.get("patas") or [], sort_keys=True)
         if a.get("patas") is not None and ob.get("rivet_patas", "[]") != pj:
