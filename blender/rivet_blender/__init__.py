@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 26, 2),
+    "version": (1, 27, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -224,6 +224,31 @@ def _traer(args, cuerpo):
 def _rig(args, cuerpo):
     r = servidor.en_blender(rig.exportar, args.get("armadura") or None, args.get("actor") or None, args.get("propio") == "1")
     servidor.anotar(T("rivet trajo el rig {}", r.get("nombre", "")))
+    return r
+
+
+@servidor.ruta("/malla")
+def _malla(args, cuerpo):
+    r = servidor.en_blender(rig.malla_real, args.get("armadura") or None)
+    servidor.anotar(T("rivet trajo la malla de {}", r.get("armadura", "")))
+    return r
+
+
+@servidor.ruta("/fbx")
+def _fbx(args, cuerpo):
+    # rivet no pudo subir la malla: la saca en .fbx para el Import 3D de Studio (ahí sube Studio con tu clic)
+    def sacar():
+        arm = bpy.data.objects.get(args.get("armadura") or "")
+        carpeta = os.path.join(os.path.expanduser("~"), "Documents", "rivet", "mallas")
+        os.makedirs(carpeta, exist_ok=True)
+        r = malla.exportar(arm, os.path.join(carpeta, bpy.path.clean_name(arm.name if arm else "personaje") + "_roblox.fbx"))
+        try:
+            bpy.ops.wm.path_open(filepath=carpeta)  # te abre la carpeta para que la veas
+        except Exception:  # noqa: BLE001
+            pass
+        return r
+    r = servidor.en_blender(sacar)
+    servidor.anotar(T("malla para Studio en {}", r.get("archivo", "")))
     return r
 
 
@@ -1199,7 +1224,10 @@ def _rivet_aviso(m):
 
 
 def _rivet_rig_creado(m):
-    _rigs["aviso"] = T("«{}» ya está en tu lugar de rivet", m.get("modelo") or m.get("armadura") or "")
+    if m.get("malla"):
+        _rigs["aviso"] = T("«{}» ya está en tu lugar de rivet con su malla: dale Subir en rivet para que se quede", m.get("modelo") or m.get("armadura") or "")
+    else:
+        _rigs["aviso"] = T("«{}» ya está en tu lugar de rivet", m.get("modelo") or m.get("armadura") or "")
     _redibujar()
 
 

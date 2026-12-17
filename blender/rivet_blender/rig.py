@@ -565,3 +565,96 @@ def vigilar():
         if n not in vivos:
             del _vistas[n]
     return cambiados
+
+
+# ---------------------------------------------------------------- la malla de verdad (Blender -> rivet)
+# Cada malla que mueve este Armature, en su descanso, ya en el espacio de Roblox: puntos, triángulos (con normales por
+# esquina), color de cada triángulo (su material) y hasta 4 huesos por punto con su peso. rivet la arma con EditableMesh,
+# te la enseña pegada a tu rig y la sube a Roblox solo si le das Subir.
+MAX_TRIANGULOS = 20000  # lo más que acepta Roblox en una malla
+
+
+def _color_material(mat, ob):
+    if mat is None:
+        return list(ob.color[:3])
+    try:
+        if mat.use_nodes and mat.node_tree:
+            for n in mat.node_tree.nodes:
+                if n.type == "BSDF_PRINCIPLED":
+                    c = n.inputs["Base Color"].default_value
+                    return [c[0], c[1], c[2]]
+        return list(mat.diffuse_color[:3])
+    except Exception:  # noqa: BLE001
+        return [0.8, 0.8, 0.8]
+
+
+def malla_real(nombre=None):
+    ob = bpy.data.objects.get(nombre) if nombre else None
+    if ob is None or ob.type != "ARMATURE":
+        raise ValueError(T("Elige un Armature en Blender"))
+    W = ob.matrix_world
+    deforman = {b.name for b in ob.data.bones if b.use_deform}
+    huesos = {}
+    for b in ob.data.bones:
+        if b.name in deforman:
+            huesos[b.name] = a_roblox(W @ b.matrix_local)
+    antes = ob.data.pose_position
+    ob.data.pose_position = "REST"  # la malla en descanso (como la pone el rig)
+    salida, avisos = [], []
+    try:
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        for me_ob in bpy.data.objects:
+            if me_ob.type != "MESH" or me_ob.hide_get():
+                continue
+            usa = me_ob.parent == ob or any(m.type == "ARMATURE" and m.object == ob for m in me_ob.modifiers)
+            if not usa:
+                continue
+            ev = me_ob.evaluated_get(dg)
+            me = ev.to_mesh()
+            try:
+                me.calc_loop_triangles()
+                n_tri = len(me.loop_triangles)
+                if n_tri == 0:
+                    continue
+                if n_tri > MAX_TRIANGULOS:
+                    avisos.append(T("{}: {} triángulos (Roblox acepta hasta {}). Bájale con Decimate", me_ob.name, n_tri, MAX_TRIANGULOS))
+                    continue
+                Wm = me_ob.matrix_world
+                N3 = Wm.to_3x3().inverted_safe().transposed()
+                # a qué huesos pertenece cada punto (los grupos del objeto original: el evaluado los conserva)
+                fijo = me_ob.parent_bone if me_ob.parent == ob and me_ob.parent_type == "BONE" else None
+                nombres = {g.index: g.name for g in me_ob.vertex_groups}
+                puntos, pesos = [], []
+                for v in me.vertices:
+                    puntos += _v(Wm @ v.co)
+                    if fijo:
+                        pesos.append([[fijo, 1.0]])
+                        continue
+                    gs = sorted(((nombres.get(g.group), g.weight) for g in v.groups
+                                 if nombres.get(g.group) in deforman and g.weight > 0.001), key=lambda x: -x[1])[:4]
+                    t = sum(w for _n, w in gs)
+                    pesos.append([[n, round(w / t, 4)] for n, w in gs] if t > 0 else [])
+                # puntos sin hueso (la malla solo colgada del Armature): van con el hueso de la raíz
+                raiz = next((b.name for b in ob.data.bones if b.name in deforman and not (b.parent and b.parent.name in deforman)), None)
+                if raiz:
+                    pesos = [p if p else [[raiz, 1.0]] for p in pesos]
+                mats = [_color_material(m, me_ob) for m in me.materials] or [list(me_ob.color[:3])]
+                tris, normales, colores = [], [], []
+                for lt in me.loop_triangles:
+                    tris += list(lt.vertices)
+                    for li in lt.loops:
+                        nn = (N3 @ me.corner_normals[li].vector).normalized() if hasattr(me, "corner_normals") else (N3 @ me.loops[li].normal).normalized()
+                        normales += [round(x, 4) for x in (K @ nn)]
+                    colores.append(min(lt.material_index, len(mats) - 1))
+                salida.append({"nombre": me_ob.name, "puntos": [round(x, 5) for x in puntos], "pesos": pesos,
+                               "tris": tris, "normales": normales, "color": colores,
+                               "materiales": [[round(c, 4) for c in m] for m in mats]})
+            finally:
+                ev.to_mesh_clear()
+    finally:
+        ob.data.pose_position = antes
+        bpy.context.view_layer.update()
+    if not salida and not avisos:
+        avisos.append(T("Ese Armature no mueve ninguna malla"))
+    return {"armadura": ob.name, "huesos": huesos, "mallas": salida, "avisos": avisos}
