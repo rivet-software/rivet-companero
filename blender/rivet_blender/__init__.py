@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 30, 0),
+    "version": (1, 31, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -172,7 +172,8 @@ def _toma(args, cuerpo):
         # cada toma en su .blend: se guarda el de antes y se abre (o se crea) el de esta toma
         b = {}
         try:
-            b = blends.asegurar(cuerpo.get("lugar"), cuerpo.get("nombre"))
+            b = blends.asegurar(cuerpo.get("lugar"), cuerpo.get("nombre"), cuerpo.get("antes"), cuerpo.get("copiarDe"),
+                                cuerpo.get("rid"))
         except Exception as e:  # noqa: BLE001 — si no se pudo cambiar de archivo, la toma llega al que está abierto
             print("rivet: .blend de la toma", e)
             b = {"error": str(e)}
@@ -591,7 +592,7 @@ class RIVET_OT_abrir_toma(bpy.types.Operator):
                 self.report({"ERROR"}, T("rivet ya no está conectado"))
                 return {"CANCELLED"}
             try:
-                blends.asegurar(str(rv.get("lugar") or ""), str(rv["toma"]))
+                blends.asegurar(str(rv.get("lugar") or ""), str(rv["toma"]), *_extras_rivet(rv["toma"]))
             except Exception as e:  # noqa: BLE001
                 self.report({"ERROR"}, str(e))
                 return {"CANCELLED"}
@@ -1083,9 +1084,17 @@ def _auto_vivo():
         print("rivet: preguntar en vivo", e)
 
 
+def _extras_rivet(toma):
+    """Lo que rivet dice de su toma abierta para que su .blend la siga: (nombre de antes, copia de, código del rig)."""
+    rv = ws.estado.get("rivet") or {}
+    if str(rv.get("toma") or "") != str(toma or ""):
+        return (None, None, None)
+    return (rv.get("antes") or None, rv.get("copiarDe") or None, rv.get("rid") or None)
+
+
 def _entrar_vivo(lugar, toma):
     try:
-        blends.asegurar(lugar, toma)
+        blends.asegurar(lugar, toma, *_extras_rivet(toma))
     except Exception as e:  # noqa: BLE001
         servidor.anotar(T("no pude abrir el .blend de {}:", toma) + " " + str(e))
         return False

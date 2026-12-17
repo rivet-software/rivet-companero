@@ -80,13 +80,126 @@ def _a_salvo():
     return None
 
 
-def asegurar(lugar, toma):
-    """Que el .blend abierto sea el de esta toma. Regresa qué pasó (para avisar)."""
+# ---------------------------------------------------------------- el .blend sigue a su toma
+# Si cambias el nombre de una toma (o de un modelo con rig) en rivet, su .blend se renombra con ella; si la
+# duplicas, la copia empieza con una copia del .blend (luces, cámaras, fondo). Así nunca se queda atrás.
+def _rig_ids_ruta(lugar):
+    return os.path.join(carpeta(), tomas.limpio(lugar), "rigs", "ids.json")
+
+
+def _rig_ids(lugar):
+    try:
+        with open(_rig_ids_ruta(lugar), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _rig_id_anotar(lugar, rid, rig):
+    """rid = código fijo del modelo en rivet; rig = su nombre (sin «rig · ») o None para olvidarlo."""
+    if not rid:
+        return
+    d = _rig_ids(lugar)
+    if rig is None:
+        if d.pop(str(rid), None) is None:
+            return
+    elif d.get(str(rid)) == str(rig):
+        return
+    else:
+        d[str(rid)] = str(rig)
+    try:
+        os.makedirs(os.path.dirname(_rig_ids_ruta(lugar)), exist_ok=True)
+        with open(_rig_ids_ruta(lugar), "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    except OSError as e:
+        print("rivet: ids de rigs", e)
+
+
+def _migrar_nombre(viejo, nuevo):
+    """Lo que en este .blend se acuerda de su toma por nombre (personajes y acciones) pasa al nombre nuevo:
+    así al llegar la toma se reconoce lo que ya estaba y no se rehace."""
+    if not viejo or not nuevo or viejo == nuevo:
+        return 0
+    n = 0
+    for col in (bpy.data.objects, bpy.data.actions):
+        for x in col:
+            if x.get("rivet_toma") == viejo:
+                x["rivet_toma"] = nuevo
+                n += 1
+    return n
+
+
+def renombrar(lugar, viejo, nuevo, copiar=False):
+    """El .blend de «viejo» pasa a ser el de «nuevo» (copiar=True: se copia y el de «viejo» se queda).
+    No pisa nada: si «nuevo» ya tiene .blend, no se hace."""
+    import shutil
+    if not lugar or not viejo or not nuevo:
+        return {"movido": False}
+    a, b = ruta(lugar, viejo), ruta(lugar, nuevo)
+    if a == b or not os.path.exists(a):
+        return {"movido": False, "existia": os.path.exists(a)}
+    if os.path.exists(b):
+        return {"movido": False, "ocupado": True}
+    os.makedirs(os.path.dirname(b), exist_ok=True)
+    abierto = de_rivet() == (str(lugar), str(viejo))
+    if abierto and not copiar:
+        # está abierto: se guarda con el nombre nuevo (y el de antes se quita)
+        sc = bpy.context.scene
+        _migrar_nombre(str(viejo), str(nuevo))
+        sc["rivet_blend"] = "%s|%s" % (lugar, nuevo)
+        sc["rivet_toma_vivo"] = str(nuevo)
+        with callado():
+            bpy.ops.wm.save_as_mainfile(filepath=b)
+        try:
+            os.remove(a)
+        except OSError:
+            pass
+    else:
+        if abierto:
+            with callado():
+                bpy.ops.wm.save_mainfile()
+        (shutil.copy2 if copiar else os.replace)(a, b)
+    if not copiar and os.path.exists(a + "1"):
+        try:
+            os.replace(a + "1", b + "1")
+        except OSError:
+            pass
+    if not copiar:
+        _anotar_visto(lugar, viejo, False)
+    _anotar_visto(lugar, nuevo, True)
+    print("rivet: .blend %s «%s» → «%s»" % ("copiado" if copiar else "renombrado", viejo, nuevo))
+    return {"movido": True, "copiado": bool(copiar), "abierto": abierto, "blend": b}
+
+
+def asegurar(lugar, toma, antes=None, copiar_de=None, rid=None):
+    """Que el .blend abierto sea el de esta toma. Regresa qué pasó (para avisar).
+    antes = cómo se llamaba la toma (la renombraste en rivet): su .blend se renombra.
+    copiar_de = la toma de la que es copia (la duplicaste): empieza con una copia de su .blend.
+    rid = código fijo del modelo de un rig: si el modelo cambió de nombre, su .blend lo sigue."""
     if not lugar or not toma:
         return {}
     destino = ruta(lugar, toma)
+    if rid and es_rig(toma) and not antes:
+        viejo = _rig_ids(lugar).get(str(rid))
+        if viejo and ruta(lugar, RIG + viejo) != destino:
+            antes = RIG + viejo
+    seguido = None
+    if not os.path.exists(destino):
+        try:
+            if antes and antes != toma:
+                seguido = renombrar(lugar, antes, toma)
+            elif copiar_de and copiar_de != toma:
+                seguido = renombrar(lugar, copiar_de, toma, copiar=True)
+        except Exception as e:  # noqa: BLE001 — si no se pudo, sigue como antes (uno nuevo)
+            print("rivet: no pude pasar el .blend", e)
+    if rid and es_rig(toma):
+        _rig_id_anotar(lugar, rid, str(toma)[len(RIG):])
     if de_rivet() == (str(lugar), str(toma)):
-        return {"blend": bpy.data.filepath or destino}
+        r = {"blend": bpy.data.filepath or destino}
+        if seguido and seguido.get("movido"):
+            r["renombrado"] = True
+        return r
     copia = _a_salvo()
     if os.path.exists(destino):
         bpy.ops.wm.open_mainfile(filepath=destino)
@@ -95,6 +208,11 @@ def asegurar(lugar, toma):
         bpy.ops.wm.read_homefile(use_empty=True)
         nuevo = True
     sc = bpy.context.scene
+    # abriste el .blend con otro nombre de toma (se renombró o es copia): lo suyo pasa al nombre nuevo
+    if not nuevo:
+        x = sc.get("rivet_blend")
+        if isinstance(x, str) and "|" in x and x.split("|", 1)[1] != str(toma):
+            _migrar_nombre(x.split("|", 1)[1], str(toma))
     sc["rivet_blend"] = "%s|%s" % (lugar, toma)
     sc["rivet_lugar"] = str(lugar)
     sc["rivet_toma_vivo"] = str(toma)
@@ -106,7 +224,12 @@ def asegurar(lugar, toma):
         # ya tenía archivo y alguien lo borró a mano (no rivet): se avisa en rivet
         faltaba = _clave(lugar, toma) in _vistos()
     _anotar_visto(lugar, toma, True)
-    return {"blend": destino, "nuevo": nuevo, "copia": copia, "cambio": True, "faltaba": faltaba}
+    r = {"blend": destino, "nuevo": nuevo, "copia": copia, "cambio": True, "faltaba": faltaba}
+    if seguido and seguido.get("movido"):
+        # el .blend vino de la toma con su nombre de antes (o es copia de otra): no es trabajo nuevo de Blender
+        r["renombrado"] = not seguido.get("copiado")
+        r["copiado"] = bool(seguido.get("copiado"))
+    return r
 
 
 # ---------------------------------------------------------------- tomas que ya tuvieron .blend
@@ -169,6 +292,11 @@ def a_papelera(lugar, toma):
         except OSError:
             pass
     _anotar_visto(lugar, toma, False)
+    if es_rig(toma):
+        rig = str(toma)[len(RIG):]
+        for k, v in list(_rig_ids(lugar).items()):
+            if v == rig:
+                _rig_id_anotar(lugar, k, None)
     return {"movido": True, "existia": True, "abierto": abierto, "papelera": dest}
 
 
