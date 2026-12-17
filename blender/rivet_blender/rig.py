@@ -487,6 +487,8 @@ def exportar(nombre=None, actor=None, propio=False):
         huesos.append({
             "punta": [round(x, 5) for x in (K @ pv)],
             "n": b.name,
+            # su código fijo de rivet (si vino de rivet): así rivet sabe qué pieza es aunque lo renombres aquí
+            "id": str(b["rivet_id"]) if b.get("rivet_id") else None,
             "papa": b.parent.name if b.parent and not (propio and b.parent.name.startswith("rivet")) else None,
             "cf": a_roblox(M),
             "cabeza": _v(W @ b.head_local),

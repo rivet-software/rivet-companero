@@ -335,12 +335,112 @@ def modo_objeto():
         bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def armadura_de(nombre_actor):
-    """El Armature emparejado con un personaje de rivet (o None)."""
+def armadura_de(nombre_actor, actor_id=None):
+    """El Armature emparejado con un personaje de rivet (o None). Con su código fijo (rivet 0.707+) se encuentra
+    aunque lo hayas renombrado en rivet."""
+    if actor_id:
+        for ob in bpy.data.objects:
+            if (ob.type == "ARMATURE" and ob.get("rivet_actor_id") == str(actor_id)
+                    and not str(ob.get("rivet_actor") or "").endswith("(viejo)")):
+                return ob
     for ob in bpy.data.objects:
         if ob.type == "ARMATURE" and ob.get("rivet_actor") == nombre_actor:
             return ob
     return None
+
+
+def ids_de(ob):
+    """{nombre del hueso: su código fijo de rivet} (los que lo tienen)."""
+    if ob is None or ob.type != "ARMATURE":
+        return {}
+    return {b.name: str(b["rivet_id"]) for b in ob.data.bones if b.get("rivet_id")}
+
+
+def _remapear(v, mapa):
+    """Cambia nombres viejos de hueso por los nuevos dentro de lo que rivet guardó en el Armature (llaves de
+    diccionarios y los campos hueso/papa)."""
+    if isinstance(v, dict):
+        r = {}
+        for k, x in v.items():
+            k2 = mapa.get(k, k) if isinstance(k, str) else k
+            if k in ("hueso", "papa") and isinstance(x, str):
+                r[k2] = mapa.get(x, x)
+            else:
+                r[k2] = _remapear(x, mapa)
+        return r
+    if isinstance(v, list):
+        return [_remapear(x, mapa) for x in v]
+    return v
+
+
+def _renombrar_huesos(ob, huesos):
+    """Los huesos llevan el código fijo de su pieza de rivet. Si aquí uno se llama distinto (lo renombraste en
+    rivet, o era «Part.2» y ahora es «Part.3»), se renombra aquí: Blender cambia solo sus claves, grupos y
+    restricciones, y aquí se cambian las notas de rivet del Armature. Regresa cuántos cambió."""
+    quiere = {str(h["id"]): h["n"] for h in huesos if h.get("id")}
+    if not quiere:
+        return 0
+    por_nombre = {n: i for i, n in quiere.items()}
+    edit = ob.mode == "EDIT"
+    col = ob.data.edit_bones if edit else ob.data.bones
+    # de antes de los códigos: el que se llama igual es el mismo
+    for b in col:
+        if not b.get("rivet_id") and b.name in por_nombre and not any(
+                x.get("rivet_id") == por_nombre[b.name] for x in col):
+            b["rivet_id"] = por_nombre[b.name]
+    cambiar = [(b, quiere[str(b["rivet_id"])]) for b in col
+               if b.get("rivet_id") and str(b["rivet_id"]) in quiere and b.name != quiere[str(b["rivet_id"])]]
+    if not cambiar:
+        return 0
+    mapa = {}
+    # en dos pasos, por si dos se intercambian el nombre
+    for i, (b, n) in enumerate(cambiar):
+        mapa[b.name] = n
+        b.name = "rivet_tmp_%d" % i
+    for b, n in cambiar:
+        otro = col.get(n)
+        if otro is not None and otro != b:
+            # uno sin código (hecho aquí) tenía ese nombre: se queda, con otro nombre
+            otro.name = n + " (de Blender)"
+        b.name = n
+    for k in list(ob.keys()):
+        if not k.startswith("rivet_") or not isinstance(ob[k], str) or not ob[k][:1] in "[{":
+            continue
+        try:
+            v = json.loads(ob[k])
+        except Exception:  # noqa: BLE001
+            continue
+        ob[k] = json.dumps(_remapear(v, mapa))
+    print("rivet: renombré", len(cambiar), "huesos de", ob.name, "como en rivet:", mapa)
+    return len(cambiar)
+
+
+def reconciliar(a):
+    """Antes de recibir un personaje de rivet: si ya está aquí con otro nombre (lo renombraste en rivet) o
+    algún hueso cambió de nombre, se renombra aquí. Así nada se confunde ni se rehace por un nombre."""
+    aid = str(a["id"]) if a.get("id") else None
+    ob = armadura_de(a["nombre"], aid)
+    if ob is None:
+        return 0
+    n = 0
+    viejo = ob.get("rivet_actor")
+    if aid and viejo != a["nombre"]:
+        fu = fuente_de(viejo) if viejo else None
+        ob["rivet_actor"] = a["nombre"]
+        if ob.name == viejo:
+            ob.name = a["nombre"]
+        if fu is not None:
+            fu["rivet_fuente"] = a["nombre"]
+        print("rivet:", viejo, "ahora se llama", a["nombre"])
+        n += 1
+    if aid:
+        ob["rivet_actor_id"] = aid
+    if not r6ik.es_rig(ob):
+        n += _renombrar_huesos(ob, a.get("huesos") or [])
+    fu = fuente_de(a["nombre"])
+    if fu is not None:
+        n += _renombrar_huesos(fu, a.get("huesos") or [])
+    return n
 
 
 def poner_piezas(ob, a, col):
@@ -414,6 +514,8 @@ def armar(a, col, fuente=False):
         ob["rivet_fuente"] = a["nombre"]
     else:
         ob["rivet_actor"] = a["nombre"]
+    if a.get("id") and not fuente:
+        ob["rivet_actor_id"] = str(a["id"])
     if a.get("raiz0"):
         ob.matrix_world = de_roblox(a["raiz0"])
         ob["rivet_raiz0"] = json.dumps(a["raiz0"])
@@ -431,6 +533,8 @@ def armar(a, col, fuente=False):
     for h in a["huesos"]:
         eb = arm.edit_bones.new(h["n"])
         eb.head = (0, 0, 0)
+        if h.get("id"):
+            eb["rivet_id"] = str(h["id"])
         g = giros.get(h["n"])
         eb.tail = (0, g[1] if g else largo[h["n"]], 0)
         eb.matrix = inv @ de_roblox(h["B"]) @ (g[0] if g else Matrix.Identity(4))
@@ -2052,12 +2156,18 @@ def recibir(d):
     d["vivo"]: viene sola de rivet en vivo; reescribe la acción que ya tiene cada Armature (no hace una nueva)
     y no te saca del modo en que estás si no hace falta armar uno nuevo."""
     vivo = bool(d.get("vivo"))
+    # cada personaje y hueso con su código fijo (rivet 0.707+): lo renombrado en rivet se renombra aquí primero
+    for a in d.get("actores", []):
+        try:
+            reconciliar(a)
+        except Exception as e:  # noqa: BLE001 — si algo falla, sigue como antes (por nombre)
+            print("rivet: códigos", e)
     # (el rig R6 IK no tiene huesos con los nombres de rivet: si ya existe, no hay que armar nada. Antes esto
     # contaba como "hay que armar" y cada cosa que movías en rivet te sacaba a Object Mode)
     hay_que_armar = any(
         (r6ik.rig_de(a["nombre"]) is None)
-        and (armadura_de(a["nombre"]) is None
-             or any(h["n"] not in armadura_de(a["nombre"]).data.bones for h in a["huesos"]))
+        and (armadura_de(a["nombre"], a.get("id")) is None
+             or any(h["n"] not in armadura_de(a["nombre"], a.get("id")).data.bones for h in a["huesos"]))
         for a in d.get("actores", []))
     if not vivo or hay_que_armar:
         modo_objeto()
@@ -2084,7 +2194,7 @@ def recibir(d):
                 import traceback
                 traceback.print_exc()
                 print("rivet: rig R6", e)
-        ob = armadura_de(a["nombre"])
+        ob = armadura_de(a["nombre"], a.get("id"))
         faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
         cambio = ob is not None and not faltan and rig_cambio(ob, a, toma=not d.get("rig"))
         sin_rehacer = False
@@ -2781,7 +2891,8 @@ def traer(nombre=None, hornear=False):
     raiz = salida.pop(RAIZ, None)
     act = ob.animation_data.action
     return {"raiz": raiz,"armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
-            "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob), "placas": placas}
+            "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob), "placas": placas,
+            "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id")}
 
 
 # ---------------------------------------------------------------- en vivo: la pose y el frame de ahorita
@@ -2814,7 +2925,8 @@ def pose_ahora():
         huesos = _sin_las_tuyas(ob, lambda: {pb.name: a_roblox(a_rivet(E, pb.name, matriz_hueso(ob, pb))) for pb in ob.pose.bones
                                              if not es_control(pb.name)})
         actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)), "huesos": huesos,
-                        "c1": c1_guardados(ob), "placas": placas_r15_ahora(ob)})
+                        "c1": c1_guardados(ob), "placas": placas_r15_ahora(ob),
+                        "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id")})
     return {"frame": sc.frame_current, "fps": sc.render.fps, "actores": actores}
 
 
