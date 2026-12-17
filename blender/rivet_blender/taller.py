@@ -1,7 +1,7 @@
 # rivet · el taller de rigs en Blender: mientras el taller de rivet está en vivo, el rig se ve como allá.
 #   · una bolita en cada unión y una raya a la de su papá (el color dice qué es; ámbar = rivet no sabe qué es);
 #   · eliges un hueso y lo demás se pone transparente; das clic afuera y regresa normal;
-#   · los huesos de Blender como huesos (octaedros) o delgados (como uniones): lo eliges en Rigs › Ver como, y rivet igual.
+#   · los huesos de Blender como huesos (octaedros) o delgados (como joints): lo eliges en Rigs › Ver como, y rivet igual.
 import bpy
 import gpu
 from gpu_extras.batch import batch_for_shader
@@ -22,7 +22,7 @@ _e = {"dibujo": None, "elegido": None, "sombreado": {}}
 
 
 def ver_como():
-    """«huesos» (como Blender, octaedros) o «uniones» (bolitas y rayitas): lo eliges aquí en Rigs o en el taller de rivet."""
+    """«huesos» (como Blender, octaedros) o «joints» (bolitas y rayitas): lo eliges aquí en Rigs o en el taller de rivet."""
     try:
         v = bpy.context.preferences.addons[__package__].preferences.ver_como
     except (KeyError, AttributeError):

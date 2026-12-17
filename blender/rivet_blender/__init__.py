@@ -329,7 +329,7 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
         name="Ver como",
         description="Cómo se ven los huesos del taller (se pone igual en rivet)",
         items=(("HUESOS", "Huesos", "Cada hueso como en Blender: de donde gira a su punta"),
-               ("UNIONES", "Uniones", "Una bolita donde gira cada pieza y una rayita a la de arriba")),
+               ("UNIONES", "Joints", "Una bolita donde gira cada pieza y una rayita a la de arriba")),
         default="HUESOS", update=_ver_como_cambio)
     clave_completa: bpy.props.BoolProperty(
         name="Clave automática con los 3 ejes", default=True, update=lambda s, c: _clave_completa(),
