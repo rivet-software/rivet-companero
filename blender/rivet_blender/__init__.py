@@ -234,6 +234,24 @@ def _malla(args, cuerpo):
     return r
 
 
+def _ensenar_archivo(archivo, carpeta):
+    """Abre la carpeta con el archivo ya marcado (para arrastrarlo directo a Studio)."""
+    import subprocess
+    import sys
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", archivo])
+        elif sys.platform.startswith("win"):
+            subprocess.Popen(["explorer", "/select,", os.path.normpath(archivo)])
+        else:
+            bpy.ops.wm.path_open(filepath=carpeta)
+    except Exception:  # noqa: BLE001
+        try:
+            bpy.ops.wm.path_open(filepath=carpeta)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 @servidor.ruta("/fbx")
 def _fbx(args, cuerpo):
     # rivet no pudo subir la malla: la saca en .fbx para el Import 3D de Studio (ahí sube Studio con tu clic)
@@ -242,10 +260,7 @@ def _fbx(args, cuerpo):
         carpeta = os.path.join(os.path.expanduser("~"), "Documents", "rivet", "mallas")
         os.makedirs(carpeta, exist_ok=True)
         r = malla.exportar(arm, os.path.join(carpeta, bpy.path.clean_name(arm.name if arm else "personaje") + "_roblox.fbx"))
-        try:
-            bpy.ops.wm.path_open(filepath=carpeta)  # te abre la carpeta para que la veas
-        except Exception:  # noqa: BLE001
-            pass
+        _ensenar_archivo(r["archivo"], carpeta)
         return r
     r = servidor.en_blender(sacar)
     servidor.anotar(T("malla para Studio en {}", r.get("archivo", "")))
@@ -453,12 +468,16 @@ class RIVET_OT_exportar_malla(bpy.types.Operator):
     filter_glob: bpy.props.StringProperty(default="*.fbx", options={"HIDDEN"})
 
     def invoke(self, context, event):
+        # sin ventana de elegir: va siempre a Documentos/rivet/mallas y te abre la carpeta con el archivo marcado
         arm = malla.armadura(context)
         nombre = bpy.path.clean_name(arm.name if arm else "personaje")
-        carpeta = os.path.dirname(bpy.data.filepath) if bpy.data.filepath else os.path.expanduser("~")
+        carpeta = os.path.join(os.path.expanduser("~"), "Documents", "rivet", "mallas")
+        os.makedirs(carpeta, exist_ok=True)
         self.filepath = os.path.join(carpeta, nombre + "_roblox.fbx")
-        context.window_manager.fileselect_add(self)
-        return {"RUNNING_MODAL"}
+        res = self.execute(context)
+        if "FINISHED" in res:
+            _ensenar_archivo(self.filepath, carpeta)
+        return res
 
     def execute(self, context):
         try:
@@ -1311,19 +1330,42 @@ class RIVET_OT_abrir_rig(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _arm_elegido(context):
+    # el Armature que elegiste, o el de la malla que elegiste
+    ob = context.active_object
+    if ob is None:
+        return None
+    if ob.type == "ARMATURE":
+        return ob
+    if ob.type == "MESH":
+        for m in ob.modifiers:
+            if m.type == "ARMATURE" and m.object:
+                return m.object
+        if ob.parent and ob.parent.type == "ARMATURE":
+            return ob.parent
+    return None
+
+
 class RIVET_OT_rig_nuevo(bpy.types.Operator):
     bl_idname = "rivet.rig_nuevo"
     bl_label = "Mandar a rivet como rig nuevo"
     bl_description = ("Arma en tu lugar de Roblox Studio el Armature elegido (huesos, controles y restricciones). "
                       "Queda en rivet › Rigs › Editar un rig, y lo que le cambies aquí se pone al día allá")
 
+    copia: bpy.props.BoolProperty(default=False, options={"HIDDEN", "SKIP_SAVE"})
+
     @classmethod
     def poll(cls, context):
-        ob = context.active_object
-        return ws.conectado() and ob is not None and ob.type == "ARMATURE" and not ob.get("rivet_actor")
+        return ws.conectado() and _arm_elegido(context) is not None
 
     def execute(self, context):
-        ob = context.active_object
+        ob = _arm_elegido(context)
+        if ob.get("rivet_actor"):
+            if not self.copia:
+                return {"CANCELLED"}
+            for k in list(ob.keys()):  # copia nueva: se olvida del rig que ya estaba en rivet
+                if k.startswith("rivet"):
+                    del ob[k]
         try:
             r = rig.exportar(ob.name)
         except Exception as e:  # noqa: BLE001
@@ -1337,6 +1379,26 @@ class RIVET_OT_rig_nuevo(bpy.types.Operator):
             return {"CANCELLED"}
         _rigs["aviso"] = T("Armando «{}» en rivet…", ob.name)
         self.report({"INFO"}, _rigs["aviso"])
+        return {"FINISHED"}
+
+
+class RIVET_OT_malla_actualizar(bpy.types.Operator):
+    bl_idname = "rivet.malla_actualizar"
+    bl_label = "Actualizar malla en rivet"
+    bl_description = ("Cambiaste la malla de este modelo: rivet pone la nueva en el mismo rig (sin copias). "
+                      "Tus tomas y claves no se tocan; luego te guía para subirla a Roblox")
+
+    @classmethod
+    def poll(cls, context):
+        ob = _arm_elegido(context)
+        return ws.conectado() and ob is not None and bool(ob.get("rivet_actor"))
+
+    def execute(self, context):
+        ob = _arm_elegido(context)
+        if not ws.enviar({"tipo": "mallaNueva", "armadura": ob.name}):
+            self.report({"ERROR"}, T("rivet no está conectado"))
+            return {"CANCELLED"}
+        self.report({"INFO"}, T("Mandando la malla nueva de «{}» a rivet…", ob.name))
         return {"FINISHED"}
 
 
@@ -1388,13 +1450,16 @@ class RIVET_PT_rigs(bpy.types.Panel):
             rv = ws.estado.get("rivet") or {}
             if rv.get("rig") and rv.get("toma"):
                 L.label(text=T("En el taller de rivet: {}", str(rv["toma"])[len(blends.RIG):]), icon="TOOL_SETTINGS")
-            ob = context.active_object
-            if ob is not None and ob.type == "ARMATURE" and ob.get("rivet_actor"):
+            ob = _arm_elegido(context)
+            if ob is not None and ob.get("rivet_actor"):
                 L.label(text=T("«{}» ya está en rivet", ob.name), icon="LINKED")
-            elif ob is not None and ob.type == "ARMATURE":
-                L.operator("rivet.rig_nuevo", icon="EXPORT")
+                L.label(text=T("Huesos y controles se ponen al día solos"))
+                L.operator("rivet.malla_actualizar", icon="FILE_REFRESH")
+                L.operator("rivet.rig_nuevo", text=T("Mandar otra copia a rivet"), icon="DUPLICATE").copia = True
+            elif ob is not None:
+                L.operator("rivet.rig_nuevo", text=T("Mandar «{}» a rivet", ob.name), icon="EXPORT")
             else:
-                L.label(text=T("Para mandar tu rig a rivet, elige su Armature"), icon="INFO")
+                L.label(text=T("Para mandar tu modelo a rivet, elígelo en la escena"), icon="INFO")
             fila = L.row(align=True)
             fila.prop(wm, "rivet_rigs_buscar", text="", icon="VIEWZOOM")
             fila.operator("rivet.rigs_lista", text="", icon="FILE_REFRESH")
@@ -1429,11 +1494,24 @@ class RIVET_PT_rigs(bpy.types.Panel):
                     op = fila.operator("rivet.abrir_rig_blend", icon="FILE_FOLDER")
                     op.lugar, op.rig = lugar, n
         L.separator()
-        L.operator("rivet.exportar_rig", icon="CHECKMARK")
-        L.operator("rivet.exportar_malla", icon="EXPORT")
+        # siempre dice con qué personaje trabajan los botones de abajo (si hay varios, el que elijas)
+        caja = L.box()
+        arm = malla.armadura(context)
+        if arm is None:
+            caja.label(text=T("Elige tu personaje en la escena (su Armature o su malla)"), icon="INFO")
+            return
+        ms = malla.mallas_de(arm)
+        caja.label(text=T("Personaje: {}", arm.name), icon="OUTLINER_OB_ARMATURE")
+        if ms:
+            caja.label(text=T("Malla: {}", ", ".join(m.name for m in ms[:3]) + ("…" if len(ms) > 3 else "")), icon="MESH_DATA")
+        else:
+            caja.label(text=T("No tiene malla pegada"), icon="ERROR")
+        caja.operator("rivet.exportar_rig", icon="CHECKMARK")
+        if ms:
+            caja.operator("rivet.exportar_malla", text=T("Sacar archivo para Studio"), icon="EXPORT")
 
 
-CLASES = CLASES + (RIVET_OT_rigs_lista, RIVET_OT_abrir_rig, RIVET_OT_rig_nuevo, RIVET_OT_abrir_rig_blend, RIVET_PT_rigs)
+CLASES = CLASES + (RIVET_OT_rigs_lista, RIVET_OT_abrir_rig, RIVET_OT_rig_nuevo, RIVET_OT_malla_actualizar, RIVET_OT_abrir_rig_blend, RIVET_PT_rigs)
 
 
 def _redibujar():
