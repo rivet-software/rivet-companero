@@ -2825,8 +2825,12 @@ _LAS_HACE_RIVET = {"COPY_ROTATION", "IK", "DAMPED_TRACK", "TRACK_TO", "LOCKED_TR
 
 
 def _sin_las_tuyas(ob, leer):
+    # también las que armó aquí rivet con sus comportamientos ("rivet comp …", menos los límites): rivet las vuelve
+    # a poner allá. Si no, la pose de Blender ya traía el «Mirar» puesto y rivet la tomaba como si la hubieras
+    # girado tú (y su descanso se iba chueco)
     ks = [c for pb in ob.pose.bones for c in pb.constraints
-          if c.type in _LAS_HACE_RIVET and not c.name.startswith("rivet") and not c.mute]
+          if not c.mute and ((c.type in _LAS_HACE_RIVET and not c.name.startswith("rivet"))
+                             or (c.name.startswith("rivet comp") and c.type != "LIMIT_ROTATION"))]
     if not ks:
         return leer()
     for c in ks:
