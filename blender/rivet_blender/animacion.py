@@ -383,10 +383,11 @@ def _renombrar_huesos(ob, huesos):
     por_nombre = {n: i for i, n in quiere.items()}
     edit = ob.mode == "EDIT"
     col = ob.data.edit_bones if edit else ob.data.bones
-    # de antes de los códigos: el que se llama igual es el mismo
+    # de antes de los códigos (o con uno que rivet ya no tiene, p. ej. una copia de trabajo que no guardaste): el
+    # que se llama igual es el mismo
     for b in col:
-        if not b.get("rivet_id") and b.name in por_nombre and not any(
-                x.get("rivet_id") == por_nombre[b.name] for x in col):
+        if (b.name in por_nombre and str(b.get("rivet_id") or "") not in quiere
+                and not any(x.get("rivet_id") == por_nombre[b.name] for x in col)):
             b["rivet_id"] = por_nombre[b.name]
     cambiar = [(b, quiere[str(b["rivet_id"])]) for b in col
                if b.get("rivet_id") and str(b["rivet_id"]) in quiere and b.name != quiere[str(b["rivet_id"])]]
