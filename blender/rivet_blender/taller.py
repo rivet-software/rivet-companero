@@ -1,7 +1,7 @@
 # rivet · el taller de rigs en Blender: mientras el taller de rivet está en vivo, el rig se ve como allá.
 #   · una bolita en cada unión y una raya a la de su papá (el color dice qué es; ámbar = rivet no sabe qué es);
 #   · eliges un hueso y lo demás se pone transparente; das clic afuera y regresa normal;
-#   · los huesos de Blender, delgados (sin las bandas de los controles), para que no estorben.
+#   · los huesos de Blender como huesos (octaedros) o delgados (como uniones): lo eliges en Rigs › Ver como, y rivet igual.
 import bpy
 import gpu
 from gpu_extras.batch import batch_for_shader
@@ -19,6 +19,15 @@ BLANCO = (1.0, 1.0, 1.0, 1.0)
 TRANSPARENTE = 0.3
 
 _e = {"dibujo": None, "elegido": None, "sombreado": {}}
+
+
+def ver_como():
+    """«huesos» (como Blender, octaedros) o «uniones» (bolitas y rayitas): lo eliges aquí en Rigs o en el taller de rivet."""
+    try:
+        v = bpy.context.preferences.addons[__package__].preferences.ver_como
+    except (KeyError, AttributeError):
+        v = "HUESOS"
+    return "uniones" if v == "UNIONES" else "huesos"
 
 
 def _en_taller():
@@ -91,7 +100,9 @@ def _dibujar():
                 P[n] = (x.x, x.y)
         act = _activo(ob) if _e["elegido"] else None
         gpu.state.blend_set("ALPHA")
-        lineas = [v for n, (q, p) in U.items() if n in P and p in P for v in (P[p], P[n])]
+        como_h = ver_como() == "huesos"
+        # con huesos: Blender dibuja los huesos; aquí solo la bolita de color de cada unión (qué es)
+        lineas = [] if como_h else [v for n, (q, p) in U.items() if n in P and p in P for v in (P[p], P[n])]
         if lineas:
             sh = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
             sh.uniform_float("viewportSize", (reg.width, reg.height))
@@ -101,7 +112,7 @@ def _dibujar():
         sh = gpu.shader.from_builtin("UNIFORM_COLOR")
         por, borde = {}, []
         for n, c2 in P.items():
-            r = 8 if n == act else 5.5
+            r = (8 if n == act else 5.5) * (0.6 if como_h else 1.0)
             borde += _circulo(c2, r + 1.5)
             c = BLANCO if n == act else COLOR.get(_tipo(ob, n), AMBAR)
             por.setdefault(c, []).extend(_circulo(c2, r))
@@ -117,12 +128,14 @@ def _dibujar():
 
 def _vista(ob):
     """Una vez por rig: los huesos delgados y encima de todo (se agarran fácil), sin bandas ni ayudantes."""
+    forma = "OCTAHEDRAL" if ver_como() == "huesos" else "STICK"
+    if ob.data.display_type != forma:
+        ob.data.display_type = forma
     if ob.get("rivet_vista_taller") == 2:
         return
     from .animacion import _esconder
     arm = ob.data
     arm.show_bone_custom_shapes = False
-    arm.display_type = "STICK"
     ob.show_in_front = True
     for b in arm.bones:
         _esconder(ob, b.name, b.name.startswith("rivet"))

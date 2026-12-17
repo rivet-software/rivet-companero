@@ -25,7 +25,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 27, 0),
+    "version": (1, 28, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -280,6 +280,19 @@ def _camara_cambio(self, _context):
     ws.enviar({"tipo": "camara", "rivet": r, "blender": b})
 
 
+_ver = {"desde_rivet": False}
+
+
+def _ver_como_cambio(self, _context):
+    # elegiste aquí cómo se ven los huesos del taller: rivet lo pone igual en su taller
+    if not _ver["desde_rivet"]:
+        ws.enviar({"tipo": "verComo", "como": "uniones" if self.ver_como == "UNIONES" else "huesos"})
+    try:
+        _redibujar()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _idioma_cambio(_self, _context):
     # elegiste otro idioma: los botones y ayudas se vuelven a armar en ese idioma (fuera de este momento, con un temporizador)
     idioma.olvidar()
@@ -312,6 +325,12 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
                ("AMBOS", "rivet y Blender", "Los dos miran por la cámara"),
                ("NINGUNA", "Ninguna", "Los dos se quedan con tu vista")),
         default="RIVET", update=_camara_cambio)
+    ver_como: bpy.props.EnumProperty(
+        name="Ver como",
+        description="Cómo se ven los huesos del taller (se pone igual en rivet)",
+        items=(("HUESOS", "Huesos", "Cada hueso como en Blender: de donde gira a su punta"),
+               ("UNIONES", "Uniones", "Una bolita donde gira cada pieza y una rayita a la de arriba")),
+        default="HUESOS", update=_ver_como_cambio)
     clave_completa: bpy.props.BoolProperty(
         name="Clave automática con los 3 ejes", default=True, update=lambda s, c: _clave_completa(),
         description=("Apaga \"Only Insert Needed\" de la clave automática de Blender: si no, una clave guarda solo los ejes "
@@ -325,6 +344,7 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
         L.prop(self, "rig_r6", text=T("Rig R6"))
         L.prop(self, "vivo_auto", text=T("Ofrecer en vivo al conectar"))
         L.prop(self, "camara_en", text=T("Cámara al reproducir"))
+        L.prop(self, "ver_como", text=T("Ver como"))
         L.prop(self, "clave_completa", text=T("Clave automática con los 3 ejes"))
         r = r6ik.ruta_rig()
         L.label(text=T("Se usa: {}", r) if r else T("No encontré R6IKFIX.blend: los R6 llegan con el rig de rivet"),
@@ -851,6 +871,23 @@ def _camara_de_rivet():
     finally:
         _cam["desde_rivet"] = False
     _redibujar()
+
+
+def _ver_como_de_rivet():
+    """rivet contó cómo se ven los huesos en su taller: aquí se ven igual."""
+    rv = ws.estado.get("rivet") or {}
+    v = rv.get("verComo")
+    if v not in ("huesos", "uniones"):
+        return
+    clave = "UNIONES" if v == "uniones" else "HUESOS"
+    p = _prefs()
+    if p is None or p.ver_como == clave:
+        return
+    _ver["desde_rivet"] = True
+    try:
+        p.ver_como = clave
+    finally:
+        _ver["desde_rivet"] = False
 
 
 _vista = {"si": False, "antes": []}
@@ -1446,6 +1483,11 @@ class RIVET_PT_rigs(bpy.types.Panel):
     def draw(self, context):
         L = self.layout
         wm = context.window_manager
+        p = _prefs()
+        if p is not None:
+            fila = L.row(align=True)
+            fila.label(text=T("Ver como"))
+            fila.prop(p, "ver_como", expand=True)
         if ws.conectado():
             rv = ws.estado.get("rivet") or {}
             if rv.get("rig") and rv.get("toma"):
@@ -1524,6 +1566,7 @@ def _redibujar():
 ws._al_rivet.append(_redibujar)
 ws._al_rivet.append(_auto_vivo)
 ws._al_rivet.append(_camara_de_rivet)
+ws._al_rivet.append(_ver_como_de_rivet)
 ws._al_cerrar.append(_redibujar)
 ws._al_cerrar.append(lambda: _auto.update(pedida=None))
 # rivet se volvió a conectar (recargaste el plugin, o lo cerraste y abriste): Blender vuelve a preguntar
