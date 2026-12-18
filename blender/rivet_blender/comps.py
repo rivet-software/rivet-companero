@@ -431,15 +431,17 @@ def poner(ob, items):
             hechos += [PREF_CAD + r for r in reales] + [PREF_BLQ + r for r in reales]
             plan.append((it, reales, ult))
         elif t == "formula":
-            # un hueso escondido igual que `hueso` (mismo descanso y ejes): el driver lo gira y `hueso` le suma ese giro
-            if it.get("de") not in eb or it.get("de") == h or (PREF_FORM + h) in eb:
+            # un hueso escondido igual que `hueso` (mismo descanso y ejes): el driver lo gira y `hueso` le suma ese giro.
+            # Varias conexiones en un hueso comparten su hueso escondido, cada una en su eje (como en rivet, en orden)
+            if it.get("de") not in eb or it.get("de") == h:
                 continue
-            f = eb.new(PREF_FORM + h)
-            f.head, f.tail, f.roll = eb[h].head.copy(), eb[h].tail.copy(), eb[h].roll
-            f.parent = eb[h].parent
-            f.use_deform = False
-            hechos.append(f.name)
-            plan.append((it, None, f.name))
+            if (PREF_FORM + h) not in eb:
+                f = eb.new(PREF_FORM + h)
+                f.head, f.tail, f.roll = eb[h].head.copy(), eb[h].tail.copy(), eb[h].roll
+                f.parent = eb[h].parent
+                f.use_deform = False
+                hechos.append(f.name)
+            plan.append((it, None, PREF_FORM + h))
         else:
             plan.append((it, None, None))
     bpy.ops.object.mode_set(mode="POSE")
@@ -666,8 +668,29 @@ def poner(ob, items):
             k.y_scale_mode = "FIT_CURVE" if it.get("ajustar") else "NONE"
             k.xz_scale_mode = "NONE"
             k.influence = w
+        elif t == "desl":
+            # deslizador: solo se mueve de lado, de 0 a 1 (Limit Location, en sus ejes), y no gira
+            k = pbs[h].constraints.new("LIMIT_LOCATION")
+            k.name = RESTR + " deslizador"
+            k.owner_space = "LOCAL"
+            k.use_transform_limit = True
+            for e in "XYZ":
+                b, sg = eje_b(h, EJE[e])
+                mn, mx = (0.0, 1.0) if e == "X" else (0.0, 0.0)
+                if e == "X":
+                    mn, mx = -mx, -mn
+                if sg < 0:
+                    mn, mx = -mx, -mn
+                setattr(k, "use_min_" + b, True)
+                setattr(k, "use_max_" + b, True)
+                setattr(k, "min_" + b, mn)
+                setattr(k, "max_" + b, mx)
+            pbs[h].lock_rotation = (True, True, True)
+            pbs[h].lock_rotation_w = True
         elif t == "formula" and ult in pbs:
             if not _hacer_formula(ob, it, ult, E, w):
+                continue
+            if any(c.name == RESTR + " formula" for c in pbs[h].constraints):
                 continue
             cr = pbs[h].constraints.new("COPY_ROTATION")
             cr.name = RESTR + " formula"
@@ -766,7 +789,15 @@ def _hacer_formula(ob, it, ayuda, E, w):
         print("rivet: fórmula que Blender no puede usar:", it.get("expr"))
         return False
     pb = ob.pose.bones[ayuda]
-    pb.rotation_mode = "XYZ"
+    # varias conexiones: cada una en su eje, y se aplican en el orden de rivet (la primera, primero)
+    ya = pb.get("rivet_orden") or ""
+    letra = "XYZ"[i_h]
+    if letra in ya:
+        print("rivet: dos conexiones giran el mismo eje de", h, "(solo vale la primera)")
+        return False
+    ya += letra
+    pb["rivet_orden"] = ya
+    pb.rotation_mode = ya + "".join(c for c in "XYZ" if c not in ya)
     fc = pb.driver_add("rotation_euler", i_h)
     dr = fc.driver
     dr.type = "SCRIPTED"
