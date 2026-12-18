@@ -135,6 +135,10 @@ def anotar_rivet(huella_actual):
     if str(sc.get("rivet_huella_rivet")) != h or not sc.get("rivet_sinc_cuando"):
         sc["rivet_sinc_cuando"] = time.time()
     sc["rivet_huella_rivet"] = h
+    if sc.get("rivet_cerrado"):
+        # rivet mandó o trajo la toma con el .blend todavía «cerrado»: ya son iguales. Sin esto, al entrar en vivo
+        # avisaba de cambios «hechos sin rivet» que no existían y no se juntaba nada
+        sc["rivet_huella_cierre"] = h
     animacion.anotar_huesos()
 
 
