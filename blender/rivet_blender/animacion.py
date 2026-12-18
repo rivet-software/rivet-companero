@@ -2247,6 +2247,16 @@ def giro_entre(a, b):
     return min(g, 2 * math.pi - g)
 
 
+def solo_de_rivet(ob, a):
+    """¿Este Armature lo armó rivet y no tiene huesos ni objetos que hayas agregado tú? (entonces se puede rehacer)"""
+    if not ob.get("rivet_raiz0") or not ob.get("rivet_cajas"):
+        return False
+    nombres = {h["n"] for h in a["huesos"]}
+    if any(b.name not in nombres and not b.name.startswith("rivet") and not b.get("rivet_id") for b in ob.data.bones):
+        return False
+    return all(any(str(k).startswith("rivet") for k in o.keys()) for o in ob.children_recursive)
+
+
 def quitar_armadura(ob):
     """Quita un Armature de rivet con sus piezas (para rehacerlo)."""
     modo_objeto()
@@ -2310,6 +2320,11 @@ def _recibir(d):
         ob = armadura_de(a["nombre"], a.get("id"))
         faltan = ob is not None and any(h["n"] not in ob.data.bones for h in a["huesos"])
         cambio = ob is not None and not faltan and rig_cambio(ob, a, toma=not d.get("rig"))
+        if faltan and not d.get("rig") and solo_de_rivet(ob, a):
+            # el rig tiene huesos nuevos (p. ej. le pusiste una receta): es el mismo personaje, se rehace como con
+            # cualquier otro cambio del rig (antes el viejo se quedaba encimado con el nuevo)
+            _POR_QUE["r"] = "huesos nuevos"
+            cambio = True
         sin_rehacer = False
         if cambio and vivo and d.get("rig"):
             # (el taller de rivet en vivo) cambiaste aquí el rig y rivet todavía no lo trae: no se rehace con lo de
