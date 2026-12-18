@@ -172,11 +172,27 @@ def renombrar(lugar, viejo, nuevo, copiar=False):
     return {"movido": True, "copiado": bool(copiar), "abierto": abierto, "blend": b}
 
 
-def asegurar(lugar, toma, antes=None, copiar_de=None, rid=None):
+def _a_un_lado(lugar, toma):
+    """El .blend de otra toma que se llamaba igual y ya no existe en rivet (p. ej. una «Sin título» que no guardaste): se
+    MUEVE a Documentos/rivet/blender/copias. No se borra nada, pero la toma nueva empieza limpia."""
+    p = ruta(lugar, toma)
+    c = os.path.join(carpeta(), "copias")
+    os.makedirs(c, exist_ok=True)
+    base = os.path.join(c, "%s %s" % (tomas.limpio(toma), time.strftime("%Y-%m-%d %H.%M.%S")))
+    dest, i = base + ".blend", 2
+    while os.path.exists(dest):  # (nunca encima de otra copia)
+        dest, i = "%s (%d).blend" % (base, i), i + 1
+    os.replace(p, dest)
+    _anotar_visto(lugar, toma, False)
+    return dest
+
+
+def asegurar(lugar, toma, antes=None, copiar_de=None, rid=None, nueva=None):
     """Que el .blend abierto sea el de esta toma. Regresa qué pasó (para avisar).
     antes = cómo se llamaba la toma (la renombraste en rivet): su .blend se renombra.
     copiar_de = la toma de la que es copia (la duplicaste): empieza con una copia de su .blend.
-    rid = código fijo del modelo de un rig: si el modelo cambió de nombre, su .blend lo sigue."""
+    rid = código fijo del modelo de un rig: si el modelo cambió de nombre, su .blend lo sigue.
+    nueva = código de una toma recién creada en rivet: un .blend con su nombre pero de otra toma no es el suyo."""
     if not lugar or not toma:
         return {}
     destino = ruta(lugar, toma)
@@ -195,7 +211,8 @@ def asegurar(lugar, toma, antes=None, copiar_de=None, rid=None):
             print("rivet: no pude pasar el .blend", e)
     if rid and es_rig(toma):
         _rig_id_anotar(lugar, rid, str(toma)[len(RIG):])
-    if de_rivet() == (str(lugar), str(toma)):
+    ajeno = bool(nueva) and de_rivet() == (str(lugar), str(toma)) and bpy.context.scene.get("rivet_nueva") != str(nueva)
+    if de_rivet() == (str(lugar), str(toma)) and not ajeno:
         r = {"blend": bpy.data.filepath or destino}
         if seguido and seguido.get("movido"):
             r["renombrado"] = True
@@ -204,6 +221,10 @@ def asegurar(lugar, toma, antes=None, copiar_de=None, rid=None):
     if os.path.exists(destino):
         bpy.ops.wm.open_mainfile(filepath=destino)
         nuevo = False
+        if nueva and not seguido and bpy.context.scene.get("rivet_nueva") != str(nueva):
+            _a_un_lado(lugar, toma)
+            bpy.ops.wm.read_homefile(use_empty=True)
+            nuevo = True
     else:
         bpy.ops.wm.read_homefile(use_empty=True)
         nuevo = True
@@ -216,6 +237,8 @@ def asegurar(lugar, toma, antes=None, copiar_de=None, rid=None):
     sc["rivet_blend"] = "%s|%s" % (lugar, toma)
     sc["rivet_lugar"] = str(lugar)
     sc["rivet_toma_vivo"] = str(toma)
+    if nueva:
+        sc["rivet_nueva"] = str(nueva)
     faltaba = False
     if nuevo:
         os.makedirs(os.path.dirname(destino), exist_ok=True)

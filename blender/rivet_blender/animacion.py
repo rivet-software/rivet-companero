@@ -532,7 +532,8 @@ def poner_piezas(ob, a, col):
 
 
 def _piezas(ob, a, col):
-    ob["rivet_cajas"] = json.dumps([{"n": c["n"], "hueso": c["hueso"], "cf": c["cf"], "t": c["t"]} for c in a.get("cajas", [])])
+    ob["rivet_cajas"] = json.dumps([{"n": c["n"], "hueso": c["hueso"], "cf": c["cf"], "t": c["t"],
+                                    **({"piel": 1} if c.get("gk") else {})} for c in a.get("cajas", [])])
     for c in a.get("cajas", []):
         if c.get("g"):
             cj = pieza_malla(c["n"], c["g"], c["c"])
@@ -722,8 +723,12 @@ def poner_formas(ob):
     except (ValueError, KeyError):
         r0 = ob.matrix_world.copy()
     # la caja más grande de cada hueso es su parte
+    # (una malla que se dobla no es la parte de ningún hueso: su raíz salía como un bloque que tapaba a todo el personaje)
     mejor = {}
+    suyo = ob.get("rivet_hueso_malla")
     for c in cajas:
+        if c.get("piel") or c["hueso"] == suyo:
+            continue
         v = c["t"][0] * c["t"][1] * c["t"][2]
         if c["hueso"] not in mejor or v > mejor[c["hueso"]][0]:
             mejor[c["hueso"]] = (v, c)
@@ -737,6 +742,8 @@ def poner_formas(ob):
         except AttributeError:
             pass
         if pb.name not in mejor:
+            if pb.name == suyo and pb.custom_shape is not None and pb.custom_shape.name.startswith("rivet forma · "):
+                pb.custom_shape = None
             continue
         c = mejor[pb.name][1]
         P = de_roblox(c["cf"])  # la parte en el mundo de descanso; sus ejes: X ancho, Y fondo, Z alto
@@ -799,7 +806,7 @@ def poner_formas(ob):
     for b in ob.data.bones:
         if "rivet_vis" in b:
             del b["rivet_vis"]
-    ob["rivet_formas"] = 6  # sube este número si cambian las formas: los rigs viejos se ponen al día
+    ob["rivet_formas"] = 7  # sube este número si cambian las formas: los rigs viejos se ponen al día
     return hechas
 
 
@@ -2480,7 +2487,7 @@ def _recibir(d):
                     poner_piezas(ob, a, col)
                 except Exception as e:  # noqa: BLE001
                     print("rivet: mallas", e)
-            if ob.get("rivet_formas") != 6:
+            if ob.get("rivet_formas") != 7:
                 try:
                     poner_formas(ob)
                     for o in ob.children:

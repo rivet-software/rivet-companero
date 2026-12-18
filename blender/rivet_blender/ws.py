@@ -174,7 +174,7 @@ def _atender(s, f):
                 continue
             if m.get("tipo") == "rivet":
                 estado["rivet"] = {k: m.get(k) for k in ("toma", "lugar", "lugarNombre", "sucia", "vivo", "camRivet", "camBlender", "rig", "verComo",
-                                                       "antes", "copiarDe", "rid")}
+                                                       "antes", "copiarDe", "rid", "nueva")}
                 for fn in _al_rivet:
                     _pendientes.append(fn)
             elif m.get("tipo") in _al_mensaje:

@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 36, 11),
+    "version": (1, 36, 12),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -176,7 +176,7 @@ def _toma(args, cuerpo):
         b = {}
         try:
             b = blends.asegurar(cuerpo.get("lugar"), cuerpo.get("nombre"), cuerpo.get("antes"), cuerpo.get("copiarDe"),
-                                cuerpo.get("rid"))
+                                cuerpo.get("rid"), cuerpo.get("nueva"))
         except Exception as e:  # noqa: BLE001 — si no se pudo cambiar de archivo, la toma llega al que está abierto
             print("rivet: .blend de la toma", e)
             b = {"error": str(e)}
@@ -1102,11 +1102,11 @@ def _auto_vivo():
 
 
 def _extras_rivet(toma):
-    """Lo que rivet dice de su toma abierta para que su .blend la siga: (nombre de antes, copia de, código del rig)."""
+    """Lo que rivet dice de su toma abierta para que su .blend la siga: (nombre de antes, copia de, código del rig, código si es nueva)."""
     rv = ws.estado.get("rivet") or {}
     if str(rv.get("toma") or "") != str(toma or ""):
-        return (None, None, None)
-    return (rv.get("antes") or None, rv.get("copiarDe") or None, rv.get("rid") or None)
+        return (None, None, None, None)
+    return (rv.get("antes") or None, rv.get("copiarDe") or None, rv.get("rid") or None, rv.get("nueva") or None)
 
 
 def _entrar_vivo(lugar, toma):
