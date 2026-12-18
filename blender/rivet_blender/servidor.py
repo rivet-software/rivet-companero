@@ -14,6 +14,8 @@ import time
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import bpy
+
 from .idioma import T
 
 PUERTO = 34875
@@ -36,6 +38,17 @@ def anotar(texto):
     estado["ultimo"] = time.strftime("%H:%M:%S ") + texto
 
 
+def con_ventana(fn, *args):
+    """Corre fn con una ventana activa. Al abrir otro .blend desde el temporizador, Blender se queda sin ventana hasta
+    la siguiente vuelta, y entonces no hay selected_objects ni se puede cambiar de modo (para armar los huesos)."""
+    if bpy.context.window is None:
+        ventanas = bpy.context.window_manager.windows
+        if len(ventanas):
+            with bpy.context.temp_override(window=ventanas[0]):
+                return fn(*args)
+    return fn(*args)
+
+
 def atender_cola():
     """Lo llama Blender en su hilo principal (temporizador). Regresa en cuántos segundos volver.
     Mientras rivet esté hablando (en vivo) vuelve casi de inmediato, para que no haya retraso; sin nadie, cada 0.1 s."""
@@ -48,7 +61,7 @@ def atender_cola():
         fn, args, listo, caja = trabajo
         try:
             estado["aplicando"] = True
-            caja["r"] = fn(*args)
+            caja["r"] = con_ventana(fn, *args)
         except Exception as e:  # noqa: BLE001 — el error se le manda a rivet tal cual
             caja["e"] = str(e) or e.__class__.__name__
         finally:

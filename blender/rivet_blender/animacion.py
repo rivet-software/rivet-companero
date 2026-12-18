@@ -2225,7 +2225,7 @@ def rig_cambio(ob, a, toma=False):
                 _POR_QUE["r"] = "largo " + h["n"]
                 return True
             Oe = ex[0] if ex is not None else Matrix.Identity(4)
-            if E.get(h["n"], Matrix.Identity(4)).to_quaternion().rotation_difference(Oe.to_quaternion()).angle > 1e-3:
+            if giro_entre(E.get(h["n"], Matrix.Identity(4)), Oe) > 1e-3:
                 _POR_QUE["r"] = "eje " + h["n"]
                 return True
             if h.get("papa") and bool(conecta.get(h["n"])) != bool(b.use_connect):
@@ -2234,10 +2234,17 @@ def rig_cambio(ob, a, toma=False):
         if (L.translation - M.translation).length > 1e-3:
             _POR_QUE["r"] = "lugar " + h["n"]
             return True
-        if L.to_quaternion().rotation_difference(M.to_quaternion()).angle > 1e-3:
-            _POR_QUE["r"] = "giro %s %.4f" % (h["n"], L.to_quaternion().rotation_difference(M.to_quaternion()).angle)
+        if giro_entre(L, M) > 1e-3:
+            _POR_QUE["r"] = "giro %s %.4f" % (h["n"], giro_entre(L, M))
             return True
     return False
+
+
+def giro_entre(a, b):
+    """Cuánto gira una matriz respecto a otra (0 a pi). Un giro se puede escribir de dos formas (q y -q): sin esto, dos
+    iguales podían salir como una vuelta completa y el rig se rehacía sin necesidad."""
+    g = a.to_quaternion().rotation_difference(b.to_quaternion()).angle
+    return min(g, 2 * math.pi - g)
 
 
 def quitar_armadura(ob):
@@ -2252,6 +2259,12 @@ def quitar_armadura(ob):
 
 
 def recibir(d):
+    """_recibir con una ventana activa: si rivet acaba de abrir el .blend de la toma, Blender todavía no tiene una."""
+    from . import servidor
+    return servidor.con_ventana(_recibir, d)
+
+
+def _recibir(d):
     """Una toma de rivet (ver rivet: Blender.datos). Regresa un resumen.
     d["vivo"]: viene sola de rivet en vivo; reescribe la acción que ya tiene cada Armature (no hace una nueva)
     y no te saca del modo en que estás si no hace falta armar uno nuevo."""
