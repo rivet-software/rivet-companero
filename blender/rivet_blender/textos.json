@@ -908,5 +908,33 @@
   "fr": "rivet : le rig {} a changé",
   "it": "rivet: il rig {} è cambiato",
   "ru": "rivet: риг {} изменился"
+ },
+ "Deslizadores": {
+  "en": "Sliders",
+  "pt": "Controles deslizantes",
+  "fr": "Curseurs",
+  "it": "Cursori",
+  "ru": "Ползунки"
+ },
+ "Arrastra: sus piezas se mueven con la barrita": {
+  "en": "Drag: its parts move with the bar",
+  "pt": "Arraste: as peças se movem com a barra",
+  "fr": "Fais glisser : ses pièces bougent avec la barre",
+  "it": "Trascina: i suoi pezzi si muovono con la barra",
+  "ru": "Тяни: детали двигаются вместе с полоской"
+ },
+ "Deslizador": {
+  "en": "Slider",
+  "pt": "Controle deslizante",
+  "fr": "Curseur",
+  "it": "Cursore",
+  "ru": "Ползунок"
+ },
+ "Cuánto está puesto este deslizador de rivet (de 0 a 1)": {
+  "en": "How far this rivet slider is set (0 to 1)",
+  "pt": "Quanto este controle do rivet está ativado (de 0 a 1)",
+  "fr": "Valeur de ce curseur de rivet (de 0 à 1)",
+  "it": "Quanto è impostato questo cursore di rivet (da 0 a 1)",
+  "ru": "Насколько выставлен этот ползунок rivet (от 0 до 1)"
  }
 }

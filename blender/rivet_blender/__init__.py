@@ -10,6 +10,7 @@ import zlib
 import bpy
 
 from . import idioma, servidor, animacion, comps, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar, taller
+from . import deslizadores
 from .idioma import T
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
@@ -25,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 35, 0),
+    "version": (1, 36, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -1563,6 +1564,7 @@ class RIVET_PT_rigs(bpy.types.Panel):
 
 
 CLASES = CLASES + (RIVET_OT_rigs_lista, RIVET_OT_abrir_rig, RIVET_OT_rig_nuevo, RIVET_OT_malla_actualizar, RIVET_OT_abrir_rig_blend, RIVET_PT_rigs)
+CLASES = CLASES + deslizadores.CLASES
 
 
 def _redibujar():
@@ -1613,6 +1615,7 @@ def _reidiomar():
 def register():
     # el idioma: al principio sin preferencias todavía (automático); si elegiste otro, se vuelven a poner los textos
     idioma.olvidar()
+    deslizadores.register()
     for c in CLASES:
         idioma.traducir_clase(c)
         bpy.utils.register_class(c)
@@ -1643,6 +1646,7 @@ def register():
 
 def unregister():
     servidor.apagar()
+    deslizadores.unregister()
     try:
         navegar.unregister()
     except Exception as e:  # noqa: BLE001
