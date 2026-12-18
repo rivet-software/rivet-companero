@@ -3150,7 +3150,7 @@ _LAS_HACE_RIVET = {"COPY_ROTATION", "IK", "DAMPED_TRACK", "TRACK_TO", "LOCKED_TR
 def _sin_las_tuyas(ob, leer, propia=False):
     """propia=True: también sin los comportamientos de rivet (recetas, IK, curva…); se quedan los topes."""
     ks = [c for pb in ob.pose.bones for c in pb.constraints
-          if not c.mute and ((c.type in _LAS_HACE_RIVET and not c.name.startswith("rivet"))
+          if not c.mute and c.name != "TempConstraint" and ((c.type in _LAS_HACE_RIVET and not c.name.startswith("rivet"))
                              or (propia and c.name.startswith("rivet comp")
                                  and not c.name.startswith(("rivet comp deslizador", "rivet comp movimiento"))))]
     if not ks:

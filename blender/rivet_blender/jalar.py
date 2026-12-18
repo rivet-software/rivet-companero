@@ -17,7 +17,7 @@ NOMBRE = "rivet jalar"
 VERSION = 1
 # lo que se suma al giro de la pieza, y lo que no estorba para jalarla
 _SUMAN = (comps.RESTR + " formula", comps.RESTR + " copiar")
-_NO_ESTORBAN = (comps.RESTR + " movimiento", NOMBRE) + _SUMAN
+_NO_ESTORBAN = (comps.RESTR + " movimiento", NOMBRE, "TempConstraint") + _SUMAN
 _FAMILIA = {"mano": "brazo", "pie": "pierna"}
 
 
@@ -255,7 +255,16 @@ def tick():
             return
         if w.screen and w.screen.is_animation_playing:
             return
-    for ob in bpy.context.scene.objects:
+    # (solo los Armatures: al volver a armar uno se quitan y se ponen objetos, como sus curvas)
+    for ob in [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]:
+        if ob.get("rivet_comps") and ob.get("rivet_comps_v") != comps._VERSION:
+            # (lo cambia el addon, no tú: a rivet no se le avisa)
+            servidor.estado["aplicando"] = True
+            try:
+                if servidor.con_ventana(comps.al_dia, ob):
+                    ob["rivet_jalar_v"] = ""
+            finally:
+                servidor.estado["aplicando"] = False
         if _es_toma(ob):
             if ob.get("rivet_jalar_v") != _marca(ob):
                 poner(ob)

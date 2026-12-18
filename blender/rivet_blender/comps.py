@@ -368,6 +368,24 @@ _CANTIDAD = {"giroX": ("ROT", 0, -1.0), "giroZ": ("ROT", 1, 1.0), "giroY": ("ROT
 _EJE_GIRA = {"X": (0, -1.0), "Z": (1, 1.0), "Y": (2, 1.0)}
 
 
+_no_se_pudo = set()
+
+
+def al_dia(ob):
+    """Un .blend hecho con un addon anterior: rivet solo manda la toma si algo es distinto, así que lo que ya está armado
+    con las cadenas de antes se vuelve a armar aquí, con lo mismo que rivet mandó. Regresa True si lo rehizo."""
+    if not ob.get("rivet_comps") or ob.get("rivet_comps_v") == _VERSION or ob.mode == "EDIT" or ob.name in _no_se_pudo:
+        return False
+    if ob.name not in bpy.context.view_layer.objects:
+        return False
+    try:
+        return poner(ob, json.loads(ob["rivet_comps"]))
+    except Exception as e:  # noqa: BLE001
+        _no_se_pudo.add(ob.name)  # (no se intenta cada ratito; al llegar la toma de rivet se rehace)
+        print("rivet: comportamientos al día", e)
+        return False
+
+
 def poner(ob, items):
     """Arma en el Armature `ob` lo que rivet dice (items = entrada.comps). Si ya está igual, no hace nada.
     Regresa True si lo rehizo."""

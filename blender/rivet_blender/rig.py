@@ -512,7 +512,7 @@ def exportar(nombre=None, actor=None, propio=False):
             "candados": candados(pb),
         })
     restricciones = [_restriccion(pb, c) for pb in ob.pose.bones for c in pb.constraints
-                     if not (propio and (pb.name.startswith("rivet") or c.name.startswith("rivet")))]
+                     if c.name != TEMPORAL and not (propio and (pb.name.startswith("rivet") or c.name.startswith("rivet")))]
     deforman = {b.name for b in arm.bones if b.use_deform}
     mallas, shape, avisos = _mallas(ob, deforman)
     return {"nombre": ob.name, "huesos": huesos, "restricciones": restricciones, "drivers": _drivers(ob),
@@ -523,6 +523,10 @@ def exportar(nombre=None, actor=None, propio=False):
 # ---------------------------------------------------------------- el rig en vivo (Blender -> rivet)
 # Una firma de lo que es el rig (huesos en descanso, de quién cuelgan, restricciones y drivers), sin la pose ni las
 # mallas. Si cambia, rivet pide /rig otra vez y pone al día su modelo (Blender manda).
+# la que Blender pone solo mientras arrastras un hueso con IK (y quita al soltar): no es tuya ni cambia el rig
+TEMPORAL = "TempConstraint"
+
+
 def firma(ob):
     import json
     import zlib
@@ -539,7 +543,7 @@ def firma(ob):
         if pb.name.startswith("rivet"):
             continue
         partes.append([pb.name, pb.rotation_mode, candados(pb),
-                       [_restriccion(pb, c) for c in pb.constraints if not c.name.startswith("rivet")]])
+                       [_restriccion(pb, c) for c in pb.constraints if not c.name.startswith("rivet") and c.name != TEMPORAL]])
     ad = ob.animation_data
     for fc in (ad.drivers if ad else []):
         if _driver_de_rivet(fc):
