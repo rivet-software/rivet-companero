@@ -67,23 +67,52 @@ def lista_cf(m):
 # ---------------------------------------------------------------- huesos a lo largo de su pieza (addon 1.21+)
 # O de cada hueso (ob["rivet_ejes"]): un giro de 90°/180° en el espacio del hueso, v_rivet = O @ v_hueso.
 def ejes(ob):
-    """{hueso: O (Matrix 4x4)} de este Armature (vacío en los de antes)."""
+    """{hueso: O (Matrix 4x4)} de este Armature (vacío en los de antes). Con la llave "", su escala: un Armature tuyo
+    puede ir escalado en Object Mode (los de Mixamo vienen a 0.01) y lo que un hueso se desplaza va en sus unidades,
+    pero rivet lo cuenta en studs."""
     try:
         t = json.loads(ob.get("rivet_ejes") or "{}")
     except (ValueError, TypeError):
-        return {}
-    return {n: Matrix((v[0:3], v[3:6], v[6:9])).to_4x4() for n, v in t.items() if isinstance(v, list) and len(v) == 9}
+        t = {}
+    E = {n: Matrix((v[0:3], v[3:6], v[6:9])).to_4x4() for n, v in t.items() if isinstance(v, list) and len(v) == 9}
+    s = escala(ob)
+    if abs(s - 1) > 1e-4:
+        E[""] = s
+    return E
+
+
+def escala(ob):
+    """Cuánto está escalado el Armature (parejo)."""
+    e = ob.matrix_world.to_scale()
+    s = (abs(e.x) + abs(e.y) + abs(e.z)) / 3
+    return s if s > 1e-6 else 1.0
+
+
+def poner_mundo(ob, m):
+    """Lleva el objeto a ese lugar y giro sin quitarle su escala (rivet no manda escala)."""
+    e = ob.matrix_world.to_scale()
+    ob.matrix_world = m @ Matrix.Diagonal((e.x, e.y, e.z, 1.0))
+
+
+def _por(m, s):
+    m = m.copy()
+    m.translation = m.translation * s
+    return m
 
 
 def a_blender(E, n, m):
     """Un giro de rivet (como matrix_basis de su marco) -> matrix_basis de este hueso."""
     O = E.get(n)
+    if "" in E:
+        m = _por(m, 1 / E[""])
     return m if O is None else O.transposed() @ m @ O
 
 
 def a_rivet(E, n, m):
     """matrix_basis de este hueso -> el giro como lo cuenta rivet (en su marco)."""
     O = E.get(n)
+    if "" in E:
+        m = _por(m, E[""])
     return m if O is None else O @ m @ O.transposed()
 
 
@@ -142,7 +171,8 @@ def canales_a_blender(E, n, ch):
     rivet y Blender las mezcla igual entre claves."""
     px, py, pz, rx, ry, rz = ch
     a, b, c = math.radians(rx), math.radians(ry), math.radians(rz)
-    m = (-px, pz, py)
+    s = 1 / E.get("", 1.0)
+    m = (-px * s, pz * s, py * s)
     i0, s0 = eje_hueso(E, n, 0)
     i1, s1 = eje_hueso(E, n, 1)
     i2, s2 = eje_hueso(E, n, 2)

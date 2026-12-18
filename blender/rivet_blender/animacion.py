@@ -8,7 +8,7 @@ import hashlib
 from array import array
 from mathutils import Matrix, Vector
 import math
-from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf, ejes, a_blender, a_rivet, canales_a_blender, es_permutacion
+from .conversion import K, de_roblox, a_roblox, curva_a_rivet, cf, lista_cf, ejes, a_blender, a_rivet, canales_a_blender, es_permutacion, poner_mundo
 from . import r6ik
 
 INTERP_OK = {"LINEAR", "CONSTANT", "SINE", "QUAD", "CUBIC", "QUART", "QUINT", "EXPO", "CIRC", "BACK", "BOUNCE"}
@@ -265,6 +265,18 @@ def completar_mallas(d):
         for k in [k for k in _MALLAS if k not in usadas]:
             del _MALLAS[k]
     return not falta
+
+
+def _con_piel(a):
+    return any(c.get("gk") for c in a.get("cajas", []))
+
+
+def _malla_tuya(ob):
+    """¿Este Armature ya mueve una malla hecha en Blender (no puesta por rivet)? Entonces la que rivet manda de ese rig
+    es la misma: no se encima otra."""
+    return any(o.type == "MESH" and not o.get("rivet_pieza")
+               and (o.parent == ob or any(m.type == "ARMATURE" and m.object == ob for m in o.modifiers))
+               for o in bpy.data.objects)
 
 
 def _piel_vieja(ob, a):
@@ -545,6 +557,7 @@ def _piezas(ob, a, col):
         piel = bool(c.get("g") and c["g"].get("p"))
         if piel:
             cj["rivet_gk"] = str(c.get("gk") or "")
+            ob["rivet_hueso_malla"] = c["hueso"]
         else:
             cj.parent_type = "BONE"
             cj.parent_bone = c["hueso"]
@@ -572,8 +585,9 @@ def armar(a, col, fuente=False):
     arm = bpy.data.armatures.new(a["nombre"] + (" · datos" if fuente else ""))
     ob = bpy.data.objects.new(a["nombre"] + (" · datos" if fuente else ""), arm)
     col.objects.link(ob)
-    # los controles se tapan con el cuerpo, como en los rigs a mano (el círculo del piso se sigue viendo)
-    ob.show_in_front = False
+    # los controles se tapan con el cuerpo, como en los rigs a mano (el círculo del piso se sigue viendo). En una malla de
+    # una sola pieza los huesos van por dentro: ahí se ven siempre, si no, no habría de dónde agarrarlos
+    ob.show_in_front = _con_piel(a)
     if fuente:
         ob["rivet_fuente"] = a["nombre"]
     else:
@@ -591,7 +605,8 @@ def armar(a, col, fuente=False):
     bpy.ops.object.mode_set(mode="EDIT")
     largo = {h["n"]: 0.4 for h in a["huesos"]}
     for c in a.get("cajas", []):
-        if c["hueso"] in largo:
+        # (una malla de una sola pieza mide lo que todo el cuerpo: su hueso raíz no puede tapar a los demás)
+        if c["hueso"] in largo and not c.get("gk"):
             largo[c["hueso"]] = max(0.2, max(c["t"]) * 0.5)
     giros = {} if fuente else _ejes_de(a, inv)
     for h in a["huesos"]:
@@ -2297,7 +2312,7 @@ def rig_cambio(ob, a, toma=False):
             if h.get("papa") and bool(conecta.get(h["n"])) != bool(b.use_connect):
                 _POR_QUE["r"] = "conectado " + h["n"]
                 return True
-        if (L.translation - M.translation).length > 1e-3:
+        if (L.translation * E.get("", 1.0) - M.translation).length > 1e-3:
             _POR_QUE["r"] = "lugar " + h["n"]
             return True
         if giro_entre(L, M) > 1e-3:
@@ -2404,6 +2419,10 @@ def _recibir(d):
                 print("rivet: no rehago el rig de", a["nombre"], "(tus cambios de aquí todavía no llegan a rivet)")
                 cambio = False
                 sin_rehacer = True
+        if cambio and not ob.get("rivet_raiz0"):
+            # este Armature lo hiciste tú (no lo armó rivet): nunca se quita ni se rehace
+            print("rivet: no rehago", ob.name, "(es tuyo; " + _POR_QUE["r"] + ")")
+            cambio = False
         propio = guardar_propio(ob) if ob is not None and (d.get("rig") or cambio) else None
         if cambio:
             # el rig de rivet cambió (en el taller, o lo guardaste ahí y esta toma lo usa): se rehace (el de antes se
@@ -2417,7 +2436,7 @@ def _recibir(d):
         if vivo and ob is not None and not faltan:
             guardada = {pb.name: pb.matrix_basis.copy() for pb in ob.pose.bones}
         if ob is None or faltan:
-            if ob is not None and d.get("rig"):
+            if ob is not None and d.get("rig") and ob.get("rivet_raiz0"):
                 quitar_armadura(ob)
             elif ob is not None:
                 ob["rivet_actor"] = a["nombre"] + " (viejo)"
@@ -2435,7 +2454,8 @@ def _recibir(d):
                         res.setdefault("volver_modo", []).append((ob.name, propio["modo"]))
         else:
             res["emparejados"].append(ob.name)
-            ob.show_in_front = False
+            if _con_piel(a) and not _malla_tuya(ob):
+                ob.show_in_front = True
             if d.get("rig"):
                 # «Qué es» que cambiaste en el taller de rivet (solo si rivet lo cambió: lo que pones aquí manda)
                 for h in a["huesos"]:
@@ -2455,7 +2475,7 @@ def _recibir(d):
                     if bn is not None and h.get("tipo") and "rivet_tipo" not in bn and "rivet_tipo_rivet" not in bn:
                         bn["rivet_tipo"] = bn["rivet_tipo_rivet"] = str(h["tipo"])
             # un rig de antes con cajas fantasma: ahora llega la malla de verdad
-            if _piel_vieja(ob, a) or (not ob.get("rivet_mallas") and any(c.get("g") or c.get("cara") for c in a.get("cajas", []))):
+            if not _malla_tuya(ob) and (_piel_vieja(ob, a) or (not ob.get("rivet_mallas") and any(c.get("g") or c.get("cara") for c in a.get("cajas", [])))):
                 try:
                     poner_piezas(ob, a, col)
                 except Exception as e:  # noqa: BLE001
@@ -2487,7 +2507,7 @@ def _recibir(d):
         for pb in ob.pose.bones:
             pb.matrix_basis = Matrix.Identity(4)
         if a.get("raiz0") and not a.get("raiz"):
-            ob.matrix_world = de_roblox(a["raiz0"])
+            poner_mundo(ob, de_roblox(a["raiz0"]))
         try:
             if poner_ik(ob):
                 # rig nuevo con IK: si las piernas ya vienen animadas desde rivet, se quedan tal cual (IK apagado,
@@ -2508,7 +2528,8 @@ def _recibir(d):
         except Exception as e:  # noqa: BLE001 — sin IK, se queda como antes
             print("rivet: ik", e)
         # los Comportamientos y el Movimiento del rig hecho en rivet (placas IK, IK, mirar, copiar giro, límites)
-        if a.get("comps") is not None:
+        # (en tu .blend de siempre ya están los tuyos)
+        if a.get("comps") is not None and ob.get("rivet_raiz0"):
             try:
                 from . import comps
                 comps.poner(ob, a["comps"])
@@ -3296,7 +3317,7 @@ def ver_pose(d):
                 pb.rotation_mode = "QUATERNION"
                 pb.rotation_quaternion = m.to_quaternion()
         if a.get("raiz") and MAESTRO not in ob.pose.bones:
-            ob.matrix_world = de_roblox(a["raiz"])
+            poner_mundo(ob, de_roblox(a["raiz"]))
         try:
             # (las placas van a donde queda el pie con la pose de rivet, sin tus restricciones que rivet ya hace:
             # con un Spline IK puesto, la placa se iba a donde la curva doblaba el pie y la pierna se quedaba así)

@@ -455,6 +455,10 @@ def exportar(nombre=None, actor=None, propio=False):
         ob = arms[0] if len(arms) == 1 else None
     if ob is None or ob.type != "ARMATURE":
         raise ValueError(T("Elige un Armature en Blender"))
+    # este Armature lo armó rivet (el .blend de una toma o del taller), aunque el rig haya nacido en otro .blend tuyo: lo
+    # que aquí no está no es que lo quitaste (antes rivet le borraba su IK al entrar en vivo con el taller)
+    de_rivet = not actor and bool(ob.get("rivet_raiz0"))
+    propio = propio or de_rivet
     # rivet se lleva el rig como está ahora: ya lo tiene
     try:
         if ob.mode != "EDIT":
@@ -520,7 +524,7 @@ def exportar(nombre=None, actor=None, propio=False):
     mallas, shape, avisos = _mallas(ob, deforman)
     return {"nombre": ob.name, "huesos": huesos, "restricciones": restricciones, "drivers": _drivers(ob),
             "colecciones": colecciones, "mallas": mallas, "shape_keys": shape, "avisos": avisos,
-            "objeto": a_roblox(W), "bid": bid(ob)}
+            "objeto": a_roblox(W), "bid": bid(ob), "deRivet": de_rivet}
 
 
 # ---------------------------------------------------------------- el rig en vivo (Blender -> rivet)

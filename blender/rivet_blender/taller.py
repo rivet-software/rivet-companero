@@ -138,7 +138,8 @@ def _vista(ob):
     arm.show_bone_custom_shapes = False
     ob.show_in_front = True
     for b in arm.bones:
-        _esconder(ob, b.name, b.name.startswith("rivet"))
+        # (en una malla de una sola pieza, el hueso de la malla entera tapa a los demás: rivet tampoco lo enseña ahí)
+        _esconder(ob, b.name, b.name.startswith("rivet") or b.name == ob.get("rivet_hueso_malla"))
     for s in _espacios():
         s.overlay.show_relationship_lines = False
     ob["rivet_vista_taller"] = 2
