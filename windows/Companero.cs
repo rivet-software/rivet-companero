@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 static partial class Companero
 {
-    const string VERSION = "5"; // 4: ventana Recuperar trabajo y /pedido · 5: /biblioteca
+    const string VERSION = "6"; // 4: ventana Recuperar trabajo y /pedido · 5: /biblioteca · 6: /recetas
     const int PUERTO = 34873;
     const int MAX_CUERPO = 64 * 1024 * 1024;
     // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
@@ -68,7 +68,7 @@ static partial class Companero
         }
     }
 
-    static string CARPETA, RESPALDOS, EXPORTADOS, BIBLIOTECA, AJUSTES;
+    static string CARPETA, RESPALDOS, EXPORTADOS, BIBLIOTECA, RECETAS, AJUSTES;
     static string CODIGO;
     static bool PRUEBA;
 
@@ -214,7 +214,7 @@ static partial class Companero
         if (por != null) { Responder(s, 403, R("ok", false, "error", por)); return; }
         if (p.Metodo == "GET")
         {
-            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows", "funciones", new object[] { "biblioteca" }));
+            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows", "funciones", new object[] { "biblioteca", "recetas" }));
             else Responder(s, 404, R("ok", false, "error", "no existe"));
             return;
         }
@@ -378,6 +378,72 @@ static partial class Companero
                         Responder(s, 200, R("ok", true, "modelos", lista, "carpeta", BIBLIOTECA));
                         return;
                     }
+                case "/recetas":
+                    {
+                        // recetas de rivet: recetas/<nombre>.receta (JSON con su autor). Para compartir: manda el archivo;
+                        // para importar: ponlo en esa carpeta y sale en rivet
+                        Directory.CreateDirectory(RECETAS);
+                        string nombre = Limpio(v("nombre") ?? "receta", 80);
+                        string archivo = Path.Combine(RECETAS, nombre + ".receta");
+                        string accion = v("accion") as string ?? "lista";
+                        if (accion == "guardar")
+                        {
+                            var r = v("receta") as Dictionary<string, object>;
+                            if (r == null) { Responder(s, 400, R("ok", false, "error", "datos")); return; }
+                            byte[] datos = Encoding.UTF8.GetBytes(Json().Serialize(r));
+                            if (datos.Length > 2 * 1024 * 1024) { Responder(s, 400, R("ok", false, "error", "grande")); return; }
+                            EscribirSeguro(archivo, datos);
+                            Responder(s, 200, R("ok", true, "nombre", nombre, "ruta", archivo));
+                            return;
+                        }
+                        if (accion == "traer")
+                        {
+                            Dictionary<string, object> r = null;
+                            try { r = Json().Deserialize<Dictionary<string, object>>(File.ReadAllText(archivo, Encoding.UTF8)); } catch { }
+                            if (r == null) { Responder(s, 404, R("ok", false, "error", "no existe")); return; }
+                            Responder(s, 200, R("ok", true, "nombre", nombre, "receta", r));
+                            return;
+                        }
+                        if (accion == "borrar")
+                        {
+                            // no se borra: se va a recetas/papelera con la fecha
+                            string pap = Path.Combine(RECETAS, "papelera");
+                            Directory.CreateDirectory(pap);
+                            if (File.Exists(archivo)) File.Move(archivo, Path.Combine(pap, nombre + " " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss") + ".receta"));
+                            Responder(s, 200, R("ok", true));
+                            return;
+                        }
+                        if (accion == "mostrar")
+                        {
+                            // el archivo en el Explorador (para mandarlo) o, sin nombre, la carpeta (para poner las que te mandan)
+                            bool existe = v("nombre") != null && File.Exists(archivo);
+                            try
+                            {
+                                if (existe) Process.Start("explorer.exe", "/select,\"" + archivo + "\"");
+                                else Process.Start("explorer.exe", "\"" + RECETAS + "\"");
+                            }
+                            catch { }
+                            Responder(s, 200, R("ok", true, "ruta", existe ? archivo : RECETAS));
+                            return;
+                        }
+                        var lista = new List<object>();
+                        foreach (string f in Directory.GetFiles(RECETAS, "*.receta").OrderBy(x => x, StringComparer.Ordinal))
+                        {
+                            try
+                            {
+                                if (new FileInfo(f).Length > 2 * 1024 * 1024) continue;
+                                var j = Json().Deserialize<Dictionary<string, object>>(File.ReadAllText(f, Encoding.UTF8));
+                                var e = R("nombre", Path.GetFileNameWithoutExtension(f), "cuando", (File.GetLastWriteTimeUtc(f) - new DateTime(1970, 1, 1)).TotalSeconds);
+                                foreach (string k in new[] { "titulo", "descripcion", "autor", "basadaEn", "id", "version", "piezas" })
+                                    if (j.ContainsKey(k)) e[k] = j[k];
+                                lista.Add(e);
+                            }
+                            catch { }
+                            if (lista.Count >= 500) break;
+                        }
+                        Responder(s, 200, R("ok", true, "recetas", lista, "carpeta", RECETAS));
+                        return;
+                    }
                 case "/archivo":
                     {
                         string nombre = Limpio(v("nombre") ?? "archivo", 120);
@@ -520,6 +586,7 @@ static partial class Companero
         RESPALDOS = Path.Combine(CARPETA, "respaldos");
         EXPORTADOS = Path.Combine(CARPETA, "exportados");
         BIBLIOTECA = Path.Combine(CARPETA, "biblioteca");
+        RECETAS = Path.Combine(CARPETA, "recetas");
         AJUSTES = Path.Combine(CARPETA, ".companero.json");
         CODIGO = CargarCodigo();
 

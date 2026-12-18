@@ -12,7 +12,7 @@
 import json, os, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "4"
+VERSION = "6"
 PUERTO = 34873
 MAX_CUERPO = 64 * 1024 * 1024
 CARPETA = os.path.join(os.path.expanduser("~"), "Documents", "rivet")
@@ -21,6 +21,7 @@ if len(sys.argv) > 1 and sys.argv[1].startswith("--carpeta="):
 RESPALDOS = os.path.join(CARPETA, "respaldos")
 EXPORTADOS = os.path.join(CARPETA, "exportados")
 BIBLIOTECA = os.path.join(CARPETA, "biblioteca")
+RECETAS = os.path.join(CARPETA, "recetas")
 AJUSTES = os.path.join(CARPETA, ".companero.json")
 
 
@@ -148,7 +149,7 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(403, {"ok": False, "error": por})
         ruta = self.path.split("?", 1)[0]
         if ruta == "/hola":
-            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA, "funciones": ["biblioteca"]})
+            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA, "funciones": ["biblioteca", "recetas"]})
         return self.responder(404, {"ok": False, "error": "no existe"})
 
     def do_POST(self):
@@ -174,6 +175,8 @@ class Manejador(BaseHTTPRequestHandler):
                 return self.blender_tomas(d)
             if ruta == "/biblioteca":
                 return self.biblioteca(d)
+            if ruta == "/recetas":
+                return self.recetas(d)
         except Exception as e:
             return self.responder(500, {"ok": False, "error": str(e)[:200]})
         return self.responder(404, {"ok": False, "error": "no existe"})
@@ -263,6 +266,74 @@ class Manejador(BaseHTTPRequestHandler):
         return self.responder(200, {"ok": True, "tomas": out[:200]})
 
     # tu biblioteca de modelos ya rigueados: biblioteca/<nombre>.rbxm (+ <nombre>.json con lo que es)
+    # recetas de rivet: recetas/<nombre>.receta (JSON con su autor). Para compartir: manda el archivo;
+    # para importar: ponlo en esa carpeta y sale en rivet
+    def recetas(self, d):
+        os.makedirs(RECETAS, exist_ok=True)
+        nombre = limpio(d.get("nombre", "receta"), 80)
+        archivo = os.path.join(RECETAS, nombre + ".receta")
+        if not dentro(RECETAS, archivo):
+            return self.responder(400, {"ok": False, "error": "ruta"})
+        accion = d.get("accion", "lista")
+        if accion == "guardar":
+            r = d.get("receta")
+            if not isinstance(r, dict):
+                return self.responder(400, {"ok": False, "error": "datos"})
+            texto = json.dumps(r, ensure_ascii=False, indent=2, sort_keys=True)
+            if len(texto) > 2 * 1024 * 1024:
+                return self.responder(400, {"ok": False, "error": "grande"})
+            with open(archivo + ".tmp", "w", encoding="utf-8") as f:
+                f.write(texto)
+            os.replace(archivo + ".tmp", archivo)
+            return self.responder(200, {"ok": True, "nombre": nombre, "ruta": archivo})
+        if accion == "traer":
+            try:
+                with open(archivo, "r", encoding="utf-8") as f:
+                    r = json.load(f)
+            except Exception:
+                return self.responder(404, {"ok": False, "error": "no existe"})
+            return self.responder(200, {"ok": True, "nombre": nombre, "receta": r})
+        if accion == "borrar":
+            pap = os.path.join(RECETAS, "papelera")
+            os.makedirs(pap, exist_ok=True)
+            if os.path.isfile(archivo):
+                os.replace(archivo, os.path.join(pap, "%s %s.receta" % (nombre, time.strftime("%Y-%m-%d %H.%M.%S"))))
+            return self.responder(200, {"ok": True})
+        if accion == "mostrar":
+            existe = d.get("nombre") is not None and os.path.isfile(archivo)
+            destino = archivo if existe else RECETAS
+            try:
+                import subprocess
+                if sys.platform == "darwin":
+                    subprocess.Popen(["open", "-R", destino] if existe else ["open", destino])
+                elif os.name == "nt":
+                    subprocess.Popen(["explorer.exe", "/select," + destino] if existe else ["explorer.exe", destino])
+                else:
+                    subprocess.Popen(["xdg-open", RECETAS])
+            except Exception:
+                pass
+            return self.responder(200, {"ok": True, "ruta": destino})
+        out = []
+        for x in sorted(os.listdir(RECETAS)):
+            if not x.lower().endswith(".receta"):
+                continue
+            p = os.path.join(RECETAS, x)
+            try:
+                if os.path.getsize(p) > 2 * 1024 * 1024:
+                    continue
+                with open(p, "r", encoding="utf-8") as f:
+                    j = json.load(f)
+                e = {"nombre": x[:-7], "cuando": os.path.getmtime(p)}
+                for k in ("titulo", "descripcion", "autor", "basadaEn", "id", "version", "piezas"):
+                    if k in j:
+                        e[k] = j[k]
+                out.append(e)
+            except Exception:
+                pass
+            if len(out) >= 500:
+                break
+        return self.responder(200, {"ok": True, "recetas": out, "carpeta": RECETAS})
+
     def biblioteca(self, d):
         import base64
         os.makedirs(BIBLIOTECA, exist_ok=True)

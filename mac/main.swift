@@ -12,7 +12,7 @@ import Foundation
 import Network
 import ServiceManagement
 
-let VERSION = "5"
+let VERSION = "6"
 // las pruebas pueden usar otro puerto (RIVET_PRUEBA + RIVET_PRUEBA_PUERTO) para no chocar con el compañero abierto
 let PUERTO: UInt16 = ProcessInfo.processInfo.environment["RIVET_PRUEBA"] != nil
     ? (UInt16(ProcessInfo.processInfo.environment["RIVET_PRUEBA_PUERTO"] ?? "") ?? 34873) : 34873
@@ -37,6 +37,7 @@ let CARPETA = PRUEBA.map { URL(fileURLWithPath: $0) } ?? fm.homeDirectoryForCurr
 let RESPALDOS = CARPETA.appendingPathComponent("respaldos")
 let EXPORTADOS = CARPETA.appendingPathComponent("exportados")
 let BIBLIOTECA = CARPETA.appendingPathComponent("biblioteca")
+let RECETAS = CARPETA.appendingPathComponent("recetas")
 let AJUSTES = CARPETA.appendingPathComponent(".companero.json")
 
 // ---------------------------------------------------------------- utilidades
@@ -150,7 +151,7 @@ func atender(_ p: Peticion, _ c: NWConnection) {
     if p.metodo == "GET" {
         if p.ruta == "/hola" {
             return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac",
-                                       "funciones": (Video.disponible ? ["video"] : [String]()) + ["biblioteca"]])
+                                       "funciones": (Video.disponible ? ["video"] : [String]()) + ["biblioteca", "recetas"]])
         }
         return responder(c, 404, ["ok": false, "error": "no existe"])
     }
@@ -298,6 +299,57 @@ func atender(_ p: Peticion, _ c: NWConnection) {
                     out.append(e)
                 }
                 return responder(c, 200, ["ok": true, "modelos": Array(out.prefix(500)), "carpeta": BIBLIOTECA.path])
+            }
+        case "/recetas":
+            // recetas de rivet (Enrollar, Ondular...): Documentos/rivet/recetas/<nombre>.receta (JSON con su autor).
+            // Para compartir: manda el archivo. Para importar: ponlo en esa carpeta y sale en rivet.
+            try fm.createDirectory(at: RECETAS, withIntermediateDirectories: true)
+            let nombre = limpio(d["nombre"] as? String ?? "receta", 80)
+            let archivo = RECETAS.appendingPathComponent(nombre + ".receta")
+            switch d["accion"] as? String ?? "lista" {
+            case "guardar":
+                guard let r = d["receta"] as? [String: Any], JSONSerialization.isValidJSONObject(r) else {
+                    return responder(c, 400, ["ok": false, "error": "datos"])
+                }
+                let datos = try JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys])
+                guard datos.count < 2 * 1024 * 1024 else { return responder(c, 400, ["ok": false, "error": "grande"]) }
+                try datos.write(to: archivo, options: .atomic)
+                return responder(c, 200, ["ok": true, "nombre": nombre, "ruta": archivo.path])
+            case "traer":
+                guard let datos = try? Data(contentsOf: archivo),
+                      let r = (try? JSONSerialization.jsonObject(with: datos)) as? [String: Any] else {
+                    return responder(c, 404, ["ok": false, "error": "no existe"])
+                }
+                return responder(c, 200, ["ok": true, "nombre": nombre, "receta": r])
+            case "borrar":
+                // no se borra: se va a recetas/papelera con la fecha
+                let pap = RECETAS.appendingPathComponent("papelera")
+                try fm.createDirectory(at: pap, withIntermediateDirectories: true)
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"; f.locale = Locale(identifier: "en_US_POSIX")
+                if fm.fileExists(atPath: archivo.path) {
+                    try fm.moveItem(at: archivo, to: pap.appendingPathComponent("\(nombre) \(f.string(from: Date())).receta"))
+                }
+                return responder(c, 200, ["ok": true])
+            case "mostrar":
+                // el archivo en Finder (para mandarlo a alguien) o, sin nombre, la carpeta (para poner las que te mandan)
+                let existe = d["nombre"] != nil && fm.fileExists(atPath: archivo.path)
+                DispatchQueue.main.async {
+                    if existe { NSWorkspace.shared.activateFileViewerSelecting([archivo]) } else { NSWorkspace.shared.open(RECETAS) }
+                }
+                return responder(c, 200, ["ok": true, "ruta": existe ? archivo.path : RECETAS.path])
+            default:
+                var out: [[String: Any]] = []
+                for x in ((try? fm.contentsOfDirectory(atPath: RECETAS.path)) ?? []).filter({ $0.lowercased().hasSuffix(".receta") }).sorted() {
+                    let n = String(x.dropLast(7))
+                    let u = RECETAS.appendingPathComponent(x)
+                    guard let datos = try? Data(contentsOf: u), datos.count < 2 * 1024 * 1024,
+                          let r = (try? JSONSerialization.jsonObject(with: datos)) as? [String: Any] else { continue }
+                    let at = try? fm.attributesOfItem(atPath: u.path)
+                    var e: [String: Any] = ["nombre": n, "cuando": (at?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0]
+                    for k in ["titulo", "descripcion", "autor", "basadaEn", "id", "version", "piezas"] { if let v = r[k] { e[k] = v } }
+                    out.append(e)
+                }
+                return responder(c, 200, ["ok": true, "recetas": Array(out.prefix(500)), "carpeta": RECETAS.path])
             }
         case "/archivo":
             let nombre = limpio(d["nombre"] as? String ?? "archivo", 120)
