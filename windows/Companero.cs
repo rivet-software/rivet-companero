@@ -648,11 +648,7 @@ static partial class Companero
                 menu.Items.Add(lineaUltimo);
                 pintarUltimo();
                 menu.Items.Add(new ToolStripSeparator());
-                var trab = new ToolStripMenuItem(T("Trabajos"));
-                trab.DropDownItems.Add(T("Tomas"), null, (a, b) => VentanaRecuperar.Mostrar("tomas"));
-                trab.DropDownItems.Add(T("Rigs"), null, (a, b) => VentanaRecuperar.Mostrar("rigs"));
-                trab.DropDownItems.Add(T("Recetas"), null, (a, b) => VentanaRecuperar.Mostrar("recetas"));
-                menu.Items.Add(trab);
+                menu.Items.Add(T("Trabajos"), null, (a, b) => VentanaRecuperar.Mostrar());
                 menu.Items.Add(T("Abrir la carpeta de respaldos"), null, (a, b) =>
                 {
                     Directory.CreateDirectory(RESPALDOS);

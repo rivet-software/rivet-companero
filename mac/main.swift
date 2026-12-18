@@ -477,17 +477,9 @@ final class App: NSObject, NSApplicationDelegate {
         lineaUltimo = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         menu.addItem(lineaUltimo)
         menu.addItem(.separator())
-        // Trabajos › Tomas, Rigs, Recetas
-        let trab = NSMenuItem(title: T("Trabajos"), action: nil, keyEquivalent: "")
-        let subT = NSMenu()
-        for p in Parte.allCases {
-            let x = NSMenuItem(title: p.titulo, action: #selector(abrirTrabajos(_:)), keyEquivalent: "")
-            x.target = self
-            x.representedObject = p.rawValue
-            x.image = NSImage(systemSymbolName: p.icono, accessibilityDescription: nil)
-            subT.addItem(x)
-        }
-        trab.submenu = subT
+        // abre directo la ventana: adentro se elige Tomas, Rigs o Recetas
+        let trab = NSMenuItem(title: T("Trabajos"), action: #selector(abrirTrabajos), keyEquivalent: "r")
+        trab.target = self
         menu.addItem(trab)
         let abrir = NSMenuItem(title: T("Abrir la carpeta de respaldos"), action: #selector(abrirCarpeta), keyEquivalent: "")
         abrir.target = self
@@ -565,7 +557,7 @@ final class App: NSObject, NSApplicationDelegate {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(CODIGO, forType: .string)
     }
-    @objc func abrirTrabajos(_ x: NSMenuItem) { VentanaRecuperar.mostrar(Parte(rawValue: x.representedObject as? String ?? "") ?? .tomas) }
+    @objc func abrirTrabajos() { VentanaRecuperar.mostrar() }
     @objc func abrirCarpeta() {
         try? fm.createDirectory(at: RESPALDOS, withIntermediateDirectories: true)
         NSWorkspace.shared.open(RESPALDOS)

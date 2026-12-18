@@ -826,12 +826,12 @@ static partial class Companero
         readonly Panel vacio;
         static string ARCHIVO_LUGAR { get { return Path.Combine(CARPETA, ".ventana-recuperar.txt"); } }
 
-        public static void Mostrar(string parte)
+        public static void Mostrar(string parte = null)
         {
-            if (Actual == null || Actual.IsDisposed) { Actual = new VentanaRecuperar(); Actual.Show(); Actual.Ir(parte); }
+            if (Actual == null || Actual.IsDisposed) { Actual = new VentanaRecuperar(); Actual.Show(); if (parte != null) Actual.Ir(parte); }
             else
             {
-                Actual.Ir(parte);
+                if (parte != null) Actual.Ir(parte); // sin parte: se queda en el apartado donde estabas
                 if (Actual.WindowState == FormWindowState.Minimized) Actual.WindowState = FormWindowState.Normal;
                 Actual.Cargar();
                 Actual.Activate();

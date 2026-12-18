@@ -717,10 +717,10 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
     let ventana: NSWindow
     let modelo = Modelo()
 
-    static func mostrar(_ parte: Parte = .tomas) {
+    static func mostrar(_ parte: Parte? = nil) { // sin parte: se queda en el apartado donde estabas
         let v = actual ?? VentanaRecuperar()
         actual = v
-        v.modelo.ir(parte)
+        if let parte { v.modelo.ir(parte) }
         v.modelo.cargar()
         NSApp.activate(ignoringOtherApps: true)
         v.ventana.makeKeyAndOrderFront(nil)
