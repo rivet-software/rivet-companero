@@ -971,5 +971,19 @@
   "fr": "Pose la clé de ce curseur sur cette image ; s’il y en a déjà une, l’enlève",
   "it": "Mette la chiave di questo cursore in questo fotogramma; se c’è già, la toglie",
   "ru": "Ставит ключ этого ползунка на этом кадре; если он уже есть, убирает"
+ },
+ "{}: no pude leer su textura ({})": {
+  "en": "{}: couldn't read its texture ({})",
+  "pt": "{}: não consegui ler a textura ({})",
+  "fr": "{} : impossible de lire sa texture ({})",
+  "it": "{}: non riesco a leggere la sua texture ({})",
+  "ru": "{}: не удалось прочитать текстуру ({})"
+ },
+ "{}: una de sus texturas se repite y lleva varias. Para verla igual, hornéala en una sola (Bake)": {
+  "en": "{}: it uses several textures and one repeats. To see it the same, bake them into one (Bake)",
+  "pt": "{}: usa várias texturas e uma se repete. Para ver igual, junte tudo em uma só (Bake)",
+  "fr": "{} : elle a plusieurs textures et l'une se répète. Pour la voir pareil, regroupez-les en une seule (Bake)",
+  "it": "{}: usa più texture e una si ripete. Per vederla uguale, uniscile in una sola (Bake)",
+  "ru": "{}: несколько текстур, и одна повторяется. Чтобы выглядело так же, запеките их в одну (Bake)"
  }
 }

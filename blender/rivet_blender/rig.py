@@ -617,6 +617,149 @@ def _color_material(mat, ob):
         return [0.8, 0.8, 0.8]
 
 
+LADO_TEXTURA = 1024  # lo más grande que acepta una imagen editable de Roblox
+
+
+def _imagen_material(mat):
+    """(imagen, nombre del mapa UV o None) de lo que está conectado al Base Color del material."""
+    if mat is None or not mat.use_nodes or not mat.node_tree:
+        return None, None
+    nodos = mat.node_tree.nodes
+    pend = [n.inputs["Base Color"] for n in nodos if n.type == "BSDF_PRINCIPLED"]
+    if not pend:
+        pend = [i for n in nodos if n.type in {"BSDF_DIFFUSE", "EMISSION"} for i in n.inputs if i.name == "Color"]
+    vistos = set()
+    while pend:
+        ent = pend.pop(0)
+        for l in ent.links:
+            n = l.from_node
+            if n.name in vistos:
+                continue
+            vistos.add(n.name)
+            if n.type == "TEX_IMAGE":
+                if n.image is None or n.image.size[0] == 0:
+                    continue
+                uv = None
+                v = n.inputs["Vector"]
+                if v.is_linked and v.links[0].from_node.type == "UVMAP":
+                    uv = v.links[0].from_node.uv_map or None
+                return n.image, uv
+            pend += [i for i in n.inputs if i.is_linked]
+    return None, None
+
+
+def _pixeles(img, ancho, alto):
+    """La imagen a ese tamaño: arreglo alto x ancho x 4 (0 a 255), con la primera fila arriba."""
+    import numpy as np
+    w, h = img.size
+    ch = img.channels
+    a = np.empty(w * h * ch, dtype=np.float32)
+    img.pixels.foreach_get(a)
+    a = a.reshape(h, w, ch)[::-1]
+    if ch < 3:
+        a = np.repeat(a[:, :, :1], 3, axis=2)
+    a = np.clip(a[:, :, :3], 0.0, 1.0)
+    if img.is_float:  # las de 32 bits vienen lineales
+        a = np.where(a <= 0.0031308, a * 12.92, 1.055 * np.power(a, 1 / 2.4) - 0.055)
+    if (w, h) != (ancho, alto):
+        # promedio por zonas al achicar; el punto más cercano al agrandar
+        for eje, (de, hacia) in enumerate(((h, alto), (w, ancho))):
+            if hacia < de:
+                cortes = (np.arange(hacia) * de) // hacia
+                cuantos = np.diff(np.append(cortes, de)).astype(np.float32)
+                a = np.add.reduceat(a, cortes, axis=eje) / cuantos.reshape((-1, 1, 1) if eje == 0 else (1, -1, 1))
+            elif hacia > de:
+                a = np.take(a, (np.arange(hacia) * de) // hacia, axis=eje)
+    r = np.full((alto, ancho, 4), 255, dtype=np.uint8)
+    r[:, :, :3] = np.round(a * 255)
+    return r
+
+
+def _zstd(crudo):
+    try:
+        import zstandard
+        return zstandard.ZstdCompressor(level=6).compress(crudo)
+    except ImportError:
+        pass
+    # sin la librería: el mismo formato pero sin comprimir
+    import struct
+    r = [b"\x28\xb5\x2f\xfd\xa0", struct.pack("<I", len(crudo))]
+    for i in range(0, len(crudo), 131072):
+        b = crudo[i:i + 131072]
+        r.append(struct.pack("<I", (len(b) << 3) | (1 if i + 131072 >= len(crudo) else 0))[:3])
+        r.append(b)
+    return b"".join(r)
+
+
+def _textura(me, texturas):
+    """Junta las imágenes de los materiales de la malla en una sola (Roblox acepta una por malla).
+    Regresa (número de textura, uvs por esquina, materiales con imagen, ¿se repite?) o None si no lleva."""
+    import base64
+    import numpy as np
+    if not me.uv_layers:
+        return None
+    de_mat = [_imagen_material(m) for m in me.materials]
+    usados = {min(lt.material_index, len(de_mat) - 1) for lt in me.loop_triangles} if de_mat else set()
+    con = [i for i in sorted(usados) if de_mat[i][0] is not None]
+    if not con:
+        return None
+    imgs = []
+    for i in con:
+        if de_mat[i][0] not in imgs:
+            imgs.append(de_mat[i][0])
+    lisos = len(con) < len(usados)
+    celdas = len(imgs) + (1 if lisos else 0)
+    clave = (tuple(i.name for i in imgs), lisos)
+    lado = 1
+    while lado * lado < celdas:
+        lado += 1
+    if celdas == 1:
+        w, h = imgs[0].size
+        f = min(1.0, LADO_TEXTURA / max(w, h))
+        W, H = max(1, round(w * f)), max(1, round(h * f))
+    else:
+        W = H = min(LADO_TEXTURA, max(max(i.size) for i in imgs) * lado)
+    celda = W // lado
+    num = next((k for k, t in enumerate(texturas) if t["_clave"] == clave), None)
+    if num is None:
+        if celdas == 1:
+            px = _pixeles(imgs[0], W, H)
+        else:
+            px = np.full((H, W, 4), 255, dtype=np.uint8)
+            for k, im in enumerate(imgs):
+                f, c = divmod(k, lado)
+                px[f * celda:(f + 1) * celda, c * celda:(c + 1) * celda] = _pixeles(im, celda, celda)
+        num = len(texturas)
+        texturas.append({"_clave": clave, "nombre": imgs[0].name, "ancho": W, "alto": H,
+                         "datos": base64.b64encode(_zstd(px.tobytes())).decode("ascii")})
+    activo = next((l for l in me.uv_layers if l.active_render), me.uv_layers[0])
+    capas = {i: (me.uv_layers.get(de_mat[i][1]) if de_mat[i][1] else None) or activo for i in con}
+    blanco = divmod(len(imgs), lado)
+    uvs, repite = [], False
+    for lt in me.loop_triangles:
+        i = min(lt.material_index, len(de_mat) - 1)
+        if i not in capas:
+            uvs += [round((blanco[1] + 0.5) * celda / W, 5), round((blanco[0] + 0.5) * celda / H, 5)] * 3
+            continue
+        p = [capas[i].uv[li].vector for li in lt.loops]
+        p = [(v[0], 1.0 - v[1]) for v in p]
+        if celdas > 1:
+            f, c = divmod(imgs.index(de_mat[i][0]), lado)
+            q = []
+            for e in (0, 1):
+                m = sum(v[e] for v in p) / 3
+                base = m // 1.0
+                vals = [v[e] - base for v in p]
+                if min(vals) < -0.02 or max(vals) > 1.02:
+                    repite = True
+                q.append([min(max(x, 0.0), 1.0) for x in vals])
+            # medio píxel hacia adentro, para que no se asome el color del vecino
+            p = [((c * celda + 0.5 + q[0][k] * (celda - 1)) / W, (f * celda + 0.5 + q[1][k] * (celda - 1)) / H) for k in range(3)]
+        for v in p:
+            uvs += [round(v[0], 5), round(v[1], 5)]
+    return num, uvs, con, repite
+
+
 def malla_real(nombre=None):
     ob = bpy.data.objects.get(nombre) if nombre else None
     if ob is None or ob.type != "ARMATURE":
@@ -629,7 +772,7 @@ def malla_real(nombre=None):
             huesos[b.name] = a_roblox(W @ b.matrix_local)
     antes = ob.data.pose_position
     ob.data.pose_position = "REST"  # la malla en descanso (como la pone el rig)
-    salida, avisos = [], []
+    salida, avisos, texturas = [], [], []
     try:
         bpy.context.view_layer.update()
         dg = bpy.context.evaluated_depsgraph_get()
@@ -676,9 +819,20 @@ def malla_real(nombre=None):
                         nn = (N3 @ me.corner_normals[li].vector).normalized() if hasattr(me, "corner_normals") else (N3 @ me.loops[li].normal).normalized()
                         normales += [round(x, 4) for x in (K @ nn)]
                     colores.append(min(lt.material_index, len(mats) - 1))
+                tx = None
+                try:
+                    tx = _textura(me, texturas)
+                except Exception as e:  # noqa: BLE001 (sin textura, la malla llega con sus colores)
+                    avisos.append(T("{}: no pude leer su textura ({})", me_ob.name, e))
+                if tx:
+                    for i in tx[2]:
+                        mats[i] = [1.0, 1.0, 1.0]
+                    if tx[3]:
+                        avisos.append(T("{}: una de sus texturas se repite y lleva varias. Para verla igual, hornéala en una sola (Bake)", me_ob.name))
                 salida.append({"nombre": me_ob.name, "puntos": [round(x, 5) for x in puntos], "pesos": pesos,
                                "tris": tris, "normales": normales, "color": colores,
-                               "materiales": [[round(c, 4) for c in m] for m in mats]})
+                               "materiales": [[round(c, 4) for c in m] for m in mats],
+                               **({"textura": tx[0], "uvs": tx[1]} if tx else {})})
             finally:
                 ev.to_mesh_clear()
     finally:
@@ -686,4 +840,5 @@ def malla_real(nombre=None):
         bpy.context.view_layer.update()
     if not salida and not avisos:
         avisos.append(T("Ese Armature no mueve ninguna malla"))
-    return {"armadura": ob.name, "huesos": huesos, "mallas": salida, "avisos": avisos}
+    return {"armadura": ob.name, "huesos": huesos, "mallas": salida, "avisos": avisos,
+            "texturas": [{k: v for k, v in t.items() if k != "_clave"} for t in texturas]}
