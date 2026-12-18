@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 36, 8),
+    "version": (1, 36, 9),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -170,6 +170,8 @@ def _toma(args, cuerpo):
     if not isinstance(cuerpo, dict) or not isinstance(cuerpo.get("actores"), list):
         raise ValueError("toma_rara")
     def recibir():
+        if not animacion.completar_mallas(cuerpo):
+            return {"faltanMallas": True, "nuevos": [], "emparejados": [], "claves": 0, "sueltos": 0}
         # cada toma en su .blend: se guarda el de antes y se abre (o se crea) el de esta toma
         b = {}
         try:
@@ -1053,7 +1055,7 @@ def _prefs():
         return None
 
 
-_auto = {"pedida": None}
+_auto = {"pedida": None, "preguntando": 0}
 
 
 def _auto_vivo():
@@ -1081,6 +1083,9 @@ def _auto_vivo():
         _entrar_vivo(clave[0], clave[1])
         return
     _auto["pedida"] = clave
+    if time.time() - _auto["preguntando"] < 300:
+        # ya hay una pregunta abierta (pasaste del taller a la toma): esa misma cambia sola, no se encima otra
+        return
     if bpy.app.background:
         _entrar_vivo(clave[0], clave[1])
         return
@@ -1126,32 +1131,46 @@ class RIVET_OT_preguntar_vivo(bpy.types.Operator):
     rig: bpy.props.BoolProperty()
 
     def invoke(self, context, event):
+        _auto["preguntando"] = time.time()
         try:
             return context.window_manager.invoke_props_dialog(self, width=380, title=T("rivet está abierto"), confirm_text=T("Sí, en vivo"))
         except TypeError:  # Blender viejo: sin título ni texto del botón
             return context.window_manager.invoke_props_dialog(self, width=380)
 
+    def cancel(self, context):
+        _auto["preguntando"] = 0
+
+    def _al_dia(self):
+        """Lo que rivet tiene abierto ahora (pudo cambiar con la pregunta abierta)."""
+        rv = ws.estado.get("rivet") or {}
+        if not rv.get("toma"):
+            return (self.toma, self.lugar, self.sucia, self.rig)
+        return (str(rv["toma"]), str(rv.get("lugar") or ""), bool(rv.get("sucia")), bool(rv.get("rig")))
+
     def draw(self, context):
         L = self.layout
-        if self.rig:
-            nombre = self.toma[len(blends.RIG):] if blends.es_rig(self.toma) else self.toma
+        toma, lugar, sucia, rig_ = self._al_dia()
+        if rig_:
+            nombre = toma[len(blends.RIG):] if blends.es_rig(toma) else toma
             L.label(text=T("En rivet estás editando el rig «{}» en el taller.", nombre), icon="ARMATURE_DATA")
             L.label(text=T("¿Trabajarlo en vivo aquí?"))
-            if blends.de_rivet() != (self.lugar, self.toma):
+            if blends.de_rivet() != (lugar, toma):
                 L.label(text=T("Blender guarda lo que tienes y abre el .blend de ese rig."), icon="FILE_BLEND")
             return
-        L.label(text=T("En rivet tienes abierta «{}» (sin guardar).", self.toma) if self.sucia else T("En rivet tienes abierta «{}».", self.toma), icon="LINKED")
+        L.label(text=T("En rivet tienes abierta «{}» (sin guardar).", toma) if sucia else T("En rivet tienes abierta «{}».", toma), icon="LINKED")
         L.label(text=T("¿Trabajarla en vivo aquí?"))
         actual = blends.de_rivet()
-        if actual != (self.lugar, self.toma):
+        if actual != (lugar, toma):
             L.label(text=T("Blender guarda lo que tienes y abre el .blend de esa toma."), icon="FILE_BLEND")
 
     def execute(self, context):
+        _auto["preguntando"] = 0
         if not ws.conectado():
             self.report({"ERROR"}, T("rivet ya no está conectado"))
             return {"CANCELLED"}
-        if _entrar_vivo(self.lugar, self.toma):
-            self.report({"INFO"}, T("En vivo con rivet: «{}»", self.toma))
+        toma, lugar, _s, _r = self._al_dia()
+        if _entrar_vivo(lugar, toma):
+            self.report({"INFO"}, T("En vivo con rivet: «{}»", toma))
         return {"FINISHED"}
 
 

@@ -238,6 +238,63 @@ def poner_cara(ob, textura):
     return o
 
 
+# ---------------------------------------------------------------- mallas que se doblan (con piel)
+# rivet manda la malla completa una vez, con su huella ("gk"); después, en vivo, solo la huella. Aquí se guarda para
+# volver a armarla si el rig se rehace. Si Blender se reinició y ya no la tiene, se le pide otra vez a rivet.
+_MALLAS = {}
+PIEL = "rivet piel"
+
+
+def completar_mallas(d):
+    """Pone la malla a las piezas que llegaron solo con su huella. False: falta alguna (rivet la manda otra vez)."""
+    usadas = set()
+    falta = False
+    for a in d.get("actores", []):
+        for c in a.get("cajas", []):
+            gk = c.get("gk")
+            if not gk:
+                continue
+            usadas.add(gk)
+            if c.get("g"):
+                _MALLAS[gk] = c["g"]
+            elif gk in _MALLAS:
+                c["g"] = _MALLAS[gk]
+            else:
+                falta = True
+    if usadas and not falta and len(_MALLAS) > len(usadas) + 8:
+        for k in [k for k in _MALLAS if k not in usadas]:
+            del _MALLAS[k]
+    return not falta
+
+
+def _piel_vieja(ob, a):
+    """¿La piel que llega es otra que la que está puesta? (la pintaste en el taller de rivet, o antes era una caja)"""
+    nuevas = sorted(str(c["gk"]) for c in a.get("cajas", []) if c.get("gk"))
+    if not nuevas:
+        return False
+    return nuevas != sorted(str(o["rivet_gk"]) for o in ob.children if o.get("rivet_gk"))
+
+
+def _poner_piel(cj, ob, g):
+    """Los pesos de cada punto como grupos con el nombre de su hueso y un modificador Armature: se dobla igual que en
+    Roblox (hasta 4 huesos por punto, mezcla lineal)."""
+    p = g["p"]
+    nombres = p["h"]
+    grupos = [cj.vertex_groups.new(name=n) for n in nombres]
+    q, w = p["q"], p["w"]
+    juntos = {}  # (hueso, peso) -> puntos: así Blender recibe pocos llamados
+    for i in range(len(q)):
+        if w[i] > 0:
+            juntos.setdefault((q[i], w[i]), []).append(i // 4)
+    n = len(cj.data.vertices)
+    for (h, peso), vs in juntos.items():
+        grupos[h].add([v for v in vs if v < n], peso / 1000, "REPLACE")
+    m = cj.modifiers.new(PIEL, "ARMATURE")
+    m.object = ob
+    m.use_vertex_groups = True
+    m.use_bone_envelopes = False
+
+
 def pieza_malla(nombre, g, color):
     """Una parte con su malla de verdad (la que se ve en Studio). Los puntos llegan en el espacio de la parte (Roblox)."""
     v = g["v"]
@@ -246,7 +303,7 @@ def pieza_malla(nombre, g, color):
     caras = [(t[i], t[i + 1], t[i + 2]) for i in range(0, len(t) - 2, 3)]
     me = bpy.data.meshes.new(nombre)
     me.from_pydata(pts, [], caras)
-    me.validate()
+    me.validate()  # (quita caras repetidas; los puntos se quedan en su orden: los pesos van por punto)
     for p in me.polygons:
         p.use_smooth = True
     try:
@@ -485,10 +542,16 @@ def _piezas(ob, a, col):
                     mt.blend_method = "BLEND"
         col.objects.link(cj)
         cj.parent = ob
-        cj.parent_type = "BONE"
-        cj.parent_bone = c["hueso"]
+        piel = bool(c.get("g") and c["g"].get("p"))
+        if piel:
+            cj["rivet_gk"] = str(c.get("gk") or "")
+        else:
+            cj.parent_type = "BONE"
+            cj.parent_bone = c["hueso"]
         bpy.context.view_layer.update()
         cj.matrix_world = de_roblox(c["cf"])
+        if piel:
+            _poner_piel(cj, ob, c["g"])
         if c.get("cara"):
             try:
                 ca = poner_cara(cj, c["cara"])
@@ -2392,7 +2455,7 @@ def _recibir(d):
                     if bn is not None and h.get("tipo") and "rivet_tipo" not in bn and "rivet_tipo_rivet" not in bn:
                         bn["rivet_tipo"] = bn["rivet_tipo_rivet"] = str(h["tipo"])
             # un rig de antes con cajas fantasma: ahora llega la malla de verdad
-            if not ob.get("rivet_mallas") and any(c.get("g") or c.get("cara") for c in a.get("cajas", [])):
+            if _piel_vieja(ob, a) or (not ob.get("rivet_mallas") and any(c.get("g") or c.get("cara") for c in a.get("cajas", []))):
                 try:
                     poner_piezas(ob, a, col)
                 except Exception as e:  # noqa: BLE001

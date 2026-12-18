@@ -167,7 +167,7 @@ def _transparentar(ob, n):
                 _e["sombreado"][k] = s.shading.color_type
             s.shading.color_type = "OBJECT"  # (así cada pieza puede ser transparente por su cuenta)
         for o in pz:
-            o.color[3] = 1.0 if o.parent_bone == n else TRANSPARENTE
+            o.color[3] = 1.0 if o.parent_bone == n or o.get("rivet_gk") else TRANSPARENTE
     else:
         _soltar(pz)
 
