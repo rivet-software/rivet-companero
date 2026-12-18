@@ -2043,6 +2043,9 @@ _NO_COPIAR = {"rna_type", "type", "is_valid", "error_location", "error_rotation"
 
 def guardar_propio(ob):
     # (con los ejes de cada hueso: si al rehacerlo el hueso queda girado de otro modo, lo tuyo se pasa a los nuevos)
+    # (los candados de rivet para jalar no son tuyos: se quitan aquí y se vuelven a poner al final)
+    from . import jalar
+    jalar.quitar(ob)
     g = {"bones": {}, "modo": ob.mode, "ejes": ob.get("rivet_ejes") or "{}"}
     for pb in ob.pose.bones:
         if pb.name.startswith("rivet"):
@@ -2382,6 +2385,12 @@ def _recibir(d):
                         bn["rivet_tipo"] = t
                     elif "rivet_tipo" in bn:
                         del bn["rivet_tipo"]
+            else:
+                # una toma hecha con un addon anterior no lo tenía: hace falta para jalar las piezas como en rivet
+                for h in a["huesos"]:
+                    bn = ob.data.bones.get(h["n"])
+                    if bn is not None and h.get("tipo") and "rivet_tipo" not in bn and "rivet_tipo_rivet" not in bn:
+                        bn["rivet_tipo"] = bn["rivet_tipo_rivet"] = str(h["tipo"])
             # un rig de antes con cajas fantasma: ahora llega la malla de verdad
             if not ob.get("rivet_mallas") and any(c.get("g") or c.get("cara") for c in a.get("cajas", [])):
                 try:
@@ -2444,6 +2453,18 @@ def _recibir(d):
                 import traceback
                 traceback.print_exc()
                 print("rivet: comportamientos", e)
+        if d.get("rig"):
+            if ob.get("rivet_jalar_v"):
+                from . import jalar
+                jalar.quitar(ob)
+        else:
+            # al mover una pieza sigue unida, como en rivet (G en Blender la despegaba)
+            try:
+                from . import jalar
+                if jalar._es_toma(ob):
+                    jalar.poner(ob)
+            except Exception as e:  # noqa: BLE001
+                print("rivet: jalar", e)
         if d.get("rig"):
             # el rig del taller: su descanso es el que rivet tiene ahorita (no el de cuando se armó)
             c1s = c1_guardados(ob)
@@ -3108,6 +3129,11 @@ def pose_ahora(propia=False):
         E = ejes(ob)
         huesos = _sin_las_tuyas(ob, lambda: {pb.name: a_roblox(a_rivet(E, pb.name, matriz_hueso(ob, pb))) for pb in ob.pose.bones
                                              if not es_control(pb.name)}, propia)
+        if propia:
+            # las piezas que una placa, un IK o una curva mueven del todo: lo suyo no se ve aquí, no se manda
+            from . import jalar
+            for n in jalar.mandados(ob):
+                huesos.pop(n, None)
         actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)), "huesos": huesos,
                         "propia": bool(propia),
                         "c1": c1_guardados(ob), "placas": placas_r15_ahora(ob),

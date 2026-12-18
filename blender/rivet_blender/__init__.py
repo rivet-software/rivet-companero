@@ -10,7 +10,7 @@ import zlib
 import bpy
 
 from . import idioma, servidor, animacion, comps, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar, taller
-from . import deslizadores
+from . import deslizadores, jalar
 from .idioma import T
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 36, 4),
+    "version": (1, 36, 5),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -333,6 +333,9 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
         items=(("HUESOS", "Huesos", "Cada hueso como en Blender: de donde gira a su punta"),
                ("UNIONES", "Joints", "Una bolita donde gira cada pieza y una rayita a la de arriba")),
         default="HUESOS", update=_ver_como_cambio)
+    jalar: bpy.props.BoolProperty(
+        name="Al mover, sigue unida", default=True, update=lambda s, c: jalar.todos(),
+        description=("Al mover una pieza (G) se dobla su cadena, como en rivet. Apágalo para separarla y moverla libre"))
     clave_completa: bpy.props.BoolProperty(
         name="Clave automática con los 3 ejes", default=True, update=lambda s, c: _clave_completa(),
         description=("Apaga \"Only Insert Needed\" de la clave automática de Blender: si no, una clave guarda solo los ejes "
@@ -399,6 +402,9 @@ class RIVET_PT_panel(bpy.types.Panel):
             if p is not None:
                 caja.prop(p, "camara_en", text=T("Cámara"))
                 caja.prop(p, "vivo_auto", text=T("Ofrecer en vivo al conectar"))
+        p = _prefs()
+        if p is not None and context.active_object is not None and context.active_object.get("rivet_actor"):
+            L.prop(p, "jalar", text=T("Al mover, sigue unida"))
         L.separator()
         L.label(text=T("Sin internet o sin Studio:"))
         L.operator("rivet.abrir_toma", icon="FILE_FOLDER")
@@ -1030,6 +1036,7 @@ def _ws_tick():
         _vigilar_rig()
         _vigilar_eleccion()
         taller.tick()
+        jalar.tick()
     except Exception as e:  # noqa: BLE001
         print("rivet: ws", e)
     return 0.03

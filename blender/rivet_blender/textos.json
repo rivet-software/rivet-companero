@@ -936,5 +936,19 @@
   "fr": "Valeur de ce curseur de rivet (de 0 à 1)",
   "it": "Quanto è impostato questo cursore di rivet (da 0 a 1)",
   "ru": "Насколько выставлен этот ползунок rivet (от 0 до 1)"
+ },
+ "Al mover, sigue unida": {
+  "en": "Stays attached when moved",
+  "pt": "Ao mover, continua unida",
+  "fr": "Reste attachée en bougeant",
+  "it": "Resta unita quando la muovi",
+  "ru": "При перемещении не отрывается"
+ },
+ "Al mover una pieza (G) se dobla su cadena, como en rivet. Apágalo para separarla y moverla libre": {
+  "en": "Moving a part (G) bends its chain, like in rivet. Turn it off to detach it and move it freely",
+  "pt": "Ao mover uma peça (G), a cadeia dela se dobra, como no rivet. Desligue para separá-la e movê-la livremente",
+  "fr": "Bouger une pièce (G) plie sa chaîne, comme dans rivet. Désactive-le pour la détacher et la bouger librement",
+  "it": "Muovendo un pezzo (G) si piega la sua catena, come in rivet. Disattivalo per staccarlo e muoverlo liberamente",
+  "ru": "При перемещении детали (G) сгибается её цепочка, как в rivet. Выключите, чтобы отсоединить её и двигать свободно"
  }
 }

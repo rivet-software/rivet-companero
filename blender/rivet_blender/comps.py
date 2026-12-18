@@ -87,11 +87,25 @@ def quitar(ob):
         ob["rivet_comps_heredar"] = "[]"
 
 
+# al cambiar cómo se arma, sube: los personajes que ya estaban se vuelven a armar
+_VERSION = 2
+
+
+def _raiz(b):
+    """La pieza que cuelga del HumanoidRootPart y es el cuerpo (R.esRaiz de rivet)."""
+    if b.parent is not None and not b.parent.name.startswith("rivet"):
+        return False
+    return b.get("rivet_tipo") == "torso" or b.name in ("Torso", "LowerTorso")
+
+
 def _cadena(eb, tip, n):
-    """La pieza `tip` y sus n-1 papás (de arriba a abajo)."""
+    """La pieza `tip` y sus n-1 papás (de arriba a abajo), sin llegar al cuerpo: como R.cadenaLargo de rivet. Antes la
+    raíz contaba, y al jalar una placa Blender movía todo el personaje."""
     xs = []
     b = eb.get(tip)
     while b is not None and len(xs) < n and not b.name.startswith("rivet "):
+        if xs and _raiz(b):
+            break
         xs.insert(0, b.name)
         b = b.parent
     return xs
@@ -362,7 +376,7 @@ def poner(ob, items):
     items = [x for x in items if not _ya_tuyo(ob, x)]
     js = json.dumps(items, sort_keys=True)
     hechos = json.loads(ob.get("rivet_comps_huesos") or "[]")
-    if ob.get("rivet_comps") == js and all(h in ob.data.bones for h in hechos):
+    if ob.get("rivet_comps") == js and ob.get("rivet_comps_v") == _VERSION and all(h in ob.data.bones for h in hechos):
         return False
     activo = bpy.context.view_layer.objects.active
     modo = ob.mode
@@ -662,7 +676,7 @@ def poner(ob, items):
             k = pbs[h].constraints.new("SPLINE_IK")
             k.name = RESTR + " curva"
             k.target = co
-            k.chain_count = max(1, int(it.get("n") or 2))
+            k.chain_count = max(1, len(_cadena(ob.data.bones, h, max(1, int(it.get("n") or 2)))))
             k.use_even_divisions = bool(it.get("parejo"))
             k.use_chain_offset = bool(it.get("fija"))
             k.y_scale_mode = "FIT_CURVE" if it.get("ajustar") else "NONE"
@@ -702,6 +716,7 @@ def poner(ob, items):
             _esconder(ob, ult)
     ob["rivet_comps_objs"] = json.dumps(objs)
     ob["rivet_comps"] = js
+    ob["rivet_comps_v"] = _VERSION
     ob["rivet_comps_huesos"] = json.dumps(hechos)
     ob["rivet_comps_heredar"] = json.dumps(heredar)
     bpy.ops.object.mode_set(mode="OBJECT")
