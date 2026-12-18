@@ -3,7 +3,8 @@
 #   · placa  {obj, n, w, color, tam, dib}: las n piezas de arriba de `hueso` se doblan (IK) para que su articulación
 #     llegue a la cabeza del hueso `obj` (la placa), y `hueso` gira como la placa;
 #   · ik     {obj, n, punta, w}: la punta de `hueso` llega a la cabeza de `obj` (cadena de n huesos, él incluido);
-#   · mirar  {obj, punta, w}: el largo de `hueso` (de su articulación a su punta) apunta a la cabeza de `obj`;
+#   · mirar  {obj, punta, meta, w}: el largo de `hueso` (de su articulación a su punta) apunta a la cabeza de `obj`, o al
+#     punto `meta` (en el mundo de Roblox, en descanso), que cuelga de `obj` (el Head/Tail de Blender);
 #   · copiar {de, ejes, inv, espejo, k, w}: copia el giro de `de` (en local, sumado);
 #   · mov    {lib, lim, orden}: por qué ejes gira y hasta dónde (Limit Rotation);
 #   · curva  {pts, n, res, parejo, fija, ajustar}: Spline IK; pts en el mundo de Roblox (en descanso), cada uno con
@@ -29,6 +30,7 @@ PREF_CAD = "rivet c· "      # cadena escondida (de articulación a articulació
 PREF_BLQ = "rivet cb· "     # el hueso de rivet pegado a la cadena
 PREF_GIRO = "rivet cg· "    # la punta girando como su placa
 PREF_POLO = "rivet cp· "    # hacia dónde se dobla la rodilla (enfrente; cadenas de 2)
+PREF_META = "rivet cm· "    # el punto al que mira, si no es la cabeza de un hueso
 PREF_FORM = "rivet cf· "    # el giro que pone una fórmula (se suma al hueso, como en rivet)
 PREF_CURVA = "rivet curva · "  # el objeto curva de un Spline IK
 VAR = "rivet"               # la variable de los drivers de aquí (así no se leen como tuyos)
@@ -39,7 +41,7 @@ EJE = {"X": "x", "Y": "z", "Z": "y"}
 
 
 def _es_mio(nombre):
-    return any(nombre.startswith(x) for x in (PREF_CAD, PREF_BLQ, PREF_GIRO, PREF_POLO, PREF_FORM))
+    return any(nombre.startswith(x) for x in (PREF_CAD, PREF_BLQ, PREF_GIRO, PREF_POLO, PREF_FORM, PREF_META))
 
 
 def es_driver_mio(fc):
@@ -460,6 +462,13 @@ def poner(ob, items):
             ult = _hacer_cadena(eb, reales, a_arm(it["punta"]), frente)
             if t == "ik" and len(reales) == 2 and not (isinstance(it.get("polo"), str) and it["polo"] in eb and it["polo"] != h):
                 hechos.append(_polo(eb, reales, a_arm(it["punta"]), frente, eb[obj], h))
+            if t == "mirar" and it.get("meta"):
+                g = eb.new(PREF_META + h)
+                g.head = a_arm(it["meta"])
+                g.tail = g.head + Vector((0, 0, 0.1))
+                g.parent = eb[obj]
+                g.use_deform = False
+                hechos.append(g.name)
             hechos += [PREF_CAD + r for r in reales] + [PREF_BLQ + r for r in reales]
             plan.append((it, reales, ult))
         elif t == "formula":
@@ -512,6 +521,9 @@ def poner(ob, items):
             k.name = RESTR + " " + t
             k.target = ob
             k.subtarget = it["obj"]
+            if t == "mirar" and PREF_META + h in pbs:
+                k.subtarget = PREF_META + h
+                _esconder(ob, PREF_META + h)
             k.influence = w
             for r in reales:
                 ct = pbs[r].constraints.new("COPY_TRANSFORMS")
