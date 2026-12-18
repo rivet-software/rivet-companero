@@ -66,6 +66,47 @@ def _armaduras(context):
     return [o for o in obs if deslizadores(o)]
 
 
+def _claves(ob, pbs):
+    """{deslizador: los frames donde tiene clave}"""
+    from . import animacion
+    rutas = {pb.path_from_id("location"): pb.name for pb in pbs}
+    r = {pb.name: set() for pb in pbs}
+    for c in animacion.curvas_de(ob):
+        n = rutas.get(c.data_path)
+        if n is not None:
+            r[n].update(round(k.co.x) for k in c.keyframe_points)
+    return r
+
+
+class RIVET_OT_clave_deslizador(bpy.types.Operator):
+    bl_idname = "rivet.clave_deslizador"
+    bl_label = "Clave del deslizador"
+    bl_description = "Pone la clave de este deslizador en este frame; si ya hay una, la quita"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    personaje: bpy.props.StringProperty()
+    hueso: bpy.props.StringProperty()
+
+    def execute(self, context):
+        ob = bpy.data.objects.get(self.personaje)
+        pb = ob.pose.bones.get(self.hueso) if ob is not None and ob.type == "ARMATURE" else None
+        if pb is None:
+            return {"CANCELLED"}
+        f = context.scene.frame_current
+        try:
+            if f in _claves(ob, [pb])[pb.name]:
+                pb.keyframe_delete("location", frame=f, group=pb.name)
+            else:
+                pb.keyframe_insert("location", frame=f, group=pb.name)
+        except (RuntimeError, TypeError) as e:
+            self.report({"WARNING"}, str(e))
+            return {"CANCELLED"}
+        for w in context.window_manager.windows:
+            for a in w.screen.areas:
+                a.tag_redraw()
+        return {"FINISHED"}
+
+
 class RIVET_PT_deslizadores(bpy.types.Panel):
     bl_label = "Deslizadores"
     bl_idname = "RIVET_PT_deslizadores"
@@ -80,23 +121,37 @@ class RIVET_PT_deslizadores(bpy.types.Panel):
 
     def draw(self, context):
         L = self.layout
+        f = context.scene.frame_current
         obs = _armaduras(context)
         for ob in obs:
             if len(obs) > 1:
                 L.label(text=ob.name, icon="ARMATURE_DATA")
             col = L.column(align=True)
-            for pb in deslizadores(ob):
-                col.prop(pb, "rivet_desl", text=pb.name, slider=True)
+            pbs = deslizadores(ob)
+            claves = _claves(ob, pbs)
+            for pb in pbs:
+                fila = col.row(align=True)
+                fila.prop(pb, "rivet_desl", text=pb.name, slider=True)
+                # el puntito de Blender: rombo lleno = clave en este frame, rombo vacío = tiene claves en otros
+                fr = claves[pb.name]
+                op = fila.operator("rivet.clave_deslizador", text="", emboss=False,
+                                   icon="DECORATE_KEYFRAME" if f in fr else "DECORATE_ANIMATE" if fr else "DECORATE")
+                op.personaje, op.hueso = ob.name, pb.name
         L.label(text=T("Arrastra: sus piezas se mueven con la barrita"), icon="INFO")
+        try:
+            L.prop(context.preferences.addons[__package__].preferences, "ver_desl", text=T("Verlos también en la vista"))
+        except (KeyError, AttributeError):
+            pass
 
 
-CLASES = (RIVET_PT_deslizadores,)
+CLASES = (RIVET_OT_clave_deslizador, RIVET_PT_deslizadores)
 
 
 def register():
     bpy.types.PoseBone.rivet_desl = bpy.props.FloatProperty(
         name="Deslizador", description="Cuánto está puesto este deslizador de rivet (de 0 a 1)",
-        min=0.0, max=1.0, soft_min=0.0, soft_max=1.0, subtype="FACTOR", get=_leer, set=_poner)
+        min=0.0, max=1.0, soft_min=0.0, soft_max=1.0, subtype="FACTOR", get=_leer, set=_poner,
+        options=set())  # (sin clave propia: la clave va en el hueso, que es lo que lee rivet)
 
 
 def unregister():

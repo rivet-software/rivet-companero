@@ -6,6 +6,8 @@
 #     hacía nada y a rivet le llegaba un cambio que no se veía. Se mueven con su placa o con los puntos de su curva.
 #   · Las piezas con receta: con la barrita en 0 se jalan; con la barrita arriba solo se giran (R), porque Blender
 #     volvería a sumar el giro de la receta al soltar.
+#   · Los deslizadores se esconden de la vista (eran cubitos sin nombre flotando sobre el personaje): se mueven con su
+#     barrita en N › rivet. Con «Verlos también en la vista» vuelven a salir.
 import json
 import time
 
@@ -38,9 +40,36 @@ def prendido():
         return True
 
 
+def ver_desl():
+    try:
+        return bool(bpy.context.preferences.addons[__package__].preferences.ver_desl)
+    except (KeyError, AttributeError):
+        return False
+
+
 def _marca(ob):
     # (al prender o apagar el IK de piernas cambia qué se puede jalar)
-    return "%d:%s" % (VERSION, ob.get("rivet_ik_on"))
+    return "%d:%s:%d" % (VERSION, ob.get("rivet_ik_on"), ver_desl())
+
+
+def escondidos(ob):
+    """Los huesos que escondió el addon, no tú."""
+    return set(_lista(ob, "rivet_jalar_ocultos")) | set(_lista(ob, "rivet_desl_ocultos"))
+
+
+def _deslizadores(ob, ver):
+    """Esconde los controles de las barritas (solo de la vista: se mueven igual). Los que escondiste tú se quedan así."""
+    from . import animacion, deslizadores
+    antes = _lista(ob, "rivet_desl_ocultos")
+    ocultos = [] if ver else [pb.name for pb in deslizadores.deslizadores(ob) if pb.name in antes or not pb.hide]
+    for n in antes:
+        if n not in ocultos:
+            animacion._esconder(ob, n, False)
+    for n in ocultos:
+        if n not in antes or not ob.pose.bones[n].hide:
+            animacion._esconder(ob, n, True)
+    if ocultos != antes:
+        ob["rivet_desl_ocultos"] = json.dumps(ocultos)
 
 
 def _papa(pb):
@@ -130,6 +159,7 @@ def quitar(ob):
     for n in _lista(ob, "rivet_jalar_ocultos"):
         _mandado(ob, n, False)
     ob["rivet_jalar_ocultos"] = "[]"
+    _deslizadores(ob, True)
 
 
 def _fijar(ob, n, si):
@@ -180,6 +210,7 @@ def _plan(ob, man):
 def poner(ob):
     """Deja las reglas como deben ir. Se puede llamar las veces que sea: si ya están, no toca nada."""
     ob["rivet_jalar_v"] = _marca(ob)
+    _deslizadores(ob, ver_desl())
     man = mandados(ob)
     antes = _lista(ob, "rivet_jalar_ocultos")
     ocultos = [n for n in sorted(man) if n in antes or not (

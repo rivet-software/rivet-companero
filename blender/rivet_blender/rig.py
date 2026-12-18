@@ -481,6 +481,8 @@ def exportar(nombre=None, actor=None, propio=False):
     except AttributeError:
         pass
     E = ejes(ob)
+    from . import jalar
+    nuestros = jalar.escondidos(ob)
     for b in arm.bones:
         if propio and b.name.startswith("rivet"):
             continue
@@ -502,7 +504,8 @@ def exportar(nombre=None, actor=None, propio=False):
             "largo": round(b.length * W.to_scale().y, 5),
             "deforma": bool(b.use_deform),
             "forma": _forma(pb, b.length, O),
-            "oculto": bool(b.hide or getattr(pb, "hide", False)),
+            # (los que esconde el addon en una toma no cuentan: no los escondiste tú)
+            "oculto": bool(b.hide or getattr(pb, "hide", False)) and b.name not in nuestros,
             "rotacion": orden_rivet(E, b.name, pb.rotation_mode),
             "colecciones": [bc.name for bc in getattr(b, "collections", [])],
             "tipo": str(b.get("rivet_tipo") or "") or None,

@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 36, 6),
+    "version": (1, 36, 7),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -336,6 +336,10 @@ class RIVET_preferencias(bpy.types.AddonPreferences):
     jalar: bpy.props.BoolProperty(
         name="Al mover, sigue unida", default=True, update=lambda s, c: jalar.todos(),
         description=("Al mover una pieza (G) se dobla su cadena, como en rivet. Apágalo para separarla y moverla libre"))
+    ver_desl: bpy.props.BoolProperty(
+        name="Verlos también en la vista", default=False, update=lambda s, c: jalar.todos(),
+        description=("Muestra los controles de las barritas sobre el personaje: así los eliges y ves sus claves en la "
+                     "línea de tiempo"))
     clave_completa: bpy.props.BoolProperty(
         name="Clave automática con los 3 ejes", default=True, update=lambda s, c: _clave_completa(),
         description=("Apaga \"Only Insert Needed\" de la clave automática de Blender: si no, una clave guarda solo los ejes "

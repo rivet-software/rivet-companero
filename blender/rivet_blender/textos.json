@@ -950,5 +950,26 @@
   "fr": "Bouger une pièce (G) plie sa chaîne, comme dans rivet. Désactive-le pour la détacher et la bouger librement",
   "it": "Muovendo un pezzo (G) si piega la sua catena, come in rivet. Disattivalo per staccarlo e muoverlo liberamente",
   "ru": "При перемещении детали (G) сгибается её цепочка, как в rivet. Выключите, чтобы отсоединить её и двигать свободно"
+ },
+ "Verlos también en la vista": {
+  "en": "Show them in the viewport too",
+  "pt": "Mostrar também na vista",
+  "fr": "Les voir aussi dans la vue",
+  "it": "Mostrali anche nella vista",
+  "ru": "Показывать и в окне вида"
+ },
+ "Clave del deslizador": {
+  "en": "Slider key",
+  "pt": "Chave do controle deslizante",
+  "fr": "Clé du curseur",
+  "it": "Chiave del cursore",
+  "ru": "Ключ ползунка"
+ },
+ "Pone la clave de este deslizador en este frame; si ya hay una, la quita": {
+  "en": "Sets a key for this slider on this frame; if there is one already, removes it",
+  "pt": "Põe a chave deste controle neste quadro; se já houver uma, remove",
+  "fr": "Pose la clé de ce curseur sur cette image ; s’il y en a déjà une, l’enlève",
+  "it": "Mette la chiave di questo cursore in questo fotogramma; se c’è già, la toglie",
+  "ru": "Ставит ключ этого ползунка на этом кадре; если он уже есть, убирает"
  }
 }
