@@ -187,7 +187,7 @@ extension Modelo {
     }
     func exportar(_ c: Cosa) {
         let p = NSSavePanel()
-        p.nameFieldStringValue = c.archivo.lastPathComponent
+        p.nameFieldStringValue = limpio(c.nombre) + "." + c.archivo.pathExtension // como se llama ahora, aunque el archivo tenga el nombre de antes
         p.canCreateDirectories = true
         guard p.runModal() == .OK, let dest = p.url, dest.path != c.archivo.path else { return }
         do {

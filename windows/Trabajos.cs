@@ -355,7 +355,7 @@ static partial class Companero
         }
         void Exportar(Cosa c)
         {
-            using (var p = new SaveFileDialog { FileName = Path.GetFileName(c.Archivo), Filter = "*" + Path.GetExtension(c.Archivo) + "|*" + Path.GetExtension(c.Archivo) })
+            using (var p = new SaveFileDialog { FileName = Limpio(c.Nombre) + Path.GetExtension(c.Archivo), Filter = "*" + Path.GetExtension(c.Archivo) + "|*" + Path.GetExtension(c.Archivo) })
             {
                 if (p.ShowDialog(this) != DialogResult.OK || string.Equals(Path.GetFullPath(p.FileName), Path.GetFullPath(c.Archivo), StringComparison.OrdinalIgnoreCase)) return;
                 try { File.Copy(c.Archivo, p.FileName, true); Listo(T("Listo: exportado"), T("Guardé una copia donde elegiste. Ya la puedes mandar."), true); }
