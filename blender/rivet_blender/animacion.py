@@ -558,7 +558,11 @@ def _piezas(ob, a, col):
         piel = bool(c.get("g") and c["g"].get("p"))
         if piel:
             cj["rivet_gk"] = str(c.get("gk") or "")
-            ob["rivet_hueso_malla"] = c["hueso"]
+            # (dn: la malla solo cuelga del rig; ese hueso es uno tuyo y se sigue viendo)
+            if not c.get("dn"):
+                ob["rivet_hueso_malla"] = c["hueso"]
+            elif ob.get("rivet_hueso_malla") == c["hueso"]:
+                del ob["rivet_hueso_malla"]
         else:
             cj.parent_type = "BONE"
             cj.parent_bone = c["hueso"]
@@ -1043,6 +1047,8 @@ def _ejes_de(a, inv):
             hijos.setdefault(h["papa"], []).append(h["n"])
     cajas = {}
     for c in a.get("cajas", []):
+        if c.get("gk"):
+            continue  # una malla que se dobla mide lo que todo el cuerpo: no dice el largo de ningún hueso
         v = c["t"][0] * c["t"][1] * c["t"][2]
         if c["hueso"] in M and (c["hueso"] not in cajas or v > cajas[c["hueso"]][0]):
             cajas[c["hueso"]] = (v, c)
