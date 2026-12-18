@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 36, 3),
+    "version": (1, 36, 4),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -141,7 +141,7 @@ def _pose(args, cuerpo):
     sesion.latido()
 
     def todo():
-        r = animacion.pose_ahora()
+        r = animacion.pose_ahora(bool(isinstance(cuerpo, dict) and cuerpo.get("propia")))
         r["rev"] = huella(None)
         r["cerrado"] = sesion.cerrado()
         r["toma"] = bpy.context.scene.get("rivet_toma_vivo") or ""

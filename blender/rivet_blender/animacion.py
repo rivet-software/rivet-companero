@@ -3078,8 +3078,10 @@ def traer(nombre=None, hornear=False):
 
 
 # ---------------------------------------------------------------- en vivo: la pose y el frame de ahorita
-def pose_ahora():
-    """La pose que se ve ahorita en cada Armature emparejado (aunque no tenga clave) y el frame actual."""
+def pose_ahora(propia=False):
+    """La pose que se ve ahorita en cada Armature emparejado (aunque no tenga clave) y el frame actual.
+    propia=True (rivet 0.761+, en una toma): la pose propia de cada hueso, sin lo que le suman las recetas y demás
+    comportamientos (rivet los calcula encima; con ellos puestos, los sumaba otra vez)."""
     sc = bpy.context.scene
     actores = []
     for ob in bpy.data.objects:
@@ -3105,8 +3107,9 @@ def pose_ahora():
             continue
         E = ejes(ob)
         huesos = _sin_las_tuyas(ob, lambda: {pb.name: a_roblox(a_rivet(E, pb.name, matriz_hueso(ob, pb))) for pb in ob.pose.bones
-                                             if not es_control(pb.name)})
+                                             if not es_control(pb.name)}, propia)
         actores.append({"actor": ob.get("rivet_actor"), "raiz": a_roblox(matriz_raiz(ob)), "huesos": huesos,
+                        "propia": bool(propia),
                         "c1": c1_guardados(ob), "placas": placas_r15_ahora(ob),
                         "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id")})
     return {"frame": sc.frame_current, "fps": sc.render.fps, "actores": actores}
@@ -3118,9 +3121,12 @@ _LAS_HACE_RIVET = {"COPY_ROTATION", "IK", "DAMPED_TRACK", "TRACK_TO", "LOCKED_TR
                    "SPLINE_IK"}
 
 
-def _sin_las_tuyas(ob, leer):
+def _sin_las_tuyas(ob, leer, propia=False):
+    """propia=True: también sin los comportamientos de rivet (recetas, IK, curva…); se quedan los topes."""
     ks = [c for pb in ob.pose.bones for c in pb.constraints
-          if c.type in _LAS_HACE_RIVET and not c.name.startswith("rivet") and not c.mute]
+          if not c.mute and ((c.type in _LAS_HACE_RIVET and not c.name.startswith("rivet"))
+                             or (propia and c.name.startswith("rivet comp")
+                                 and not c.name.startswith(("rivet comp deslizador", "rivet comp movimiento"))))]
     if not ks:
         return leer()
     for c in ks:
