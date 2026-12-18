@@ -1,4 +1,5 @@
-// rivet compañero · ventana "Recuperar trabajo"
+// rivet compañero · ventana "Trabajos": Tomas, Rigs y Recetas (Rigs y Recetas viven en trabajos.swift)
+// Apartado Tomas:
 // Junta en una sola lista todas las versiones de cada toma: lo que guardaste en rivet, sus copias automáticas,
 // sus rescates y tus .blend (el guardado, el anterior y las copias). Eliges la buena y le das "Usar esta":
 //   · una de rivet: rivet la abre como toma nueva la próxima vez que vuelvas a Studio (tu toma no se toca)
@@ -60,6 +61,7 @@ struct TomaR: Identifiable {
     let lugarNombre: String
     let nombre: String
     var versiones: [Version]
+    var enStudio = true // rivet nos dice qué tomas tiene el lugar; las que borraste van aparte, al final
     var ultima: Date { versiones.map(\.fecha).max() ?? .distantPast }
     var urgentes: [Version] { versiones.filter { $0.grupo == .urgente } }
     var automaticos: [Version] { versiones.filter { $0.grupo == .automatico } }
@@ -82,7 +84,7 @@ enum Buscar {
     static func mod(_ u: URL) -> Date { ((try? fm.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date) ?? .distantPast }
     static func nombreLugar(_ lugar: String) -> String {
         if let s = try? String(contentsOf: RESPALDOS.appendingPathComponent(lugar).appendingPathComponent(".nombre"), encoding: .utf8),
-           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !s.contains("_AutoRecovery_") {
             return s.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return lugar.hasPrefix("n_") ? String(lugar.dropFirst(2)) : T("Lugar {}", lugar)
@@ -167,7 +169,7 @@ enum Buscar {
         }
         let copias = BLENDERS.appendingPathComponent("copias")
         let listaCopias = archivos(copias, ".blend")
-        for lugar in dirs(BLENDERS) where lugar != "copias" {
+        for lugar in dirs(BLENDERS) where lugar != "copias" && lugar != "papelera" {
             let bl = BLENDERS.appendingPathComponent(lugar)
             for x in archivos(bl, ".blend") {
                 let toma = String(x.dropLast(6))
@@ -186,8 +188,11 @@ enum Buscar {
         // a qué carpeta va cada versión. Urgente = trabajo que no alcanzaste a guardar y que es más nuevo que lo
         // último que guardaste (si guardaste después, ya no urge y se va con las automáticas)
         let ign = Ignorados.leer()
+        var vivas: [String: Set<String>?] = [:]
         return m.values.map { t -> TomaR in
             var t = t
+            if vivas[t.lugar] == nil { vivas[t.lugar] = .some(EnStudio.leer(t.lugar, "tomas").map { Set($0.map { base($0).0 }) }) }
+            if let v = vivas[t.lugar] ?? nil { t.enStudio = v.contains(t.nombre) }
             for i in t.versiones.indices where ign.contains(t.versiones[i].id) { t.versiones[i].ignorado = true }
             let ultRivet = t.versiones.filter { $0.fuente == .rivet && $0.tipo == "guardado" && $0.variante == nil }.map(\.fecha).max() ?? .distantPast
             let ultBlender = t.versiones.filter { $0.esActual }.map(\.fecha).max() ?? .distantPast
@@ -312,11 +317,19 @@ final class Modelo: ObservableObject {
     @Published var listo: (titulo: String, texto: String, bien: Bool)?
     @Published var abiertas: Set<String> = ["guardado"] // carpetas abiertas (Copias automáticas empieza cerrada)
 
+    @Published var parte: Parte = .tomas
+    @Published var cosas: [Cosa] = []       // rigs o recetas, según el apartado
+    @Published var cosaElegida: String?
+    @Published var tirarCosa: Cosa?
+    @Published var tirarTomas: [TomaR]?     // tomas que ya no están en Studio, a la Papelera
+    @Published var verIdas = false          // "Ya no están en Studio" empieza cerrado
+
     var toma: TomaR? { tomas.first { $0.id == elegida } }
 
     func cargar() {
         tomas = Buscar.todo()
-        if elegida == nil || !tomas.contains(where: { $0.id == elegida }) { elegida = tomas.first?.id }
+        if elegida == nil || !tomas.contains(where: { $0.id == elegida }) { elegida = (tomas.first { $0.enStudio } ?? tomas.first)?.id }
+        cargarCosas()
     }
 
     func ignorar(_ vs: [Version], _ si: Bool) {
@@ -372,28 +385,34 @@ struct VistaRecuperar: View {
         HStack(spacing: 0) {
             lista.frame(width: 260)
             Rectangle().fill(Color.raya).frame(width: 0.5)
-            detalle.frame(maxWidth: .infinity, maxHeight: .infinity)
+            Group { if m.parte == .tomas { detalle } else { DetalleCosa(m: m) } }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.fondo)
         .foregroundColor(.texto)
         .overlay(confirmacion)
         .overlay(confirmarBorrar)
+        .overlay(ConfirmarTirar(m: m))
     }
 
     // ------------------------------------------------ izquierda: tus escenas, por juego
     var lista: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(T("Recuperar trabajo")).font(.system(size: 17, weight: .bold))
-                Text(T("Elige una escena para ver sus versiones")).font(.system(size: 11)).foregroundColor(.suave)
+                Text(T("Trabajos")).font(.system(size: 17, weight: .bold))
+                Pestanas(m: m).padding(.top, 5)
+                Text(m.parte.ayuda).font(.system(size: 11)).foregroundColor(.suave).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             }
             .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 10)
             Desplazable {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(lugares(), id: \.0) { l in
-                        Text(l.0.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundColor(.suave)
-                            .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 2)
-                        ForEach(l.1) { t in filaToma(t) }
+                    if m.parte == .tomas {
+                        ForEach(lugares(m.tomas.filter(\.enStudio)), id: \.0) { l in
+                            tituloLugar(l.0)
+                            ForEach(l.1) { t in filaToma(t) }
+                        }
+                        idas
+                    } else {
+                        ListaCosas(m: m)
                     }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 12)
@@ -402,9 +421,31 @@ struct VistaRecuperar: View {
         .background(Color.panelR)
     }
 
-    func lugares() -> [(String, [TomaR])] {
+    func tituloLugar(_ s: String) -> some View {
+        Text(s.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundColor(.suave).lineLimit(1)
+            .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 2)
+    }
+
+    // las tomas que ya no están en tu lugar de Studio: aparte y cerradas, pero sus copias siguen aquí por si las quieres
+    @ViewBuilder var idas: some View {
+        let ts = m.tomas.filter { !$0.enStudio }
+        if !ts.isEmpty {
+            CabezaIdas(titulo: T("Ya no están en Studio"), n: ts.count, abierta: $m.verIdas)
+            if m.verIdas {
+                Text(T("Tomas que borraste o renombraste, o que no alcanzaste a guardar. Aquí siguen sus copias."))
+                    .font(.system(size: 11)).foregroundColor(.suave).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10)
+                Button(T("Mandar todas a la Papelera…")) { m.tirarTomas = ts }.buttonStyle(EstiloBoton()).padding(.horizontal, 10).padding(.vertical, 4)
+                ForEach(lugares(ts), id: \.0) { l in
+                    tituloLugar(l.0)
+                    ForEach(l.1) { t in filaToma(t) }
+                }
+            }
+        }
+    }
+
+    func lugares(_ ts: [TomaR]) -> [(String, [TomaR])] {
         var out: [(String, [TomaR])] = []
-        for t in m.tomas {
+        for t in ts {
             if let i = out.firstIndex(where: { $0.0 == t.lugarNombre }) { out[i].1.append(t) } else { out.append((t.lugarNombre, [t])) }
         }
         return out
@@ -412,7 +453,7 @@ struct VistaRecuperar: View {
 
     func filaToma(_ t: TomaR) -> some View {
         let sel = t.id == m.elegida
-        let urg = t.urgentes.count
+        let urg = t.enStudio ? t.urgentes.count : 0 // las que ya no están en Studio no avisan
         return HStack(spacing: 10) {
             Image(systemName: "film.stack").font(.system(size: 14)).foregroundColor(sel ? .ambar : .suave).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
@@ -434,10 +475,18 @@ struct VistaRecuperar: View {
     @ViewBuilder var detalle: some View {
         if let t = m.toma {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(t.nombre).font(.system(size: 20, weight: .bold)).lineLimit(1)
-                    Text(T("{} · {} versiones · lo de ahora se guarda antes de cambiarlo", t.lugarNombre, t.versiones.count))
-                        .font(.system(size: 12)).foregroundColor(.suave).lineLimit(1)
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(t.nombre).font(.system(size: 20, weight: .bold)).lineLimit(1)
+                        Text(t.enStudio ? T("{} · {} versiones · lo de ahora se guarda antes de cambiarlo", t.lugarNombre, t.versiones.count)
+                                        : T("{} · {} versiones · esta toma ya no está en Studio", t.lugarNombre, t.versiones.count))
+                            .font(.system(size: 12)).foregroundColor(.suave).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if !t.enStudio {
+                        Button { m.listo = nil; m.tirarTomas = [t] } label: { Image(systemName: "trash").font(.system(size: 12)) }
+                            .buttonStyle(EstiloBoton()).help(T("Mandar esta toma y todas sus copias a la Papelera"))
+                    }
                 }
                 .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 10)
                 if let l = m.listo { aviso(l) }
@@ -668,9 +717,10 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
     let ventana: NSWindow
     let modelo = Modelo()
 
-    static func mostrar() {
+    static func mostrar(_ parte: Parte = .tomas) {
         let v = actual ?? VentanaRecuperar()
         actual = v
+        v.modelo.ir(parte)
         v.modelo.cargar()
         NSApp.activate(ignoringOtherApps: true)
         v.ventana.makeKeyAndOrderFront(nil)
@@ -681,7 +731,7 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
         ventana = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 580),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
-        ventana.title = T("rivet · Recuperar trabajo")
+        ventana.title = T("rivet · Trabajos")
         ventana.isReleasedWhenClosed = false
         ventana.appearance = NSAppearance(named: .darkAqua) // el tema rivet es oscuro
         ventana.backgroundColor = NSColor(red: 0x22 / 255.0, green: 0x23 / 255.0, blue: 0x1F / 255.0, alpha: 1)
@@ -703,7 +753,7 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
         ventana.delegate = self
         Idioma.alCambiar.append { [weak self] in
             guard let self = self else { return }
-            self.ventana.title = T("rivet · Recuperar trabajo")
+            self.ventana.title = T("rivet · Trabajos")
             self.modelo.listo = nil
             self.modelo.cargar()
         }
@@ -720,7 +770,10 @@ final class VentanaRecuperar: NSObject, NSWindowDelegate {
 @MainActor func fotoDeVentana(_ ruta: String, confirmar: String?) {
     MODO_FOTO = true
     let m = Modelo()
+    if let p = ProcessInfo.processInfo.environment["RIVET_FOTO_PARTE"], let q = Parte(rawValue: p) { m.parte = q }
+    if ProcessInfo.processInfo.environment["RIVET_FOTO_IDAS"] != nil { m.verIdas = true }
     m.cargar()
+    if let c = ProcessInfo.processInfo.environment["RIVET_FOTO_COSA"] { probarCosa(m, c) }
     if let n = ProcessInfo.processInfo.environment["RIVET_FOTO_TOMA"], let t = m.tomas.first(where: { $0.nombre == n }) { m.elegida = t.id }
     if ProcessInfo.processInfo.environment["RIVET_FOTO_AUTO"] != nil { m.abiertas.insert("auto") }
     if let c = confirmar, c == "rivet" || c == "blender", let t = m.toma {

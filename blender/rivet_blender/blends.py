@@ -311,7 +311,7 @@ def guardar(toma=None):
 
 
 def revisar_recuperar():
-    """En el compañero (Recuperar trabajo) elegiste una versión de este .blend: el compañero ya la puso en el disco
+    """En el compañero (Trabajos › Tomas) elegiste una versión de este .blend: el compañero ya la puso en el disco
     (y guardó antes lo de ahora); aquí solo se recarga. Lo que hubiera sin guardar se guarda antes como copia."""
     p = os.path.join(carpeta(), ".recuperar.json")
     if not os.path.exists(p):
@@ -351,5 +351,5 @@ def revisar_recuperar():
                 bpy.ops.wm.revert_mainfile()
         else:
             bpy.ops.wm.revert_mainfile()
-    print("rivet: recargué la versión elegida en Recuperar trabajo", ("(lo de antes: %s)" % copia) if copia else "")
+    print("rivet: recargué la versión elegida en el compañero", ("(lo de antes: %s)" % copia) if copia else "")
     return copia or True

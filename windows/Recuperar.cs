@@ -1,4 +1,5 @@
-// rivet compañero (Windows) · ventana "Recuperar trabajo"
+// rivet compañero (Windows) · ventana "Trabajos": Tomas, Rigs y Recetas (lo de Rigs y Recetas está en Trabajos.cs)
+// Apartado Tomas:
 // Lo mismo que la de Mac: junta en una sola lista todas las versiones de cada toma (lo que guardaste en rivet,
 // sus copias automáticas, sus rescates y tus .blend). Eliges la buena y le das "Usar esta":
 //   · una de rivet: rivet la abre como toma nueva la próxima vez que vuelvas a Studio (tu toma no se toca)
@@ -55,6 +56,7 @@ static partial class Companero
     class TomaR
     {
         public string Id, Lugar, LugarNombre, Nombre;
+        public bool EnStudio = true; // rivet nos dice qué tomas tiene el lugar; las que borraste van aparte, al final
         public List<Version> Versiones = new List<Version>();
         public DateTime Ultima { get { return Versiones.Count == 0 ? DateTime.MinValue : Versiones.Max(v => v.Fecha); } }
         public List<Version> De(int grupo) { return Versiones.Where(v => v.Grupo == grupo).ToList(); }
@@ -105,7 +107,7 @@ static partial class Companero
             try
             {
                 string s = File.ReadAllText(Path.Combine(Path.Combine(RESPALDOS, lugar), ".nombre"), Encoding.UTF8).Trim();
-                if (s.Length > 0) return s;
+                if (s.Length > 0 && !s.Contains("_AutoRecovery_")) return s;
             }
             catch { }
             return lugar.StartsWith("n_") ? lugar.Substring(2) : T("Lugar {}", lugar);
@@ -216,7 +218,7 @@ static partial class Companero
             var listaCopias = Hallar.Archivos(copias, ".blend");
             foreach (var lugar in Hallar.Dirs(BLENDERS))
             {
-                if (lugar == "copias") continue;
+                if (lugar == "copias" || lugar == "papelera") continue;
                 string bl = Path.Combine(BLENDERS, lugar);
                 foreach (var x in Hallar.Archivos(bl, ".blend"))
                 {
@@ -238,8 +240,15 @@ static partial class Companero
             // último que guardaste (si guardaste después, ya no urge y se va con las automáticas)
             var ign = LeerIgnorados();
             var lista = m.Values.ToList();
+            var vivas = new Dictionary<string, HashSet<string>>();
             foreach (var t in lista)
             {
+                if (!vivas.ContainsKey(t.Lugar))
+                {
+                    var ns = LeerStudio(t.Lugar, "tomas");
+                    vivas[t.Lugar] = ns == null ? null : new HashSet<string>(ns.Select(x => Base(x)[0]));
+                }
+                if (vivas[t.Lugar] != null) t.EnStudio = vivas[t.Lugar].Contains(t.Nombre);
                 foreach (var v in t.Versiones) if (ign.Contains(v.Id)) v.Ignorado = true;
                 var gr = t.Versiones.Where(v => v.EsRivet && v.Tipo == "guardado" && v.Variante == null).Select(v => v.Fecha).ToList();
                 DateTime ultRivet = gr.Count > 0 ? gr.Max() : DateTime.MinValue;
@@ -300,7 +309,7 @@ static partial class Companero
         return copia;
     }
 
-    // /pedido: elegiste en "Recuperar trabajo" una versión de rivet; rivet la pide al volver a Studio (una sola vez)
+    // /pedido: elegiste en Trabajos › Tomas una versión de rivet; rivet la pide al volver a Studio (una sola vez)
     static Dictionary<string, object> Pedido(object lugarPedido)
     {
         string p = PEDIDO_RIVET;
@@ -479,7 +488,7 @@ static partial class Companero
             // una tira de película chiquita
             Color ic = sel ? AMBAR : SUAVE;
             using (var pen = new Pen(ic, 1.5f)) { g.DrawRectangle(pen, 12, 16, 14, 14); g.DrawLine(pen, 12, 20, 26, 20); g.DrawLine(pen, 12, 26, 26, 26); }
-            int urg = t.De(0).Count;
+            int urg = t.EnStudio ? t.De(0).Count : 0; // las que ya no están en Studio no avisan
             int fin = Width - (urg > 0 ? 24 : 10);
             Escribir(g, t.Nombre, Fuente(13, true), new Rectangle(38, 7, fin - 38, 18), TEXTO);
             string sub = urg > 0 ? (urg == 1 ? T("Hay 1 rescate por recuperar") : T("Hay {} rescates por recuperar", urg)) : Hace(t.Ultima);
@@ -757,11 +766,13 @@ static partial class Companero
             Font = Fuente(12, false);
             AutoScaleMode = AutoScaleMode.None;
             int ancho = 460;
+            int dx = v == null ? 0 : 44; // sin versión no hay circulito
             var lt = new Label { Text = titulo, Font = Fuente(15, true), ForeColor = TEXTO, AutoSize = false, UseMnemonic = false };
-            int ht = AltoTexto(titulo, lt.Font, ancho - 40 - 44);
-            lt.SetBounds(20 + 44, 20 + Math.Max(0, (32 - ht) / 2), ancho - 40 - 44, ht);
+            int ht = AltoTexto(titulo, lt.Font, ancho - 40 - dx);
+            lt.SetBounds(20 + dx, 20 + Math.Max(0, (32 - ht) / 2), ancho - 40 - dx, ht);
             var ic = new Pieza { BackColor = PANEL };
             ic.SetBounds(20, 20, 32, 32);
+            ic.Visible = v != null;
             ic.Paint += (a, e) => Icono(e.Graphics, v, 0, 0);
             int y = 20 + Math.Max(32, ht) + 12;
             var lx = new Label { Text = texto, Font = Fuente(12, false), ForeColor = TEXTO, AutoSize = false, UseMnemonic = false };
@@ -791,7 +802,7 @@ static partial class Companero
     }
 
     // ------------------------------------------------------------ la ventana (solo existe mientras está abierta)
-    class VentanaRecuperar : Form
+    partial class VentanaRecuperar : Form
     {
         public static VentanaRecuperar Actual;
         public readonly ToolTip tip = new ToolTip();
@@ -805,11 +816,9 @@ static partial class Companero
         // cambiaste de idioma en el menú del iconito
         public void CambioDeIdioma()
         {
-            Text = T("rivet · Recuperar trabajo");
-            l1.Text = T("Recuperar trabajo");
-            l2.Text = T("Elige una escena para ver sus versiones");
-            v1.Text = T("Todavía no hay nada que recuperar");
-            v2.Text = T("Cuando guardes en rivet o en Blender, tus versiones aparecen aquí.");
+            Text = T("rivet · Trabajos");
+            l1.Text = T("Trabajos");
+            PintarPestanas();
             aviso.Visible = false;
             Cargar(true);
         }
@@ -817,11 +826,12 @@ static partial class Companero
         readonly Panel vacio;
         static string ARCHIVO_LUGAR { get { return Path.Combine(CARPETA, ".ventana-recuperar.txt"); } }
 
-        public static void Mostrar()
+        public static void Mostrar(string parte)
         {
-            if (Actual == null || Actual.IsDisposed) { Actual = new VentanaRecuperar(); Actual.Show(); }
+            if (Actual == null || Actual.IsDisposed) { Actual = new VentanaRecuperar(); Actual.Show(); Actual.Ir(parte); }
             else
             {
+                Actual.Ir(parte);
                 if (Actual.WindowState == FormWindowState.Minimized) Actual.WindowState = FormWindowState.Normal;
                 Actual.Cargar();
                 Actual.Activate();
@@ -830,7 +840,7 @@ static partial class Companero
 
         public VentanaRecuperar()
         {
-            Text = T("rivet · Recuperar trabajo");
+            Text = T("rivet · Trabajos");
             AutoScaleMode = AutoScaleMode.None;
             BackColor = FONDO;
             ForeColor = TEXTO;
@@ -858,13 +868,14 @@ static partial class Companero
 
             // izquierda: tus escenas, por juego
             var ti = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = PANEL, Margin = Padding.Empty, Padding = Padding.Empty };
-            ti.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+            ti.RowStyles.Add(new RowStyle(SizeType.Absolute, 106));
             ti.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             var cab = new Panel { Dock = DockStyle.Fill, BackColor = PANEL, Margin = Padding.Empty };
-            l1 = new Label { Text = T("Recuperar trabajo"), Font = Fuente(17, true), ForeColor = TEXTO, AutoSize = true, Location = new Point(16, 16), UseMnemonic = false };
-            l2 = new Label { Text = T("Elige una escena para ver sus versiones"), Font = Fuente(11, false), ForeColor = SUAVE, AutoSize = true, Location = new Point(16, 40), UseMnemonic = false };
+            l1 = new Label { Text = T("Trabajos"), Font = Fuente(17, true), ForeColor = TEXTO, AutoSize = true, Location = new Point(16, 16), UseMnemonic = false };
+            l2 = new Label { Text = "", Font = Fuente(11, false), ForeColor = SUAVE, AutoSize = false, AutoEllipsis = true, Location = new Point(16, 82), Size = new Size(236, 18), UseMnemonic = false };
             cab.Controls.Add(l1);
             cab.Controls.Add(l2);
+            ArmarPestanas(cab);
             izq = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = PANEL, Padding = new Padding(8, 0, 8, 12), Margin = Padding.Empty };
             izq.ClientSizeChanged += (a, e) => Anchos(izq);
             ti.Controls.Add(cab, 0, 0);
@@ -901,8 +912,10 @@ static partial class Companero
             todo.Controls.Add(td, 2, 0);
             Controls.Add(todo);
             Controls.Add(vacio);
-            Resize += (a, e) => { vacio.Bounds = ClientRectangle; };
-            vacio.Bounds = ClientRectangle;
+            // "no hay nada" tapa solo la derecha: los apartados siguen a la mano
+            Action ponerVacio = () => vacio.Bounds = new Rectangle(261, 70, Math.Max(ClientSize.Width - 261, 10), Math.Max(ClientSize.Height - 70, 10));
+            Resize += (a, e) => ponerVacio();
+            ponerVacio();
             Cargar();
         }
 
@@ -926,7 +939,7 @@ static partial class Companero
         static string Firma(List<TomaR> ts)
         {
             var sb = new StringBuilder();
-            foreach (var t in ts) { sb.Append(t.Id).Append('|'); foreach (var v in t.Versiones) sb.Append(v.Id).Append(v.Grupo).Append(v.Ignorado ? '!' : '.'); sb.Append('\n'); }
+            foreach (var t in ts) { sb.Append(t.Id).Append(t.EnStudio ? '+' : '-').Append('|'); foreach (var v in t.Versiones) sb.Append(v.Id).Append(v.Grupo).Append(v.Ignorado ? '!' : '.'); sb.Append('\n'); }
             return sb.ToString();
         }
 
@@ -934,11 +947,14 @@ static partial class Companero
         public void Cargar(bool forzar = true)
         {
             var nuevas = Hallar.Todo();
-            string f = Firma(nuevas);
+            var nuevasCosas = parte == "rigs" ? HallarRigs() : (parte == "recetas" ? HallarRecetas() : new List<Cosa>());
+            string f = Firma(nuevas) + parte + string.Join("\n", nuevasCosas.Select(c => c.Id + (c.EnStudio ? "+" : "-") + c.Fecha.Ticks).ToArray());
             if (!forzar && f == firma) return;
             firma = f;
             tomas = nuevas;
-            if (elegida == null || !tomas.Any(t => t.Id == elegida)) elegida = tomas.Count > 0 ? tomas[0].Id : null;
+            if (elegida == null || !tomas.Any(t => t.Id == elegida)) { var p = tomas.FirstOrDefault(t => t.EnStudio) ?? tomas.FirstOrDefault(); elegida = p != null ? p.Id : null; }
+            cosas = nuevasCosas;
+            if (cosaElegida == null || !cosas.Any(c => c.Id == cosaElegida)) { var c = cosas.FirstOrDefault(x => x.EnStudio) ?? cosas.FirstOrDefault(); cosaElegida = c != null ? c.Id : null; }
             Pintar();
         }
 
@@ -948,33 +964,36 @@ static partial class Companero
         {
             int w = p.ClientSize.Width - p.Padding.Horizontal;
             p.SuspendLayout();
-            foreach (Control c in p.Controls) if (!(c is Label)) c.Width = Math.Max(w - c.Margin.Horizontal, 50);
+            foreach (Control c in p.Controls) if (!(c is Label) && !(c is Button)) c.Width = Math.Max(w - c.Margin.Horizontal, 50);
             p.ResumeLayout();
         }
 
         void Pintar()
         {
+            PintarPestanas();
+            if (parte != "tomas") { PintarCosas(); return; }
             var t = Toma;
             vacio.Visible = t == null;
-            if (t == null) vacio.BringToFront();
+            if (t == null) { lTitulo.Text = ""; lSub.Text = ""; vacio.BringToFront(); }
 
             // izquierda
             int yIzq = izq.VerticalScroll.Value;
             izq.SuspendLayout();
             Vaciar(izq);
-            var lugares = new List<KeyValuePair<string, List<TomaR>>>();
-            foreach (var x in tomas)
+            FilasDeTomas(tomas.Where(x => x.EnStudio).ToList());
+            // las que ya no están en tu lugar de Studio: aparte y cerradas, pero sus copias siguen aquí
+            var idas = tomas.Where(x => !x.EnStudio).ToList();
+            if (idas.Count > 0)
             {
-                int i = lugares.FindIndex(l => l.Key == x.LugarNombre);
-                if (i >= 0) lugares[i].Value.Add(x); else lugares.Add(new KeyValuePair<string, List<TomaR>>(x.LugarNombre, new List<TomaR> { x }));
-            }
-            foreach (var l in lugares)
-            {
-                izq.Controls.Add(new Label { Text = l.Key.ToUpper(ES), Font = Fuente(10, true), ForeColor = SUAVE, AutoSize = true, Margin = new Padding(10, 12, 0, 3), UseMnemonic = false });
-                foreach (var x in l.Value)
+                CabezaIdas(idas.Count);
+                if (verIdas)
                 {
-                    var tx = x;
-                    izq.Controls.Add(new FilaToma(tx, tx.Id == elegida, () => { elegida = tx.Id; aviso.Visible = false; Pintar(); }));
+                    izq.Controls.Add(Parrafo(T("Tomas que borraste o renombraste, o que no alcanzaste a guardar. Aquí siguen sus copias."), 11, SUAVE, 222, new Padding(10, 0, 0, 4)));
+                    var b = Boton(T("Mandar todas a la Papelera…"), false);
+                    b.Margin = new Padding(10, 2, 0, 4);
+                    b.Click += (a, e) => PreguntarTirarTomas(idas);
+                    izq.Controls.Add(b);
+                    FilasDeTomas(idas);
                 }
             }
             Anchos(izq);
@@ -984,10 +1003,18 @@ static partial class Companero
 
             // derecha
             lTitulo.Text = t.Nombre;
-            lSub.Text = T("{} · {} versiones · lo de ahora se guarda antes de cambiarlo", t.LugarNombre, t.Versiones.Count);
+            lSub.Text = t.EnStudio ? T("{} · {} versiones · lo de ahora se guarda antes de cambiarlo", t.LugarNombre, t.Versiones.Count)
+                : T("{} · {} versiones · esta toma ya no está en Studio", t.LugarNombre, t.Versiones.Count);
             int yDer = lista.VerticalScroll.Value;
             lista.SuspendLayout();
             Vaciar(lista);
+            if (!t.EnStudio)
+            {
+                var b = Boton(T("Mandar esta toma y todas sus copias a la Papelera"), false);
+                b.Margin = new Padding(0, 0, 0, 10);
+                b.Click += (a, e) => PreguntarTirarTomas(new List<TomaR> { t });
+                lista.Controls.Add(b);
+            }
             var urg = t.De(0);
             if (urg.Count > 0)
             {
@@ -1168,6 +1195,8 @@ static partial class Companero
         w.Bounds = new Rectangle(-4000, -4000, 860, 580);
         w.Show();
         Application.DoEvents();
+        string pa = Environment.GetEnvironmentVariable("RIVET_FOTO_PARTE");
+        if (!string.IsNullOrEmpty(pa)) w.Ir(pa);
         string n = Environment.GetEnvironmentVariable("RIVET_FOTO_TOMA");
         if (!string.IsNullOrEmpty(n)) w.ElegirPorNombre(n);
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RIVET_FOTO_AUTO"))) w.AbrirAuto();

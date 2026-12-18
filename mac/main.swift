@@ -12,7 +12,7 @@ import Foundation
 import Network
 import ServiceManagement
 
-let VERSION = "6"
+let VERSION = "7" // 7: ventana Trabajos (Tomas, Rigs, Recetas) y /studio
 // las pruebas pueden usar otro puerto (RIVET_PRUEBA + RIVET_PRUEBA_PUERTO) para no chocar con el compañero abierto
 let PUERTO: UInt16 = ProcessInfo.processInfo.environment["RIVET_PRUEBA"] != nil
     ? (UInt16(ProcessInfo.processInfo.environment["RIVET_PRUEBA_PUERTO"] ?? "") ?? 34873) : 34873
@@ -66,6 +66,13 @@ func acomodar(_ carpeta: URL) {
         try? fm.createDirectory(at: sub, withIntermediateDirectories: true)
         try? fm.moveItem(at: p, to: sub.appendingPathComponent(String(x.prefix(23)) + ".json"))
     }
+}
+// el nombre del lugar, para que la ventana Trabajos no muestre solo un número
+func anotarNombre(_ lugar: String, _ nombre: Any?) {
+    guard let ln = nombre as? String, !ln.isEmpty, !ln.contains("_AutoRecovery_") else { return }
+    let c = RESPALDOS.appendingPathComponent(lugar)
+    try? fm.createDirectory(at: c, withIntermediateDirectories: true)
+    try? Data(String(ln.prefix(80)).utf8).write(to: c.appendingPathComponent(".nombre"), options: .atomic)
 }
 func cargarCodigo() -> String {
     try? fm.createDirectory(at: CARPETA, withIntermediateDirectories: true)
@@ -151,7 +158,7 @@ func atender(_ p: Peticion, _ c: NWConnection) {
     if p.metodo == "GET" {
         if p.ruta == "/hola" {
             return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac",
-                                       "funciones": (Video.disponible ? ["video"] : [String]()) + ["biblioteca", "recetas"]])
+                                       "funciones": (Video.disponible ? ["video"] : [String]()) + ["biblioteca", "recetas", "studio"]])
         }
         return responder(c, 404, ["ok": false, "error": "no existe"])
     }
@@ -167,11 +174,7 @@ func atender(_ p: Peticion, _ c: NWConnection) {
             let tipo = tipoInfo(d["tipo"] as? String ?? "") ?? TIPOS[0]
             let base = RESPALDOS.appendingPathComponent(lugar).appendingPathComponent(toma)
             let carpeta = base.appendingPathComponent(tipo.carpeta)
-            // el nombre del lugar, para que la ventana de Recuperar trabajo no muestre solo un número
-            if let ln = d["lugarNombre"] as? String, !ln.isEmpty {
-                try? fm.createDirectory(at: RESPALDOS.appendingPathComponent(lugar), withIntermediateDirectories: true)
-                try? Data(String(ln.prefix(80)).utf8).write(to: RESPALDOS.appendingPathComponent(lugar).appendingPathComponent(".nombre"), options: .atomic)
-            }
+            anotarNombre(lugar, d["lugarNombre"])
             try fm.createDirectory(at: carpeta, withIntermediateDirectories: true)
             acomodar(base)
             let ahora = Date()
@@ -188,6 +191,13 @@ func atender(_ p: Peticion, _ c: NWConnection) {
             }
             Estado.anotar()
             return responder(c, 200, ["ok": true, "archivo": "\(lugar)/\(toma)/\(tipo.carpeta)/\(nombre)"])
+        case "/studio":
+            // qué tomas y rigs tiene tu lugar ahora: los que ya no existen salen aparte en Trabajos (solo se anotan nombres)
+            let lugar = limpio(d["lugar"] as? String ?? "lugar")
+            anotarNombre(lugar, d["lugarNombre"])
+            try EnStudio.anotar(lugar, d)
+            DispatchQueue.main.async { VentanaRecuperar.actual?.modelo.cargar() }
+            return responder(c, 200, ["ok": true])
         case "/lista":
             let lugar = limpio(d["lugar"] as? String ?? "lugar")
             let base = RESPALDOS.appendingPathComponent(lugar)
@@ -236,7 +246,7 @@ func atender(_ p: Peticion, _ c: NWConnection) {
             }
             return responder(c, 200, ["ok": true, "tomas": Array(out.prefix(200))])
         case "/pedido":
-            // elegiste en "Recuperar trabajo" una versión de rivet: rivet la pide al volver a Studio (una sola vez)
+            // elegiste en Trabajos › Tomas una versión de rivet: rivet la pide al volver a Studio (una sola vez)
             let p = Usar.PEDIDO_RIVET
             guard let j = (try? JSONSerialization.jsonObject(with: Data(contentsOf: p))) as? [String: Any] else {
                 return responder(c, 200, ["ok": true, "hay": false])
@@ -467,9 +477,18 @@ final class App: NSObject, NSApplicationDelegate {
         lineaUltimo = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         menu.addItem(lineaUltimo)
         menu.addItem(.separator())
-        let rec = NSMenuItem(title: T("Recuperar trabajo…"), action: #selector(abrirRecuperar), keyEquivalent: "r")
-        rec.target = self
-        menu.addItem(rec)
+        // Trabajos › Tomas, Rigs, Recetas
+        let trab = NSMenuItem(title: T("Trabajos"), action: nil, keyEquivalent: "")
+        let subT = NSMenu()
+        for p in Parte.allCases {
+            let x = NSMenuItem(title: p.titulo, action: #selector(abrirTrabajos(_:)), keyEquivalent: "")
+            x.target = self
+            x.representedObject = p.rawValue
+            x.image = NSImage(systemSymbolName: p.icono, accessibilityDescription: nil)
+            subT.addItem(x)
+        }
+        trab.submenu = subT
+        menu.addItem(trab)
         let abrir = NSMenuItem(title: T("Abrir la carpeta de respaldos"), action: #selector(abrirCarpeta), keyEquivalent: "")
         abrir.target = self
         menu.addItem(abrir)
@@ -546,7 +565,7 @@ final class App: NSObject, NSApplicationDelegate {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(CODIGO, forType: .string)
     }
-    @objc func abrirRecuperar() { VentanaRecuperar.mostrar() }
+    @objc func abrirTrabajos(_ x: NSMenuItem) { VentanaRecuperar.mostrar(Parte(rawValue: x.representedObject as? String ?? "") ?? .tomas) }
     @objc func abrirCarpeta() {
         try? fm.createDirectory(at: RESPALDOS, withIntermediateDirectories: true)
         NSWorkspace.shared.open(RESPALDOS)

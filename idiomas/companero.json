@@ -13,13 +13,6 @@
   "it": "Il tuo codice: {}   (clic per copiare)",
   "ru": "Ваш код: {}   (нажмите, чтобы скопировать)"
  },
- "Recuperar trabajo…": {
-  "en": "Recover work…",
-  "pt": "Recuperar trabalho…",
-  "fr": "Récupérer le travail…",
-  "it": "Recupera il lavoro…",
-  "ru": "Восстановить работу…"
- },
  "Abrir la carpeta de respaldos": {
   "en": "Open the backups folder",
   "pt": "Abrir a pasta de backups",
@@ -426,20 +419,6 @@
   "it": "Non sono riuscito a preparare quella versione:",
   "ru": "Не удалось подготовить эту версию:"
  },
- "Recuperar trabajo": {
-  "en": "Recover work",
-  "pt": "Recuperar trabalho",
-  "fr": "Récupérer le travail",
-  "it": "Recupera il lavoro",
-  "ru": "Восстановить работу"
- },
- "Elige una escena para ver sus versiones": {
-  "en": "Pick a take to see its versions",
-  "pt": "Escolha um take para ver as versões",
-  "fr": "Choisis une prise pour voir ses versions",
-  "it": "Scegli una ripresa per vederne le versioni",
-  "ru": "Выберите сцену, чтобы увидеть её версии"
- },
  "Hay 1 rescate por recuperar": {
   "en": "1 rescue to recover",
   "pt": "Há 1 resgate para recuperar",
@@ -720,13 +699,6 @@
   "it": "Se Blender ha la ripresa aperta, si ricarica da sola in pochi secondi. Se rivet è dal vivo, la porta da solo; altrimenti, in rivet premi Porta da Blender.",
   "ru": "Если сцена открыта в Blender, она перезагрузится сама через несколько секунд. Если rivet в живом режиме, он заберёт её сам; если нет, нажмите в rivet «Забрать из Blender»."
  },
- "rivet · Recuperar trabajo": {
-  "en": "rivet · Recover work",
-  "pt": "rivet · Recuperar trabalho",
-  "fr": "rivet · Récupérer le travail",
-  "it": "rivet · Recupera il lavoro",
-  "ru": "rivet · Восстановить работу"
- },
  "rivet · elige un video": {
   "en": "rivet · pick a video",
   "pt": "rivet · escolha um vídeo",
@@ -950,5 +922,418 @@
   "fr": "Cherche-le dans la petite icône en haut.",
   "it": "Cercalo nella piccola icona in alto.",
   "ru": "Найдите его в значке вверху."
+ },
+ "1 pieza": {
+  "en": "1 part",
+  "pt": "1 peça",
+  "fr": "1 pièce",
+  "it": "1 parte",
+  "ru": "1 деталь"
+ },
+ "{} piezas": {
+  "en": "{} parts",
+  "pt": "{} peças",
+  "fr": "{} pièces",
+  "it": "{} parti",
+  "ru": "Деталей: {}"
+ },
+ "Abrir en Blender": {
+  "en": "Open in Blender",
+  "pt": "Abrir no Blender",
+  "fr": "Ouvrir dans Blender",
+  "it": "Apri in Blender",
+  "ru": "Открыть в Blender"
+ },
+ "Algunos archivos no son recetas de rivet. Las demás sí quedaron.": {
+  "en": "Some files aren't rivet recipes. The others were imported.",
+  "pt": "Alguns arquivos não são receitas do rivet. As outras foram importadas.",
+  "fr": "Certains fichiers ne sont pas des recettes rivet. Les autres ont bien été importées.",
+  "it": "Alcuni file non sono ricette di rivet. Le altre sono state importate.",
+  "ru": "Некоторые файлы — не рецепты rivet. Остальные импортированы."
+ },
+ "Autor": {
+  "en": "Author",
+  "pt": "Autor",
+  "fr": "Auteur",
+  "it": "Autore",
+  "ru": "Автор"
+ },
+ "Basada en": {
+  "en": "Based on",
+  "pt": "Baseada em",
+  "fr": "Basée sur",
+  "it": "Basata su",
+  "ru": "На основе"
+ },
+ "El archivo de Blender de este rig. Se conecta solo con el taller de rivet cuando los dos están abiertos.": {
+  "en": "This rig's Blender file. It connects to the rivet workshop by itself when both are open.",
+  "pt": "O arquivo do Blender deste rig. Ele se conecta sozinho à oficina do rivet quando os dois estão abertos.",
+  "fr": "Le fichier Blender de ce rig. Il se connecte tout seul à l'atelier de rivet quand les deux sont ouverts.",
+  "it": "Il file Blender di questo rig. Si collega da solo all'officina di rivet quando sono aperti entrambi.",
+  "ru": "Файл Blender этого рига. Он сам подключается к мастерской rivet, когда открыты обе программы."
+ },
+ "Elige las recetas que te mandaron (.receta)": {
+  "en": "Choose the recipes you were sent (.receta)",
+  "pt": "Escolha as receitas que te mandaram (.receta)",
+  "fr": "Choisis les recettes qu'on t'a envoyées (.receta)",
+  "it": "Scegli le ricette che ti hanno mandato (.receta)",
+  "ru": "Выберите рецепты, которые вам прислали (.receta)"
+ },
+ "Elige una toma para ver sus versiones": {
+  "en": "Pick a take to see its versions",
+  "pt": "Escolha um take para ver as versões dele",
+  "fr": "Choisis une prise pour voir ses versions",
+  "it": "Scegli una ripresa per vedere le versioni",
+  "ru": "Выберите сцену, чтобы увидеть её версии"
+ },
+ "En Blender": {
+  "en": "In Blender",
+  "pt": "No Blender",
+  "fr": "Dans Blender",
+  "it": "In Blender",
+  "ru": "В Blender"
+ },
+ "Ese archivo no es una receta de rivet.": {
+  "en": "That file isn't a rivet recipe.",
+  "pt": "Esse arquivo não é uma receita do rivet.",
+  "fr": "Ce fichier n'est pas une recette rivet.",
+  "it": "Quel file non è una ricetta di rivet.",
+  "ru": "Этот файл — не рецепт rivet."
+ },
+ "Este rig ya no está en Studio": {
+  "en": "This rig is no longer in Studio",
+  "pt": "Este rig não está mais no Studio",
+  "fr": "Ce rig n'est plus dans Studio",
+  "it": "Questo rig non è più in Studio",
+  "ru": "Этого рига больше нет в Studio"
+ },
+ "Está en tu biblioteca: lo puedes poner en cualquier juego desde rivet (Rigs › Tus rigs).": {
+  "en": "It's in your library: you can add it to any game from rivet (Rigs › Your rigs).",
+  "pt": "Está na sua biblioteca: você pode colocá-lo em qualquer jogo pelo rivet (Rigs › Seus rigs).",
+  "fr": "Il est dans ta bibliothèque : tu peux l'ajouter à n'importe quel jeu depuis rivet (Rigs › Tes rigs).",
+  "it": "È nella tua libreria: puoi metterlo in qualsiasi gioco da rivet (Rig › I tuoi rig).",
+  "ru": "Он в вашей библиотеке: его можно добавить в любую игру из rivet (Риги › Твои риги)."
+ },
+ "Exportar…": {
+  "en": "Export…",
+  "pt": "Exportar…",
+  "fr": "Exporter…",
+  "it": "Esporta…",
+  "ru": "Экспорт…"
+ },
+ "Guarda un rig en tu biblioteca desde rivet, o trabájalo en Blender, y aparece aquí.": {
+  "en": "Save a rig to your library from rivet, or work on it in Blender, and it shows up here.",
+  "pt": "Salve um rig na sua biblioteca pelo rivet, ou trabalhe nele no Blender, e ele aparece aqui.",
+  "fr": "Enregistre un rig dans ta bibliothèque depuis rivet, ou travaille-le dans Blender, et il apparaît ici.",
+  "it": "Salva un rig nella tua libreria da rivet, o lavoraci in Blender, e apparirà qui.",
+  "ru": "Сохраните риг в библиотеку из rivet или поработайте с ним в Blender — и он появится здесь."
+ },
+ "Guarda una desde el taller de rivet o importa la que te mandaron.": {
+  "en": "Save one from the rivet workshop or import one you were sent.",
+  "pt": "Salve uma pela oficina do rivet ou importe a que te mandaram.",
+  "fr": "Enregistres-en une depuis l'atelier de rivet ou importe celle qu'on t'a envoyée.",
+  "it": "Salvane una dall'officina di rivet o importa quella che ti hanno mandato.",
+  "ru": "Сохраните рецепт в мастерской rivet или импортируйте присланный."
+ },
+ "Guardado": {
+  "en": "Saved",
+  "pt": "Salvo",
+  "fr": "Enregistré",
+  "it": "Salvato",
+  "ru": "Сохранено"
+ },
+ "Guardé una copia donde elegiste. Ya la puedes mandar.": {
+  "en": "I saved a copy where you chose. You can send it now.",
+  "pt": "Salvei uma cópia onde você escolheu. Já pode mandar.",
+  "fr": "J'ai enregistré une copie là où tu as choisi. Tu peux l'envoyer.",
+  "it": "Ho salvato una copia dove hai scelto. Ora puoi mandarla.",
+  "ru": "Копия сохранена в выбранном месте. Её можно отправлять."
+ },
+ "Importar": {
+  "en": "Import",
+  "pt": "Importar",
+  "fr": "Importer",
+  "it": "Importa",
+  "ru": "Импортировать"
+ },
+ "Importar una receta…": {
+  "en": "Import a recipe…",
+  "pt": "Importar uma receita…",
+  "fr": "Importer une recette…",
+  "it": "Importa una ricetta…",
+  "ru": "Импортировать рецепт…"
+ },
+ "Juego": {
+  "en": "Game",
+  "pt": "Jogo",
+  "fr": "Jeu",
+  "it": "Gioco",
+  "ru": "Игра"
+ },
+ "Listo: exportado": {
+  "en": "Done: exported",
+  "pt": "Pronto: exportado",
+  "fr": "C'est fait : exporté",
+  "it": "Fatto: esportato",
+  "ru": "Готово: экспортировано"
+ },
+ "Listo: receta importada": {
+  "en": "Done: recipe imported",
+  "pt": "Pronto: receita importada",
+  "fr": "C'est fait : recette importée",
+  "it": "Fatto: ricetta importata",
+  "ru": "Готово: рецепт импортирован"
+ },
+ "Mandar esta toma y todas sus copias a la Papelera": {
+  "en": "Move this take and all its copies to the Trash",
+  "pt": "Mandar este take e todas as cópias dele para a Lixeira",
+  "fr": "Mettre cette prise et toutes ses copies à la corbeille",
+  "it": "Sposta questa ripresa e tutte le copie nel Cestino",
+  "ru": "Переместить эту сцену и все её копии в корзину"
+ },
+ "Mandar todas a la Papelera…": {
+  "en": "Move all to the Trash…",
+  "pt": "Mandar todos para a Lixeira…",
+  "fr": "Tout mettre à la corbeille…",
+  "it": "Sposta tutte nel Cestino…",
+  "ru": "Переместить все в корзину…"
+ },
+ "No se pudo importar": {
+  "en": "Couldn't import",
+  "pt": "Não deu para importar",
+  "fr": "Importation impossible",
+  "it": "Importazione non riuscita",
+  "ru": "Не удалось импортировать"
+ },
+ "Para compartirla, expórtala y manda el archivo. Para copiarla, editarla o cambiarle el nombre, ábrela en el taller de rivet (paso Controles, «Mi biblioteca»).": {
+  "en": "To share it, export it and send the file. To copy, edit or rename it, open it in the rivet workshop (Controls step, “My library”).",
+  "pt": "Para compartilhar, exporte e mande o arquivo. Para copiar, editar ou renomear, abra na oficina do rivet (passo Controles, “Minha biblioteca”).",
+  "fr": "Pour la partager, exporte-la et envoie le fichier. Pour la copier, la modifier ou la renommer, ouvre-la dans l'atelier de rivet (étape Contrôles, « Ma bibliothèque »).",
+  "it": "Per condividerla, esportala e manda il file. Per copiarla, modificarla o rinominarla, aprila nell'officina di rivet (passo Controlli, «La mia libreria»).",
+  "ru": "Чтобы поделиться, экспортируйте его и отправьте файл. Чтобы скопировать, изменить или переименовать, откройте его в мастерской rivet (шаг «Контролы», «Моя библиотека»)."
+ },
+ "Piezas": {
+  "en": "Parts",
+  "pt": "Peças",
+  "fr": "Pièces",
+  "it": "Parti",
+  "ru": "Детали"
+ },
+ "Recetas": {
+  "en": "Recipes",
+  "pt": "Receitas",
+  "fr": "Recettes",
+  "it": "Ricette",
+  "ru": "Рецепты"
+ },
+ "Rigs": {
+  "en": "Rigs",
+  "pt": "Rigs",
+  "fr": "Rigs",
+  "it": "Rig",
+  "ru": "Риги"
+ },
+ "Se va a la Papelera de tu Mac; mientras no la vacíes, lo puedes devolver. Lo que ya pusiste en tus juegos no cambia.": {
+  "en": "It goes to your Mac's Trash; until you empty it, you can put it back. Anything already in your games doesn't change.",
+  "pt": "Vai para a Lixeira do seu Mac; enquanto você não a esvaziar, dá para devolver. O que já está nos seus jogos não muda.",
+  "fr": "Il va dans la corbeille de ton Mac ; tant que tu ne la vides pas, tu peux le remettre. Ce qui est déjà dans tes jeux ne change pas.",
+  "it": "Va nel Cestino del Mac; finché non lo svuoti, puoi rimetterlo a posto. Ciò che è già nei tuoi giochi non cambia.",
+  "ru": "Файл попадёт в корзину Mac; пока она не очищена, его можно вернуть. То, что уже добавлено в игры, не изменится."
+ },
+ "Se va a la Papelera de tu Mac; mientras no la vacíes, lo puedes devolver. Si lo tienes abierto en Blender, ciérralo antes. El rig de Studio no se toca.": {
+  "en": "It goes to your Mac's Trash; until you empty it, you can put it back. If it's open in Blender, close it first. The rig in Studio isn't touched.",
+  "pt": "Vai para a Lixeira do seu Mac; enquanto você não a esvaziar, dá para devolver. Se estiver aberto no Blender, feche antes. O rig do Studio não é alterado.",
+  "fr": "Il va dans la corbeille de ton Mac ; tant que tu ne la vides pas, tu peux le remettre. S'il est ouvert dans Blender, ferme-le d'abord. Le rig de Studio n'est pas touché.",
+  "it": "Va nel Cestino del Mac; finché non lo svuoti, puoi rimetterlo a posto. Se è aperto in Blender, chiudilo prima. Il rig in Studio non viene toccato.",
+  "ru": "Файл попадёт в корзину Mac; пока она не очищена, его можно вернуть. Если он открыт в Blender, сначала закройте его. Риг в Studio не затрагивается."
+ },
+ "Se van con todas sus copias y rescates, y también sus .blend. Mientras no vacíes la Papelera de tu Mac, las puedes devolver.": {
+  "en": "All their copies and rescues go too, and their .blend files. Until you empty your Mac's Trash, you can put them back.",
+  "pt": "Vão junto todas as cópias e resgates, e também os .blend. Enquanto você não esvaziar a Lixeira do Mac, dá para devolver.",
+  "fr": "Toutes leurs copies et sauvetages partent aussi, ainsi que leurs .blend. Tant que tu ne vides pas la corbeille de ton Mac, tu peux les remettre.",
+  "it": "Vanno via anche tutte le copie e i salvataggi d'emergenza, e i loro .blend. Finché non svuoti il Cestino del Mac, puoi rimetterle a posto.",
+  "ru": "Вместе с ними уйдут все копии, спасённые версии и файлы .blend. Пока корзина Mac не очищена, их можно вернуть."
+ },
+ "Tamaño": {
+  "en": "Size",
+  "pt": "Tamanho",
+  "fr": "Taille",
+  "it": "Dimensione",
+  "ru": "Размер"
+ },
+ "Todavía no tienes recetas": {
+  "en": "You don't have any recipes yet",
+  "pt": "Você ainda não tem receitas",
+  "fr": "Tu n'as pas encore de recettes",
+  "it": "Non hai ancora ricette",
+  "ru": "Рецептов пока нет"
+ },
+ "Todavía no tienes rigs guardados": {
+  "en": "You don't have any saved rigs yet",
+  "pt": "Você ainda não tem rigs salvos",
+  "fr": "Tu n'as pas encore de rigs enregistrés",
+  "it": "Non hai ancora rig salvati",
+  "ru": "Сохранённых ригов пока нет"
+ },
+ "Tomas": {
+  "en": "Takes",
+  "pt": "Takes",
+  "fr": "Prises",
+  "it": "Riprese",
+  "ru": "Сцены"
+ },
+ "Tomas que borraste o renombraste, o que no alcanzaste a guardar. Aquí siguen sus copias.": {
+  "en": "Takes you deleted or renamed, or didn't get to save. Their copies are still here.",
+  "pt": "Takes que você apagou ou renomeou, ou que não deu tempo de salvar. As cópias continuam aqui.",
+  "fr": "Des prises que tu as supprimées ou renommées, ou pas eu le temps d'enregistrer. Leurs copies sont toujours là.",
+  "it": "Riprese che hai eliminato o rinominato, o che non hai fatto in tempo a salvare. Le copie sono ancora qui.",
+  "ru": "Сцены, которые удалены, переименованы или не успели сохраниться. Их копии всё ещё здесь."
+ },
+ "Trabajos": {
+  "en": "Projects",
+  "pt": "Trabalhos",
+  "fr": "Travaux",
+  "it": "Lavori",
+  "ru": "Работы"
+ },
+ "rivet · Trabajos": {
+  "en": "rivet · Projects",
+  "pt": "rivet · Trabalhos",
+  "fr": "rivet · Travaux",
+  "it": "rivet · Lavori",
+  "ru": "rivet · Работы"
+ },
+ "Tu biblioteca": {
+  "en": "Your library",
+  "pt": "Sua biblioteca",
+  "fr": "Ta bibliothèque",
+  "it": "La tua libreria",
+  "ru": "Ваша библиотека"
+ },
+ "Tu biblioteca y tus rigs de Blender": {
+  "en": "Your library and your Blender rigs",
+  "pt": "Sua biblioteca e seus rigs do Blender",
+  "fr": "Ta bibliothèque et tes rigs Blender",
+  "it": "La tua libreria e i tuoi rig di Blender",
+  "ru": "Библиотека и риги из Blender"
+ },
+ "Tus recetas y las que te compartan": {
+  "en": "Your recipes and ones shared with you",
+  "pt": "Suas receitas e as que compartilharem",
+  "fr": "Tes recettes et celles qu'on te partage",
+  "it": "Le tue ricette e quelle condivise",
+  "ru": "Ваши рецепты и те, что прислали"
+ },
+ "Ver en Finder": {
+  "en": "Show in Finder",
+  "pt": "Ver no Finder",
+  "fr": "Voir dans le Finder",
+  "it": "Mostra nel Finder",
+  "ru": "Показать в Finder"
+ },
+ "Ver en el Explorador": {
+  "en": "Show in Explorer",
+  "pt": "Ver no Explorador",
+  "fr": "Voir dans l'Explorateur",
+  "it": "Mostra in Esplora file",
+  "ru": "Показать в Проводнике"
+ },
+ "Versión": {
+  "en": "Version",
+  "pt": "Versão",
+  "fr": "Version",
+  "it": "Versione",
+  "ru": "Версия"
+ },
+ "Ya no están en Studio": {
+  "en": "No longer in Studio",
+  "pt": "Não estão mais no Studio",
+  "fr": "Plus dans Studio",
+  "it": "Non più in Studio",
+  "ru": "Больше нет в Studio"
+ },
+ "Ya sale en rivet: en el taller, paso Controles, «Mi biblioteca».": {
+  "en": "It now shows in rivet: in the workshop, Controls step, “My library”.",
+  "pt": "Já aparece no rivet: na oficina, passo Controles, “Minha biblioteca”.",
+  "fr": "Elle apparaît dans rivet : dans l'atelier, étape Contrôles, « Ma bibliothèque ».",
+  "it": "Ora appare in rivet: nell'officina, passo Controlli, «La mia libreria».",
+  "ru": "Он уже виден в rivet: в мастерской, шаг «Контролы», «Моя библиотека»."
+ },
+ "de {}": {
+  "en": "by {}",
+  "pt": "de {}",
+  "fr": "de {}",
+  "it": "di {}",
+  "ru": "автор: {}"
+ },
+ "{} tomas están en la Papelera de tu Mac. Si te equivocaste, sácalas de ahí con «Devolver».": {
+  "en": "{} takes are in your Mac's Trash. If it was a mistake, use “Put Back” there.",
+  "pt": "{} takes estão na Lixeira do seu Mac. Se foi engano, use “Devolver” lá.",
+  "fr": "{} prises sont dans la corbeille de ton Mac. Si c'était une erreur, utilise « Remettre » là-bas.",
+  "it": "{} riprese sono nel Cestino del Mac. Se è stato un errore, usa «Ripristina» da lì.",
+  "ru": "Сцен в корзине Mac: {}. Если это ошибка, нажмите там «Возвратить»."
+ },
+ "«{}» está en la Papelera de tu Mac. Si te equivocaste, sácalo de ahí con «Devolver».": {
+  "en": "“{}” is in your Mac's Trash. If it was a mistake, use “Put Back” there.",
+  "pt": "“{}” está na Lixeira do seu Mac. Se foi engano, use “Devolver” lá.",
+  "fr": "« {} » est dans la corbeille de ton Mac. Si c'était une erreur, utilise « Remettre » là-bas.",
+  "it": "«{}» è nel Cestino del Mac. Se è stato un errore, usa «Ripristina» da lì.",
+  "ru": "«{}» в корзине Mac. Если это ошибка, нажмите там «Возвратить»."
+ },
+ "{} · {} versiones · esta toma ya no está en Studio": {
+  "en": "{} · {} versions · this take is no longer in Studio",
+  "pt": "{} · {} versões · este take não está mais no Studio",
+  "fr": "{} · {} versions · cette prise n'est plus dans Studio",
+  "it": "{} · {} versioni · questa ripresa non è più in Studio",
+  "ru": "{} · версий: {} · этой сцены больше нет в Studio"
+ },
+ "¿Mandar {} tomas a la Papelera?": {
+  "en": "Move {} takes to the Trash?",
+  "pt": "Mandar {} takes para a Lixeira?",
+  "fr": "Mettre {} prises à la corbeille ?",
+  "it": "Spostare {} riprese nel Cestino?",
+  "ru": "Переместить сцены в корзину ({})?"
+ },
+ "¿Mandar «{}» a la Papelera?": {
+  "en": "Move “{}” to the Trash?",
+  "pt": "Mandar “{}” para a Lixeira?",
+  "fr": "Mettre « {} » à la corbeille ?",
+  "it": "Spostare «{}» nel Cestino?",
+  "ru": "Переместить «{}» в корзину?"
+ },
+ "Se va a la Papelera de reciclaje; mientras no la vacíes, lo puedes restaurar. Lo que ya pusiste en tus juegos no cambia.": {
+  "en": "It goes to the Recycle Bin; until you empty it, you can restore it. Anything already in your games doesn't change.",
+  "pt": "Vai para a Lixeira; enquanto você não a esvaziar, dá para restaurar. O que já está nos seus jogos não muda.",
+  "fr": "Il va dans la Corbeille ; tant que tu ne la vides pas, tu peux le restaurer. Ce qui est déjà dans tes jeux ne change pas.",
+  "it": "Va nel Cestino; finché non lo svuoti, puoi ripristinarlo. Ciò che è già nei tuoi giochi non cambia.",
+  "ru": "Файл попадёт в корзину; пока она не очищена, его можно восстановить. То, что уже добавлено в игры, не изменится."
+ },
+ "Se va a la Papelera de reciclaje; mientras no la vacíes, lo puedes restaurar. Si lo tienes abierto en Blender, ciérralo antes. El rig de Studio no se toca.": {
+  "en": "It goes to the Recycle Bin; until you empty it, you can restore it. If it's open in Blender, close it first. The rig in Studio isn't touched.",
+  "pt": "Vai para a Lixeira; enquanto você não a esvaziar, dá para restaurar. Se estiver aberto no Blender, feche antes. O rig do Studio não é alterado.",
+  "fr": "Il va dans la Corbeille ; tant que tu ne la vides pas, tu peux le restaurer. S'il est ouvert dans Blender, ferme-le d'abord. Le rig de Studio n'est pas touché.",
+  "it": "Va nel Cestino; finché non lo svuoti, puoi ripristinarlo. Se è aperto in Blender, chiudilo prima. Il rig in Studio non viene toccato.",
+  "ru": "Файл попадёт в корзину; пока она не очищена, его можно восстановить. Если он открыт в Blender, сначала закройте его. Риг в Studio не затрагивается."
+ },
+ "Se van con todas sus copias y rescates, y también sus .blend. Mientras no vacíes la Papelera de reciclaje, las puedes restaurar.": {
+  "en": "All their copies and rescues go too, and their .blend files. Until you empty the Recycle Bin, you can restore them.",
+  "pt": "Vão junto todas as cópias e resgates, e também os .blend. Enquanto você não esvaziar a Lixeira, dá para restaurar.",
+  "fr": "Toutes leurs copies et sauvetages partent aussi, ainsi que leurs .blend. Tant que tu ne vides pas la Corbeille, tu peux les restaurer.",
+  "it": "Vanno via anche tutte le copie e i salvataggi d'emergenza, e i loro .blend. Finché non svuoti il Cestino, puoi ripristinarle.",
+  "ru": "Вместе с ними уйдут все копии, спасённые версии и файлы .blend. Пока корзина не очищена, их можно восстановить."
+ },
+ "{} tomas están en la Papelera de reciclaje. Si te equivocaste, sácalas de ahí con «Restaurar».": {
+  "en": "{} takes are in the Recycle Bin. If it was a mistake, use “Restore” there.",
+  "pt": "{} takes estão na Lixeira. Se foi engano, use “Restaurar” lá.",
+  "fr": "{} prises sont dans la Corbeille. Si c'était une erreur, utilise « Restaurer » là-bas.",
+  "it": "{} riprese sono nel Cestino. Se è stato un errore, usa «Ripristina» da lì.",
+  "ru": "Сцен в корзине: {}. Если это ошибка, нажмите там «Восстановить»."
+ },
+ "«{}» está en la Papelera de reciclaje. Si te equivocaste, sácalo de ahí con «Restaurar».": {
+  "en": "“{}” is in the Recycle Bin. If it was a mistake, use “Restore” there.",
+  "pt": "“{}” está na Lixeira. Se foi engano, use “Restaurar” lá.",
+  "fr": "« {} » est dans la Corbeille. Si c'était une erreur, utilise « Restaurer » là-bas.",
+  "it": "«{}» è nel Cestino. Se è stato un errore, usa «Ripristina» da lì.",
+  "ru": "«{}» в корзине. Если это ошибка, нажмите там «Восстановить»."
  }
 }

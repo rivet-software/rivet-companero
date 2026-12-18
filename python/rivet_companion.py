@@ -12,7 +12,7 @@
 import json, os, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "6"
+VERSION = "7"
 PUERTO = 34873
 MAX_CUERPO = 64 * 1024 * 1024
 CARPETA = os.path.join(os.path.expanduser("~"), "Documents", "rivet")
@@ -149,7 +149,7 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(403, {"ok": False, "error": por})
         ruta = self.path.split("?", 1)[0]
         if ruta == "/hola":
-            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA, "funciones": ["biblioteca", "recetas"]})
+            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA, "funciones": ["biblioteca", "recetas", "studio"]})
         return self.responder(404, {"ok": False, "error": "no existe"})
 
     def do_POST(self):
@@ -163,6 +163,8 @@ class Manejador(BaseHTTPRequestHandler):
         try:
             if ruta == "/respaldo":
                 return self.respaldo(d)
+            if ruta == "/studio":
+                return self.studio(d)
             if ruta == "/lista":
                 return self.lista(d)
             if ruta == "/traer":
@@ -206,6 +208,22 @@ class Manejador(BaseHTTPRequestHandler):
             except Exception:
                 pass
         return self.responder(200, {"ok": True, "archivo": "/".join([lugar, toma, TIPOS[tipo][0], nombre])})
+
+    # qué tomas y rigs tiene tu lugar ahora (solo nombres), para que la app ponga aparte los que ya no existen
+    def studio(self, d):
+        base = os.path.join(RESPALDOS, limpio(d.get("lugar", "lugar")))
+        if not dentro(RESPALDOS, base):
+            return self.responder(400, {"ok": False, "error": "ruta"})
+        os.makedirs(base, exist_ok=True)
+        j = {"cuando": time.time()}
+        for k in ("tomas", "rigs"):
+            if isinstance(d.get(k), list):
+                j[k] = [limpio(x) for x in d[k][:5000] if isinstance(x, str)]
+        p = os.path.join(base, ".studio.json")
+        with open(p + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(j, f, ensure_ascii=False)
+        os.replace(p + ".tmp", p)
+        return self.responder(200, {"ok": True})
 
     def lista(self, d):
         lugar = limpio(d.get("lugar", "lugar"))

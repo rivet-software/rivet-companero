@@ -33,7 +33,7 @@ using Microsoft.Win32;
 
 static partial class Companero
 {
-    const string VERSION = "6"; // 4: ventana Recuperar trabajo y /pedido · 5: /biblioteca · 6: /recetas
+    const string VERSION = "7"; // 4: ventana Recuperar trabajo y /pedido · 5: /biblioteca · 6: /recetas · 7: ventana Trabajos y /studio
     const int PUERTO = 34873;
     const int MAX_CUERPO = 64 * 1024 * 1024;
     // cada tipo de respaldo vive en su propia subcarpeta de la toma, y guarda su propia cantidad
@@ -214,7 +214,7 @@ static partial class Companero
         if (por != null) { Responder(s, 403, R("ok", false, "error", por)); return; }
         if (p.Metodo == "GET")
         {
-            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows", "funciones", new object[] { "biblioteca", "recetas" }));
+            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows", "funciones", new object[] { "biblioteca", "recetas", "studio" }));
             else Responder(s, 404, R("ok", false, "error", "no existe"));
             return;
         }
@@ -254,6 +254,11 @@ static partial class Companero
                         Responder(s, 200, R("ok", true, "archivo", lugar + "/" + toma + "/" + TIPO_CARPETA[ti] + "/" + nombre));
                         return;
                     }
+                case "/studio":
+                    // qué tomas y rigs tiene tu lugar ahora: los que ya no existen salen aparte en Trabajos (solo se anotan nombres)
+                    AnotarStudio(Limpio(v("lugar") ?? "lugar"), d);
+                    Responder(s, 200, R("ok", true));
+                    return;
                 case "/lista":
                     {
                         string lugar = Limpio(v("lugar") ?? "lugar");
@@ -590,7 +595,7 @@ static partial class Companero
         AJUSTES = Path.Combine(CARPETA, ".companero.json");
         CODIGO = CargarCodigo();
 
-        // pruebas: dibuja la ventana de Recuperar trabajo a un .png y sale (sin servidor)
+        // pruebas: dibuja la ventana Trabajos a un .png y sale (sin servidor)
         string foto = Environment.GetEnvironmentVariable("RIVET_FOTO");
         if (PRUEBA && !string.IsNullOrEmpty(foto))
         {
@@ -643,7 +648,11 @@ static partial class Companero
                 menu.Items.Add(lineaUltimo);
                 pintarUltimo();
                 menu.Items.Add(new ToolStripSeparator());
-                menu.Items.Add(T("Recuperar trabajo…"), null, (a, b) => VentanaRecuperar.Mostrar());
+                var trab = new ToolStripMenuItem(T("Trabajos"));
+                trab.DropDownItems.Add(T("Tomas"), null, (a, b) => VentanaRecuperar.Mostrar("tomas"));
+                trab.DropDownItems.Add(T("Rigs"), null, (a, b) => VentanaRecuperar.Mostrar("rigs"));
+                trab.DropDownItems.Add(T("Recetas"), null, (a, b) => VentanaRecuperar.Mostrar("recetas"));
+                menu.Items.Add(trab);
                 menu.Items.Add(T("Abrir la carpeta de respaldos"), null, (a, b) =>
                 {
                     Directory.CreateDirectory(RESPALDOS);
