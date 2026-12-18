@@ -90,7 +90,7 @@ def quitar(ob):
 
 
 # al cambiar cómo se arma, sube: los personajes que ya estaban se vuelven a armar
-_VERSION = 3
+_VERSION = 4
 
 
 def _raiz(b):
@@ -131,6 +131,20 @@ def _directa(eb, reales, cola):
     pts = [eb[r].head.copy() for r in reales] + [cola]
     tol = max(1e-4, 0.002 * sum((b - a).length for a, b in zip(pts, pts[1:])))
     return _doblada(pts) and all((eb[r].tail - pts[i + 1]).length < tol for i, r in enumerate(reales))
+
+
+def _eje_que_mira(b, cola):
+    """¿`cola` (hacia dónde mira, en descanso) queda justo en un eje del hueso? Es lo normal (la punta del hueso). Ahí el
+    «Mirar» va directo en tu hueso, como en el rig de donde vino: lo que lo giras a mano se ve y cuenta."""
+    v = cola - b.head
+    if v.length < 1e-4:
+        return None
+    v = b.matrix.to_3x3().normalized().transposed() @ v.normalized()
+    i = max(range(3), key=lambda j: abs(v[j]))
+    otros = math.hypot(*[v[j] for j in range(3) if j != i])
+    if otros > 0.0015:  # (menos de una décima de grado)
+        return None
+    return ("TRACK_" if v[i] > 0 else "TRACK_NEGATIVE_") + "XYZ"[i]
 
 
 def _hacer_cadena(eb, reales, cola, frente):
@@ -492,7 +506,8 @@ def poner(ob, items):
             if t == "ik" and _directa(eb, reales, cola):
                 plan.append((it, reales, None))
                 continue
-            ult = _hacer_cadena(eb, reales, cola, frente)
+            directo = _eje_que_mira(eb[h], cola) if t == "mirar" else None
+            ult = directo or _hacer_cadena(eb, reales, cola, frente)
             con_polo = isinstance(it.get("polo"), str) and it["polo"] in eb and it["polo"] != h
             # (sin polo y ya doblada, se dobla como en Blender sin polo; recta, hacia el frente)
             if t == "ik" and len(reales) == 2 and not con_polo and not _doblada([eb[r].head.copy() for r in reales] + [cola]):
@@ -504,6 +519,8 @@ def poner(ob, items):
                 g.parent = eb[obj]
                 g.use_deform = False
                 hechos.append(g.name)
+            if directo:
+                reales = []
             hechos += [PREF_CAD + r for r in reales] + [PREF_BLQ + r for r in reales]
             plan.append((it, reales, ult))
         elif t == "formula":
@@ -549,8 +566,8 @@ def poner(ob, items):
                 _polo_descanso(ob, k, reales, h, polo, it.get("pd"))
         elif t in ("placa", "ik", "mirar"):
             if t == "mirar":
-                k = pbs[ult].constraints.new("DAMPED_TRACK")
-                k.track_axis = "TRACK_Y"
+                k = pbs[ult if reales else h].constraints.new("DAMPED_TRACK")
+                k.track_axis = "TRACK_Y" if reales else ult
             else:
                 k = pbs[ult].constraints.new("IK")
                 k.chain_count = len(reales)

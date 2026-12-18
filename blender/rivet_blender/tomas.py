@@ -162,7 +162,7 @@ def guardar_para_rivet(huella_fn, forzar=False, motivo=None):
             if ob.type != "ARMATURE" or not a or str(a).endswith("(viejo)") or ob.get("rivet_toma") != toma:
                 continue
             try:
-                actores[a] = animacion.traer(a)
+                actores[a] = animacion.traer(a, propia=True)
             except ValueError:
                 pass  # sin claves
     finally:

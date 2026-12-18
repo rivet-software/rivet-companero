@@ -3069,8 +3069,10 @@ def huesos_cambiados(ob):
     return cambiados
 
 
-def traer(nombre=None, hornear=False):
-    """La acción de un Armature como claves de rivet. nombre = el personaje de rivet (o el del objeto)."""
+def traer(nombre=None, hornear=False, propia=False):
+    """La acción de un Armature como claves de rivet. nombre = el personaje de rivet (o el del objeto).
+    propia=True (rivet 0.773+): cada clave es la pose propia del hueso, sin lo que le suman los comportamientos de rivet
+    (mirar, recetas, IK...): rivet los calcula encima, y con ellos puestos los sumaba dos veces."""
     ob = armadura_de(nombre) if nombre else None
     if ob is None and nombre:
         x = bpy.data.objects.get(nombre)
@@ -3180,7 +3182,7 @@ def traer(nombre=None, hornear=False):
     placas = {}
     r15 = bool(ob.get("rivet_ik_r15")) and ik_prendido(ob)
     # (sin tus restricciones que rivet ya hace: rivet las pone otra vez encima de las claves)
-    _sin_las_tuyas(ob, lambda: _leer_claves(ob, sc, todos, r15, porHueso, placas, curva, salida, RAIZ))
+    _sin_las_tuyas(ob, lambda: _leer_claves(ob, sc, todos, r15, porHueso, placas, curva, salida, RAIZ), propia)
     sc.frame_set(f0)
     raiz = salida.pop(RAIZ, None)
     act = ob.animation_data.action
@@ -3192,7 +3194,7 @@ def traer(nombre=None, hornear=False):
         pass
     return {"raiz": raiz,"armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
             "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob), "placas": placas,
-            "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id"), "cambiados": cambiados}
+            "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id"), "cambiados": cambiados, "propia": bool(propia)}
 
 
 # ---------------------------------------------------------------- en vivo: la pose y el frame de ahorita

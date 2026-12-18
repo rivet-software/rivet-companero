@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 36, 14),
+    "version": (1, 36, 15),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -215,7 +215,7 @@ def _blend(args, cuerpo):
 @servidor.ruta("/traer")
 def _traer(args, cuerpo):
     def traer():
-        r = animacion.traer(args.get("actor") or None, args.get("hornear") == "1")
+        r = animacion.traer(args.get("actor") or None, args.get("hornear") == "1", args.get("propia") == "1")
         tomas.anotar_rivet(huella(None))
         return r
     r = servidor.en_blender(traer)
