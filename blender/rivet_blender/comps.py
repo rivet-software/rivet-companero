@@ -90,7 +90,7 @@ def quitar(ob):
 
 
 # al cambiar cómo se arma, sube: los personajes que ya estaban se vuelven a armar
-_VERSION = 2
+_VERSION = 3
 
 
 def _raiz(b):
@@ -111,6 +111,26 @@ def _cadena(eb, tip, n):
         xs.insert(0, b.name)
         b = b.parent
     return xs
+
+
+def _doblada(pts):
+    """¿La cadena ya viene doblada en descanso? (recta del todo, el IK de Blender no sabe a dónde doblarla)"""
+    u = pts[-1] - pts[0]
+    largo = sum((b - a).length for a, b in zip(pts, pts[1:]))
+    if u.length < 1e-6 or largo < 1e-6:
+        return False
+    u = u.normalized()
+    return max((((p - pts[0]) - u * (p - pts[0]).dot(u)).length for p in pts[1:-1]), default=0) > largo * 0.01
+
+
+def _directa(eb, reales, cola):
+    """¿Los huesos de verdad ya son la cadena (cada uno acaba donde empieza el que sigue)? Es lo normal en un rig hecho
+    en Blender: ahí el IK va en ellos, como en el rig de donde vino, y lo que doblas a mano también cuenta."""
+    if len(reales) < 2:
+        return False
+    pts = [eb[r].head.copy() for r in reales] + [cola]
+    tol = max(1e-4, 0.002 * sum((b - a).length for a, b in zip(pts, pts[1:])))
+    return _doblada(pts) and all((eb[r].tail - pts[i + 1]).length < tol for i, r in enumerate(reales))
 
 
 def _hacer_cadena(eb, reales, cola, frente):
@@ -157,17 +177,26 @@ def _polo(eb, reales, cola, frente, papa, h):
     return po.name
 
 
-def _polo_descanso(ob, k, reales, h, polo=None):
+def _polo_descanso(ob, k, reales, h, polo=None, pd=None):
     """El ángulo del polo con el que, en descanso, la cadena queda tal cual (sin girar sobre sí misma): la rodilla
     va del mismo lado que en descanso respecto al polo, como en rivet. Antes se buscaba probando el ángulo con la
     rodilla más al frente; con la pierna casi recta eso no da un ángulo exacto y la pierna quedaba un poco chueca."""
     B = ob.data.bones
-    base, ult, po = B.get(PREF_CAD + reales[0]), B.get(PREF_CAD + reales[-1]), B.get(polo or (PREF_POLO + h))
+    base, ult, po = (B.get(PREF_CAD + reales[0]) or B.get(reales[0]), B.get(PREF_CAD + reales[-1]) or B.get(reales[-1]),
+                     B.get(polo or (PREF_POLO + h)))
     if base is None or ult is None or po is None:
         return
     eje = base.tail_local - base.head_local
     n = (ult.tail_local - base.head_local).cross(po.head_local - base.head_local)
     hacia = n.cross(eje)
+    if isinstance(pd, list) and len(pd) == 3 and B.get(reales[0]) is not None:
+        # el Pole Angle del rig de donde vino (en los ejes de rivet de ese hueso)
+        v = Vector((-pd[0], pd[2], pd[1]))
+        O = ejes(ob).get(reales[0])
+        if O is not None:
+            v = O.to_3x3().transposed() @ v
+        v = B[reales[0]].matrix_local.to_3x3() @ v
+        hacia = v - eje * (v.dot(eje) / max(eje.length_squared, 1e-12))
     x = base.matrix_local.col[0].xyz
     if eje.length < 1e-6 or hacia.length < 1e-6 or x.length < 1e-6:
         return
@@ -459,8 +488,14 @@ def poner(ob, items):
             reales = _cadena(eb, h, 1 if t == "mirar" else max(1, int(it.get("n") or 2)))
             if not reales:
                 continue
-            ult = _hacer_cadena(eb, reales, a_arm(it["punta"]), frente)
-            if t == "ik" and len(reales) == 2 and not (isinstance(it.get("polo"), str) and it["polo"] in eb and it["polo"] != h):
+            cola = a_arm(it["punta"])
+            if t == "ik" and _directa(eb, reales, cola):
+                plan.append((it, reales, None))
+                continue
+            ult = _hacer_cadena(eb, reales, cola, frente)
+            con_polo = isinstance(it.get("polo"), str) and it["polo"] in eb and it["polo"] != h
+            # (sin polo y ya doblada, se dobla como en Blender sin polo; recta, hacia el frente)
+            if t == "ik" and len(reales) == 2 and not con_polo and not _doblada([eb[r].head.copy() for r in reales] + [cola]):
                 hechos.append(_polo(eb, reales, a_arm(it["punta"]), frente, eb[obj], h))
             if t == "mirar" and it.get("meta"):
                 g = eb.new(PREF_META + h)
@@ -498,7 +533,21 @@ def poner(ob, items):
     for it, reales, ult in plan:
         t, h = it.get("t"), it["hueso"]
         w = max(0.0, min(1.0, float(it.get("w") or 1.0)))
-        if t in ("placa", "ik", "mirar"):
+        if t == "ik" and ult is None and reales:
+            k = pbs[reales[-1]].constraints.new("IK")
+            k.name = RESTR + " ik"
+            k.chain_count = len(reales)
+            k.use_tail = True
+            k.use_stretch = False
+            k.target = ob
+            k.subtarget = it["obj"]
+            k.influence = w
+            polo = it.get("polo")
+            if isinstance(polo, str) and polo in pbs and polo != h:
+                k.pole_target = ob
+                k.pole_subtarget = polo
+                _polo_descanso(ob, k, reales, h, polo, it.get("pd"))
+        elif t in ("placa", "ik", "mirar"):
             if t == "mirar":
                 k = pbs[ult].constraints.new("DAMPED_TRACK")
                 k.track_axis = "TRACK_Y"
@@ -535,7 +584,7 @@ def poner(ob, items):
             if k.type == "IK" and k.pole_subtarget and k.pole_subtarget != PREF_POLO + h:
                 if len(reales) == 2:
                     _doblar_poquito(ob, reales, frente)
-                _polo_descanso(ob, k, reales, h, k.pole_subtarget)
+                _polo_descanso(ob, k, reales, h, k.pole_subtarget, it.get("pd"))
             elif k.type == "IK" and PREF_POLO + h in pbs:
                 _doblar_poquito(ob, reales, frente)
                 _polo_descanso(ob, k, reales, h)

@@ -6,6 +6,7 @@
 #   · drivers (los sencillos ya convertidos a fórmula de rivet) y shape keys (solo pasan las de cara con nombre de Roblox);
 #   · las mallas como cajas por hueso (cada vértice cuenta para el hueso que más lo mueve).
 # Las medidas ya van en el espacio de Roblox (1 unidad = 1 stud, Y arriba).
+import math
 import re
 import bpy
 from mathutils import Vector, Matrix
@@ -69,6 +70,19 @@ def _lado_polo(pb, c):
         return "frente" if polo.y < rodilla.y else "atras"
     except (AttributeError, KeyError, TypeError):
         return None
+
+
+def _polo_dir(pb, c, E):
+    """Hacia dónde apunta al polo el primer hueso de la cadena (eso dice Pole Angle), en los ejes de su marco de rivet.
+    Con eso rivet dobla la rodilla hacia el mismo lado que tu rig, aunque en descanso no esté de ese lado."""
+    b, n = pb, 1
+    while b.parent is not None and (c.chain_count == 0 or n < c.chain_count):
+        b, n = b.parent, n + 1
+    v = Vector((math.cos(c.pole_angle), 0.0, math.sin(c.pole_angle)))
+    O = E.get(b.name)
+    if O is not None:
+        v = O.to_3x3() @ v
+    return [round(-v.x, 6), round(v.z, 6), round(v.y, 6)]
 
 
 def candados(pb):
@@ -151,6 +165,7 @@ def _restriccion(pb, c):
             d["polo"] = c.pole_target.name
             d["polo_sub"] = c.pole_subtarget
             d["polo_angulo"] = round(c.pole_angle, 5)
+            d["polo_dir"] = _polo_dir(pb, c, E)
             lado = _lado_polo(pb, c)
             if lado:
                 d["polo_lado"] = lado

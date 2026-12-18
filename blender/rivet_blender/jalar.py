@@ -121,7 +121,8 @@ def mandados(ob):
                     vistos += 1
                 if w >= 0.999:
                     r.add(pb.name)
-            elif c.name == comps.RESTR + " curva" and c.type == "SPLINE_IK" and c.influence >= 0.999:
+            elif c.influence >= 0.999 and ((c.name == comps.RESTR + " curva" and c.type == "SPLINE_IK")
+                                           or (c.name == comps.RESTR + " ik" and c.type == "IK" and not pb.name.startswith(comps.PREF_CAD))):
                 q = pb
                 for _ in range(c.chain_count or 255):
                     if q is None:
