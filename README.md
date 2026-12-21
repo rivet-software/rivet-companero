@@ -12,6 +12,7 @@ Bájalo **solo** de aquí, en **Releases**:
 - **Mac:** `rivet-companion-mac.zip` → descomprímelo y arrastra `rivet companion` a Aplicaciones (en tu Mac se ve con su nombre en tu idioma).
 - **Windows:** `rivet-companion.exe` → ábrelo con doble clic.
 - **Versión con Python** (para quien la prefiera): `rivet_companion.py` → `python3 rivet_companion.py`
+- **Addon de Blender** (opcional): `rivet_blender.zip` → en Blender, *Edit › Preferences › Get Extensions › Install from Disk…* y elige el .zip sin descomprimir. Necesita Blender 4.2 o más nuevo.
 
 ### La primera vez que lo abres
 
