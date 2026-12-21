@@ -744,6 +744,7 @@ def poner_formas(ob):
         if c["hueso"] not in mejor or v > mejor[c["hueso"]][0]:
             mejor[c["hueso"]] = (v, c)
     hechas = 0
+    cubos = 0
     r15 = es_r15(ob)
     for pb in ob.pose.bones:
         if pb.name == MAESTRO or es_control(pb.name):
@@ -776,6 +777,7 @@ def poner_formas(ob):
             except AttributeError:
                 pass
             hechas += 1
+            cubos += 1
             continue
         P = de_roblox(c["cf"])  # la parte en el mundo de descanso; sus ejes: X ancho, Y fondo, Z alto
         ext = [c["t"][0] / 2, c["t"][2] / 2, c["t"][1] / 2]
@@ -833,11 +835,14 @@ def poner_formas(ob):
             pass
         hechas += 1
     ob.data.show_names = False
+    # los cubitos van dentro de las piezas: como en rivet, se ven siempre (si no, el cuerpo los tapaba todos)
+    if cubos:
+        ob.show_in_front = True
     # (lo que rivet le puso a cada control se vuelve a poner encima: poner_vis)
     for b in ob.data.bones:
         if "rivet_vis" in b:
             del b["rivet_vis"]
-    ob["rivet_formas"] = 9  # sube este número si cambian las formas: los rigs viejos se ponen al día
+    ob["rivet_formas"] = 10  # sube este número si cambian las formas: los rigs viejos se ponen al día
     return hechas
 
 
@@ -2520,7 +2525,7 @@ def _recibir(d):
                     poner_piezas(ob, a, col)
                 except Exception as e:  # noqa: BLE001
                     print("rivet: mallas", e)
-            if ob.get("rivet_formas") != 9:
+            if ob.get("rivet_formas") != 10:
                 try:
                     poner_formas(ob)
                     for o in ob.children:
