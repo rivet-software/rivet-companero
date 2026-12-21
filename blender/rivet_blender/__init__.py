@@ -27,7 +27,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 38, 2),
+    "version": (1, 38, 3),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -829,9 +829,17 @@ def _vigilar_play():
     """Play, pausa o salto que le das en Blender: se le pasa a rivet (con la conexión directa)."""
     if not ws.conectado():
         _repro["si"] = None
+        # (al conectarse otra vez, el Bucle y la Auto-clave de rivet mandan: no se le regresan los de aquí)
+        _repro["modo"] = _repro["auto"] = None
         return
     si = _reproduciendo()
     sc = bpy.context.scene
+    # abriste otro .blend (el de la toma): su Bucle y su Auto-clave no son un cambio tuyo. Antes se comparaban
+    # con los del archivo anterior y le apagaban a rivet la Auto-clave (o le prendían el Bucle) al entrar en vivo
+    clave = (bpy.data.filepath, sc.name)
+    if _repro.get("clave") != clave:
+        _repro["clave"] = clave
+        _repro["modo"] = _repro["auto"] = None
     f = sc.frame_current
     ahora = time.monotonic()
     # el bucle: cambiaste en Blender cómo termina de reproducir (Playback > Loop): rivet prende o apaga su Bucle
