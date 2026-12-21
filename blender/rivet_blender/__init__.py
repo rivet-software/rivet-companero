@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 37, 3),
+    "version": (1, 37, 4),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -805,6 +805,11 @@ def _vigilar_play():
     sc = bpy.context.scene
     f = sc.frame_current
     ahora = time.monotonic()
+    # el bucle: cambiaste en Blender cómo termina de reproducir (Playback > Loop): rivet prende o apaga su Bucle
+    modo = sc.playback_loop_mode
+    if _repro.get("modo") is not None and modo != _repro["modo"]:
+        ws.enviar({"tipo": "bucle", "si": modo in ("INFINITE", "BOUNCE")})
+    _repro["modo"] = modo
     if si != _repro["si"]:
         if si and sc.sync_mode == "NONE":
             # "Play Every Frame": si la compu no alcanza los 60 fps, Blender se va atrasando y rivet (que va a
@@ -866,6 +871,18 @@ def _rivet_salto(m):
     _repro["frame"] = sc.frame_current
 
 
+def _rivet_bucle(m):
+    """rivet prendió o apagó su Bucle (o empezó en vivo): Blender hace lo mismo."""
+    sc = bpy.context.scene
+    si = bool(m.get("si"))
+    if si and sc.playback_loop_mode not in ("INFINITE", "BOUNCE"):
+        sc.playback_loop_mode = "INFINITE"
+    elif not si and sc.playback_loop_mode in ("INFINITE", "BOUNCE"):
+        sc.playback_loop_mode = "STOP_END_FRAME"
+    _repro["modo"] = sc.playback_loop_mode  # (que el vigilante no se lo regrese a rivet)
+
+
+ws._al_mensaje["bucle"] = _rivet_bucle
 ws._al_mensaje["reproducir"] = _rivet_reproducir
 ws._al_mensaje["salto"] = _rivet_salto
 
