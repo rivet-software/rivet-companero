@@ -32,6 +32,7 @@ PREF_GIRO = "rivet cg· "    # la punta girando como su placa
 PREF_POLO = "rivet cp· "    # hacia dónde se dobla la rodilla (enfrente; cadenas de 2)
 PREF_META = "rivet cm· "    # el punto al que mira, si no es la cabeza de un hueso
 PREF_FORM = "rivet cf· "    # el giro que pone una fórmula (se suma al hueso, como en rivet)
+PREF_FIS = "rivet cfis· "   # el rebote de la física (fisica.py le pone sus claves; se suma al hueso)
 PREF_CURVA = "rivet curva · "  # el objeto curva de un Spline IK
 VAR = "rivet"               # la variable de los drivers de aquí (así no se leen como tuyos)
 RESTR = "rivet comp"        # nombre de las restricciones de aquí
@@ -41,7 +42,7 @@ EJE = {"X": "x", "Y": "z", "Z": "y"}
 
 
 def _es_mio(nombre):
-    return any(nombre.startswith(x) for x in (PREF_CAD, PREF_BLQ, PREF_GIRO, PREF_POLO, PREF_FORM, PREF_META))
+    return any(nombre.startswith(x) for x in (PREF_CAD, PREF_BLQ, PREF_GIRO, PREF_POLO, PREF_FORM, PREF_META, PREF_FIS))
 
 
 def es_driver_mio(fc):
@@ -90,7 +91,7 @@ def quitar(ob):
 
 
 # al cambiar cómo se arma, sube: los personajes que ya estaban se vuelven a armar
-_VERSION = 4
+_VERSION = 5
 
 
 def _raiz(b):
@@ -535,12 +536,22 @@ def poner(ob, items):
                 f.use_deform = False
                 hechos.append(f.name)
             plan.append((it, None, PREF_FORM + h))
+        elif t == "fisica":
+            # un hueso escondido igual que `hueso`: fisica.py le pone el rebote en claves y `hueso` se lo suma al final
+            f = eb.new(PREF_FIS + h)
+            f.head, f.tail, f.roll = eb[h].head.copy(), eb[h].tail.copy(), eb[h].roll
+            f.parent = eb[h].parent
+            f.use_deform = False
+            hechos.append(f.name)
+            plan.append((it, None, PREF_FIS + h))
         else:
             plan.append((it, None, None))
     bpy.ops.object.mode_set(mode="POSE")
     pbs = ob.pose.bones
     # los límites de giro al final: si no, lo que sigue a la cadena se los salta
-    plan.sort(key=lambda x: x[0].get("t") == "mov")
+    # (y la física al último de todo: rebota sobre lo que ya hicieron las demás)
+    plan.sort(key=lambda x: {"mov": 1, "fisica": 2}.get(x[0].get("t"), 0))
+    fisica_l = []
     E = ejes(ob)
 
     def eje_b(n, b):
@@ -804,6 +815,18 @@ def poner(ob, items):
                 setattr(k, "max_" + b, mx)
             pbs[h].lock_rotation = (True, True, True)
             pbs[h].lock_rotation_w = True
+        elif t == "fisica" and ult in pbs:
+            from .fisica import RESTR as RF
+            pbs[ult].rotation_mode = "QUATERNION"
+            cr = pbs[h].constraints.new("COPY_ROTATION")
+            cr.name = RF
+            cr.target = ob
+            cr.subtarget = ult
+            cr.mix_mode = "AFTER"
+            cr.target_space = "LOCAL"
+            cr.owner_space = "LOCAL"
+            _esconder(ob, ult)
+            fisica_l.append({"h": h, "modo": it.get("modo") or "normal", "w": w, "cae": bool(it.get("cae"))})
         elif t == "formula" and ult in pbs:
             if not _hacer_formula(ob, it, ult, E, w):
                 continue
@@ -818,6 +841,9 @@ def poner(ob, items):
             cr.owner_space = "LOCAL"
             _esconder(ob, ult)
     ob["rivet_comps_objs"] = json.dumps(objs)
+    ob["rivet_fisica"] = json.dumps(fisica_l)
+    if "rivet_fisica_firma" in ob:
+        del ob["rivet_fisica_firma"]
     ob["rivet_comps"] = js
     ob["rivet_comps_v"] = _VERSION
     ob["rivet_comps_huesos"] = json.dumps(hechos)

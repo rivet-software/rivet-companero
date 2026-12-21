@@ -10,7 +10,7 @@ import zlib
 import bpy
 
 from . import idioma, servidor, animacion, comps, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar, taller
-from . import deslizadores, jalar
+from . import deslizadores, jalar, fisica
 from .idioma import T
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 36, 17),
+    "version": (1, 37, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -1666,6 +1666,8 @@ def register():
         bpy.app.timers.register(_revisar, first_interval=2.0, persistent=True)
     if not bpy.app.timers.is_registered(_ws_tick):
         bpy.app.timers.register(_ws_tick, persistent=True)
+    if not bpy.app.timers.is_registered(fisica.revisar):
+        bpy.app.timers.register(fisica.revisar, first_interval=1.5, persistent=True)
     for lista in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post):
         if _al_cambiar not in lista:
             lista.append(_al_cambiar)
@@ -1695,6 +1697,8 @@ def unregister():
         bpy.app.timers.unregister(_revisar)
     if bpy.app.timers.is_registered(_ws_tick):
         bpy.app.timers.unregister(_ws_tick)
+    if bpy.app.timers.is_registered(fisica.revisar):
+        bpy.app.timers.unregister(fisica.revisar)
     for lista in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post):
         for h in list(lista):
             if getattr(h, "__name__", "") == "_al_cambiar" and getattr(h, "__module__", "") == __name__:
