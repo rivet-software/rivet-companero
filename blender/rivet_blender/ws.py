@@ -172,6 +172,13 @@ def _atender(s, f):
                 m = json.loads(d.decode("utf-8"))
             except ValueError:
                 continue
+            # cualquier mensaje de rivet cuenta como que sigue vivo (al reproducir en sincronía rivet no pide /frame
+            # ni /pose: a los 45 s Blender lo daba por cerrado y bloqueaba la toma)
+            try:
+                from . import sesion
+                sesion.latido()
+            except Exception:  # noqa: BLE001
+                pass
             if m.get("tipo") == "rivet":
                 estado["rivet"] = {k: m.get(k) for k in ("toma", "lugar", "lugarNombre", "sucia", "vivo", "camRivet", "camBlender", "rig", "verComo",
                                                        "antes", "copiarDe", "rid", "nueva")}
@@ -194,6 +201,12 @@ def _atender(s, f):
 def apagar():
     enviar({"tipo": "adios"})
     c = estado["cliente"]
+    if c is not None:
+        # (lo mismo que cuando rivet se desconecta solo: antes, al apagar a mano, no se guardaba lo último de
+        # rivet ni se avisaba a los paneles)
+        estado["rivet_antes"] = estado.get("rivet") or {}
+        for fn in _al_cerrar:
+            _pendientes.append(fn)
     estado.update(cliente=None, rivet={})
     if c is not None:
         try:
