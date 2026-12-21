@@ -22,7 +22,7 @@ jobs:
           RIVET_PRUEBA="$C" "compilado/rivet companion.app/Contents/MacOS/rivet-companero" &
           bash pruebas/ataques.sh "$C"
       - name: Empacar
-        run: ditto -c -k --keepParent "compilado/rivet companion.app" compilado/rivet-companion-mac.zip
+        run: ditto -c -k --norsrc --noextattr --keepParent "compilado/rivet companion.app" compilado/rivet-companion-mac.zip
       - uses: actions/upload-artifact@v6
         with:
           name: mac
@@ -92,9 +92,46 @@ jobs:
           python3 python/rivet_companion.py --carpeta="$C" &
           bash pruebas/ataques.sh "$C"
 
-  publicar:
+  # solo aquí se usa la llave privada (secreto RIVET_FIRMA), y solo al publicar una versión
+  firmar:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [mac, windows, python]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          path: descargas
+      - name: Firmar las cuatro descargas
+        env:
+          RIVET_FIRMA: ${{ secrets.RIVET_FIRMA }}
+        run: |
+          mkdir -p sumas
+          cp descargas/mac/rivet-companion-mac.zip descargas/windows/rivet-companion.exe python/rivet_companion.py blender/rivet_blender.zip sumas/
+          python3 firma/firmar.py firmar sumas/*
+      - uses: actions/upload-artifact@v6
+        with:
+          name: firmados
+          path: sumas/
+
+  # la app firmada, en su sistema de verdad: tiene que decir que es la oficial, y que no lo es si se le cambia un byte
+  comprobar-firma:
+    needs: firmar
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: firmados
+          path: firmados
+      - shell: bash
+        run: bash pruebas/firma.sh firmados
+
+  publicar:
+    needs: comprobar-firma
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,11 +142,11 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with:
-          path: descargas
+          name: firmados
+          path: sumas
       - name: Huellas SHA-256
         run: |
-          mkdir -p sumas
-          cp descargas/mac/rivet-companion-mac.zip descargas/windows/rivet-companion.exe python/rivet_companion.py blender/rivet_blender.zip sumas/
+          python3 firma/firmar.py revisar sumas/*
           (cd sumas && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
       # Constancia de origen firmada por GitHub: cualquiera puede comprobar que cada archivo salió de este código
       # y de esta compilación con: gh attestation verify <archivo> --repo rivet-software/rivet-companero
@@ -129,10 +166,10 @@ jobs:
           # en las notas de la versión las imágenes necesitan dirección completa
           sed "s#src=\"marca/#src=\"https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/marca/#" README.md > notas.md
           gh release create "$GITHUB_REF_NAME" \
-            descargas/mac/rivet-companion-mac.zip \
-            descargas/windows/rivet-companion.exe \
-            python/rivet_companion.py \
-            blender/rivet_blender.zip \
+            sumas/rivet-companion-mac.zip \
+            sumas/rivet-companion.exe \
+            sumas/rivet_companion.py \
+            sumas/rivet_blender.zip \
             sumas/SHA256SUMS.txt \
             --title "rivet companion $GITHUB_REF_NAME" \
             --notes-file notas.md

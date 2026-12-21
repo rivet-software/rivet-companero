@@ -9,7 +9,7 @@
 #   · Solo lee y escribe dentro de su carpeta (Documentos/rivet). No corre comandos.
 #
 # Cómo se usa: python3 rivet_companero.py   (déjalo abierto mientras usas rivet; Ctrl+C lo cierra)
-import json, os, re, secrets, sys, threading, time
+import base64, hashlib, json, os, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VERSION = "7"
@@ -149,7 +149,7 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(403, {"ok": False, "error": por})
         ruta = self.path.split("?", 1)[0]
         if ruta == "/hola":
-            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA, "funciones": ["biblioteca", "recetas", "studio"]})
+            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA, "oficial": OFICIAL, "funciones": ["biblioteca", "recetas", "studio"]})
         return self.responder(404, {"ok": False, "error": "no existe"})
 
     def do_POST(self):
@@ -415,8 +415,80 @@ class Manejador(BaseHTTPRequestHandler):
         return self.responder(200, {"ok": True, "ruta": p})
 
 
+# ---- firma: este archivo trae al final la firma de rivet (la pone firma/firmar.py). Si alguien lo cambió, lo dice al abrir.
+PAGINA = "https://github.com/rivet-software/rivet-companero/releases/latest"
+# curva P-256 y la llave pública de rivet
+_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+_G = (0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
+      0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5)
+_K = (0x8312c9fe8e90b63dbe4b4734f29761804df2179373e47bd35cf80a897eae952a,
+      0x9b1b9d7d3c92f777c0e073b39d3199319a8523f6bc77260a6f173da2e13b990a)
+
+
+def _suma(a, b):
+    if a is None:
+        return b
+    if b is None:
+        return a
+    if a[0] == b[0]:
+        if (a[1] + b[1]) % _P == 0:
+            return None
+        m = (3 * a[0] * a[0] - 3) * pow(2 * a[1], -1, _P) % _P
+    else:
+        m = (b[1] - a[1]) * pow(b[0] - a[0], -1, _P) % _P
+    x = (m * m - a[0] - b[0]) % _P
+    return x, (m * (a[0] - x) - a[1]) % _P
+
+
+def _por(k, p):
+    r = None
+    while k:
+        if k & 1:
+            r = _suma(r, p)
+        p = _suma(p, p)
+        k >>= 1
+    return r
+
+
+def vale(mensaje, firma):
+    try:
+        b = base64.b64decode(firma, validate=True)
+    except ValueError:
+        return False
+    if len(b) != 64:
+        return False
+    r, s = int.from_bytes(b[:32], "big"), int.from_bytes(b[32:], "big")
+    if not (0 < r < _N and 0 < s < _N):
+        return False
+    w = pow(s, -1, _N)
+    z = int.from_bytes(hashlib.sha256(mensaje).digest(), "big")
+    p = _suma(_por(z * w % _N, _G), _por(r * w % _N, _K))
+    return p is not None and p[0] % _N == r
+
+
+def es_oficial():
+    try:
+        with open(os.path.abspath(__file__), "rb") as f:
+            b = f.read()
+    except OSError:
+        return False
+    marca = b"\n# rivet-" + b"firma: "
+    i = b.rfind(marca)
+    return i >= 0 and vale(b"rivet:python\n" + b[:i], b[i + len(marca):].strip())
+
+
+OFICIAL = es_oficial()
+
+
 # textos en el idioma de la compu (o el que elegiste en la app: Documentos/rivet/.idioma); si no es uno de los 6, inglés
 TEXTOS = {
+    "no_oficial": {"es": "Cuidado: esta copia no es la oficial. Le falta la firma de rivet o alguien la cambió. Bájala otra vez de:",
+                   "en": "Careful: this copy is not the official one. It lacks rivet's signature or someone changed it. Download it again from:",
+                   "pt": "Cuidado: esta cópia não é a oficial. Falta a assinatura do rivet ou alguém a alterou. Baixe de novo em:",
+                   "fr": "Attention : cette copie n’est pas l’officielle. Il lui manque la signature de rivet ou quelqu’un l’a modifiée. Télécharge-la à nouveau sur :",
+                   "it": "Attenzione: questa copia non è quella ufficiale. Manca la firma di rivet o qualcuno l’ha modificata. Scaricala di nuovo da:",
+                   "ru": "Осторожно: это неофициальная копия. В ней нет подписи rivet или её кто-то изменил. Скачайте её заново:"},
     "ocupado": {"es": "El puerto %d ya está ocupado: ¿ya tienes otro compañero abierto?", "en": "Port %d is already in use: do you already have another companion open?",
                 "pt": "A porta %d já está ocupada: você já tem outro companheiro aberto?", "fr": "Le port %d est déjà occupé : as-tu déjà un autre compagnon ouvert ?",
                 "it": "La porta %d è già occupata: hai già un altro compagno aperto?", "ru": "Порт %d уже занят: возможно, у вас уже открыт другой компаньон?"},
@@ -424,12 +496,12 @@ TEXTOS = {
               "it": "Compagno di rivet pronto", "ru": "Компаньон rivet готов"},
     "codigo": {"es": "Tu código de emparejamiento:", "en": "Your pairing code:", "pt": "Seu código de pareamento:", "fr": "Ton code d’appairage :",
                "it": "Il tuo codice di abbinamento:", "ru": "Ваш код сопряжения:"},
-    "escribe": {"es": "Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.",
-                "en": "Type it in rivet (Deliver › Backups on your disk). You only need to do this once.",
-                "pt": "Digite no rivet (Entregar › Backups no seu disco). Só é pedido uma vez.",
-                "fr": "Saisis-le dans rivet (Livrer › Sauvegardes sur ton disque). Il n’est demandé qu’une fois.",
-                "it": "Scrivilo in rivet (Consegna › Backup sul tuo disco). Viene chiesto solo una volta.",
-                "ru": "Введите его в rivet (Готово › Резервные копии на диске). Это нужно сделать только один раз."},
+    "escribe": {"es": "Escríbelo en rivet (Conexiones › rivet compañero). Solo se pide una vez.",
+                "en": "Type it in rivet (Connections › rivet companion). You only need to do this once.",
+                "pt": "Digite no rivet (Conexões › Companheiro do rivet). Só é pedido uma vez.",
+                "fr": "Saisis-le dans rivet (Connexions › Compagnon de rivet). Il n’est demandé qu’une fois.",
+                "it": "Scrivilo in rivet (Connessioni › Compagno di rivet). Viene chiesto solo una volta.",
+                "ru": "Введите его в rivet (Подключения › Компаньон rivet). Это нужно сделать только один раз."},
     "van": {"es": "Tus respaldos van a:", "en": "Your backups go to:", "pt": "Seus backups vão para:", "fr": "Tes sauvegardes vont dans :",
             "it": "I tuoi backup vanno in:", "ru": "Резервные копии сохраняются в:"},
     "abierto": {"es": "Déjalo abierto mientras usas rivet. Ctrl+C lo cierra.", "en": "Leave it open while you use rivet. Ctrl+C closes it.",
@@ -467,6 +539,9 @@ def main():
         print(T("ocupado") % PUERTO)
         sys.exit(1)
     print(T("listo"))
+    if not OFICIAL:
+        print("  ! " + T("no_oficial"))
+        print("    " + PAGINA)
     print("  %s  %s" % (T("codigo"), CODIGO))
     print("  " + T("escribe"))
     print("  %s  %s" % (T("van"), RESPALDOS))

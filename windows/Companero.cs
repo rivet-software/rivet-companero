@@ -214,7 +214,7 @@ static partial class Companero
         if (por != null) { Responder(s, 403, R("ok", false, "error", por)); return; }
         if (p.Metodo == "GET")
         {
-            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows", "funciones", new object[] { "biblioteca", "recetas", "studio" }));
+            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows", "oficial", Firma.Oficial, "funciones", new object[] { "biblioteca", "recetas", "studio" }));
             else Responder(s, 404, R("ok", false, "error", "no existe"));
             return;
         }
@@ -605,6 +605,7 @@ static partial class Companero
 
         if (PRUEBA)
         {
+            if (!Firma.Funciona()) { File.WriteAllText(Path.Combine(CARPETA, "error.txt"), "la firma no funciona"); Environment.Exit(1); }
             string e = EmpezarServidor();
             if (e != null) { File.WriteAllText(Path.Combine(CARPETA, "error.txt"), e); Environment.Exit(1); }
             Thread.Sleep(Timeout.Infinite);
@@ -620,6 +621,13 @@ static partial class Companero
                 return;
             }
             Application.EnableVisualStyles();
+            // antes de escuchar a nadie o de pedir permisos: ¿esta copia es la de rivet?
+            if (!Firma.Oficial)
+            {
+                var r = MessageBox.Show(T("Le falta la firma de rivet o alguien cambió sus archivos. No le des permisos: ciérrala y bájala otra vez de la página oficial.") + "\n\n" + Firma.PAGINA + "\n\n" + T("¿Abrirla de todos modos?"),
+                    T("Esta copia no es la oficial"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (r != DialogResult.Yes) return;
+            }
             string error = EmpezarServidor();
             if (error != null)
             {
@@ -642,6 +650,9 @@ static partial class Companero
                 var viejo = icono.ContextMenuStrip;
                 var menu = new ContextMenuStrip();
                 menu.Items.Add(T("rivet compañero")).Enabled = false;
+                // la firma: si la copia no es la oficial se dice siempre, no solo al abrir
+                if (Firma.Oficial) menu.Items.Add(T("Firma de rivet comprobada")).Enabled = false;
+                else menu.Items.Add(T("Esta copia no es la oficial"), SystemIcons.Warning.ToBitmap(), (a, b) => Process.Start(Firma.PAGINA));
                 menu.Items.Add(T("Tu código: {}   (clic para copiar)", CODIGO), null, (a, b) => Clipboard.SetText(CODIGO));
                 lineaUltimo = new ToolStripMenuItem();
                 lineaUltimo.Enabled = false;
@@ -708,7 +719,7 @@ static partial class Companero
             if (!File.Exists(marca))
             {
                 File.WriteAllText(marca, "");
-                MessageBox.Show(T("Tu código de emparejamiento es:") + "\n\n" + CODIGO + "\n\n" + T("Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.") + "\n\n" + T("El compañero vive en el iconito junto al reloj. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos\\rivet."), T("rivet compañero está listo"));
+                MessageBox.Show(T("Tu código de emparejamiento es:") + "\n\n" + CODIGO + "\n\n" + T("Escríbelo en rivet (Conexiones › rivet compañero). Solo se pide una vez.") + "\n\n" + T("El compañero vive en el iconito junto al reloj. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos\\rivet."), T("rivet compañero está listo"));
             }
             Application.Run();
             icono.Visible = false;

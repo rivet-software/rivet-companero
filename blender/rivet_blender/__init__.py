@@ -11,14 +11,14 @@ import zlib
 import bpy
 
 from . import idioma, servidor, animacion, comps, rig, vestir, malla, r6ik, sesion, tomas, blends, ws, navegar, taller
-from . import deslizadores, jalar, fisica
+from . import deslizadores, jalar, fisica, firma
 from .idioma import T
 
 # al recargar el addon (Recargar scripts, o al instalar una versión nueva sin cerrar Blender) se recargan también sus
 # partes; si no, Blender se queda con las viejas en memoria
 if "_cargado" in globals():
     import importlib
-    for _m in (idioma, servidor, conversion if "conversion" in globals() else None, r6ik, animacion, comps, rig, vestir, malla, sesion, tomas, blends, ws, navegar):
+    for _m in (idioma, firma, servidor, conversion if "conversion" in globals() else None, r6ik, animacion, comps, rig, vestir, malla, sesion, tomas, blends, ws, navegar):
         if _m is not None:
             importlib.reload(_m)
 _cargado = True
@@ -27,7 +27,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 37, 13),
+    "version": (1, 38, 0),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -84,7 +84,7 @@ def _hola(args, cuerpo):
     datos = servidor.en_blender(lambda: {"armaduras": _armaduras(), "escena": bpy.context.scene.name,
                                          "fps": bpy.context.scene.render.fps})
     servidor.anotar(T("rivet se conectó"))
-    datos.update(nombre="rivet-blender", version=servidor.VERSION, blender=bpy.app.version_string)
+    datos.update(nombre="rivet-blender", oficial=firma.oficial(), version=servidor.VERSION, blender=bpy.app.version_string)
     return datos
 
 
@@ -374,6 +374,14 @@ class RIVET_PT_panel(bpy.types.Panel):
     def draw(self, context):
         L = self.layout
         unido = ws.conectado()
+        if not firma.oficial():
+            # renglones cortos: el panel es angosto
+            caja = L.box()
+            caja.alert = True
+            caja.label(text=T("Esta copia no es la oficial"), icon="ERROR")
+            caja.label(text=T("Alguien cambió sus archivos"))
+            caja.label(text=T("o le falta la firma de rivet"))
+            caja.operator("wm.url_open", text=T("Ir a la página oficial"), icon="URL").url = firma.PAGINA
         if S["servidor"] and not unido:
             # (el código solo hace falta mientras no están conectados)
             L.label(text=T("Esperando a rivet"), icon="LINKED")
@@ -385,7 +393,7 @@ class RIVET_PT_panel(bpy.types.Panel):
             fila = caja.row(align=True)
             fila.operator("rivet.copiar_codigo", icon="COPYDOWN")
             fila.operator("rivet.codigo_nuevo", icon="FILE_REFRESH")
-            L.label(text=T("En rivet: Entregar › Blender en vivo"))
+            L.label(text=T("En rivet: Conexiones › Blender"))
             if S.get("ultimo"):
                 L.label(text=S["ultimo"], icon="INFO")
             L.operator("rivet.apagar", icon="PAUSE")

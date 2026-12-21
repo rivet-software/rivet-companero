@@ -157,7 +157,7 @@ func atender(_ p: Peticion, _ c: NWConnection) {
     if let por = permitido(p) { return responder(c, 403, ["ok": false, "error": por]) }
     if p.metodo == "GET" {
         if p.ruta == "/hola" {
-            return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac",
+            return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac", "oficial": Firma.oficial,
                                        "funciones": (Video.disponible ? ["video"] : [String]()) + ["biblioteca", "recetas", "studio"]])
         }
         return responder(c, 404, ["ok": false, "error": "no existe"])
@@ -471,6 +471,11 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.toolTip = T("rivet compañero")
         let menu = NSMenu()
         menu.addItem(withTitle: T("rivet compañero"), action: nil, keyEquivalent: "")
+        // la firma: si la copia no es la oficial se dice siempre, no solo al abrir
+        let fir = NSMenuItem(title: Firma.oficial ? T("Firma de rivet comprobada") : T("Esta copia no es la oficial"), action: Firma.oficial ? nil : #selector(abrirPagina), keyEquivalent: "")
+        fir.target = self
+        fir.image = NSImage(systemSymbolName: Firma.oficial ? "checkmark.seal" : "exclamationmark.triangle", accessibilityDescription: nil)
+        menu.addItem(fir)
         let cod = NSMenuItem(title: T("Tu código: {}   (clic para copiar)", CODIGO), action: #selector(copiarCodigo), keyEquivalent: "")
         cod.target = self
         menu.addItem(cod)
@@ -523,6 +528,22 @@ final class App: NSObject, NSApplicationDelegate {
             return
         }
 
+        // antes de escuchar a nadie o de pedir permisos: ¿esta copia es la de rivet?
+        if !Firma.oficial {
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.alertStyle = .critical
+            a.messageText = T("Esta copia no es la oficial")
+            a.informativeText = T("Le falta la firma de rivet o alguien cambió sus archivos. No le des permisos: ciérrala y bájala otra vez de la página oficial.") + "\n\n" + Firma.PAGINA
+            a.addButton(withTitle: T("Ir a la página oficial"))
+            a.addButton(withTitle: T("Abrir de todos modos"))
+            if a.runModal() == .alertFirstButtonReturn {
+                abrirPagina()
+                NSApp.terminate(nil)
+                return
+            }
+        }
+
         if let error = empezarServidor() {
             aviso(T("No pude abrir el compañero"), T("Puede que ya tengas otro abierto (el puerto {} está ocupado).", PUERTO) + "\n\n\(error)")
             NSApp.terminate(nil)
@@ -533,7 +554,7 @@ final class App: NSObject, NSApplicationDelegate {
         if !fm.fileExists(atPath: marca.path) {
             try? Data().write(to: marca)
             aviso(T("rivet compañero está listo"),
-                  T("Tu código de emparejamiento es:") + "\n\n\(CODIGO)\n\n" + T("Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.") + "\n\n"
+                  T("Tu código de emparejamiento es:") + "\n\n\(CODIGO)\n\n" + T("Escríbelo en rivet (Conexiones › rivet compañero). Solo se pide una vez.") + "\n\n"
                   + T("El compañero vive en el iconito de arriba. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos/rivet."))
         }
     }
@@ -557,6 +578,7 @@ final class App: NSObject, NSApplicationDelegate {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(CODIGO, forType: .string)
     }
+    @objc func abrirPagina() { if let u = URL(string: Firma.PAGINA) { NSWorkspace.shared.open(u) } }
     @objc func abrirTrabajos() { VentanaRecuperar.mostrar() }
     @objc func abrirCarpeta() {
         try? fm.createDirectory(at: RESPALDOS, withIntermediateDirectories: true)
@@ -606,7 +628,8 @@ if PRUEBA != nil, ProcessInfo.processInfo.environment["RIVET_PROBAR_TAMANO"] != 
 }
 if PRUEBA != nil {
     if let e = empezarServidor() { print("error: \(e)"); exit(1) }
-    print("prueba lista \(CODIGO)")
+    print("prueba lista \(CODIGO) · firma \(Firma.funciona ? "funciona" : "ROTA")")
+    if !Firma.funciona { exit(1) }
     dispatchMain()
 }
 let app = NSApplication.shared

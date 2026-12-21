@@ -8,4 +8,6 @@ i=$(sed -n 's/^    "version": (\([0-9]*\), \([0-9]*\), \([0-9]*\)),/\1.\2.\3/p' 
 [ "$m" = "$i" ] || { echo "Versiones distintas: manifest $m, __init__ $i"; exit 1; }
 rm -f rivet_blender.zip
 zip -r -X -q rivet_blender.zip rivet_blender -x '*__pycache__*' '*.DS_Store'
+# con la llave de rivet a la mano (solo quien publica) sale firmado; si no, GitHub lo firma al publicar la versión
+if [ -f "$HOME/.rivet/firma-privada.pem" ]; then python3 ../firma/firmar.py firmar rivet_blender.zip; fi
 echo "rivet_blender.zip $m"

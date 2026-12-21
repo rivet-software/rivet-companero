@@ -24,7 +24,7 @@ rivet todavía no paga firma de Apple ni de Microsoft, así que tu compu te va a
 
 Si quieres asegurarte de que es el oficial, mira abajo en *Comprobar que es el oficial*.
 
-La primera vez te muestra un **código de 6 números**. Escríbelo en rivet: *Entregar › Respaldos en tu disco*.
+La primera vez te muestra un **código de 6 números**. Escríbelo en rivet: *Conexiones › rivet compañero* (en el menú de inicio, no necesitas abrir una toma).
 Studio te pedirá permiso para **127.0.0.1**: acepta solo si dice esa dirección.
 
 ## Qué hace y qué no
@@ -39,6 +39,10 @@ Cada versión se compila y se ataca a propósito en las máquinas de GitHub ante
 (`pruebas/ataques.sh`). El código está aquí para que cualquiera pueda revisarlo.
 
 ## Comprobar que es el oficial
+
+**La app y el addon se revisan solos.** Cada descarga trae la firma de rivet. Al abrirse, comparan sus propios archivos
+con esa firma: si alguien les cambió algo, o la copia no salió de aquí, te lo dicen antes de pedirte cualquier permiso, y
+rivet también te avisa. Quien cambia el código podría quitar esa revisión, así que si tienes dudas compruébalo desde afuera:
 
 Las descargas las compila GitHub solito, a la vista de todos, a partir de este código. Cada versión trae:
 
@@ -69,7 +73,7 @@ language on their own and you can change it (companion: Language menu; add-on: i
 
 `blender/rivet_blender.zip` es el addon que conecta Blender con rivet en tu propia compu (127.0.0.1, puerto 34875).
 Instálalo en Blender 4.2 o más nuevo: Edit › Preferences › Get Extensions › flechita de arriba › Install from Disk.
-El panel sale en la vista 3D › barra lateral (N) › pestaña rivet. En rivet: Entregar › Blender en vivo.
+El panel sale en la vista 3D › barra lateral (N) › pestaña rivet. En rivet: Conexiones › Blender.
 
 - Mandar tu toma a Blender, traerla de regreso, o "En vivo" para los dos lados: lo que cambias en Blender
   llega solo a rivet, y lo que cambias en rivet (también Ctrl+Z) llega solo a Blender.

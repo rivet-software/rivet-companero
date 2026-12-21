@@ -104,13 +104,6 @@
   "it": "Codice per rivet:",
   "ru": "Код для rivet:"
  },
- "En rivet: Entregar › Blender en vivo": {
-  "en": "In rivet: Deliver › Blender live",
-  "pt": "No rivet: Entregar › Blender ao vivo",
-  "fr": "Dans rivet : Livrer › Blender en direct",
-  "it": "In rivet: Consegna › Blender dal vivo",
-  "ru": "В rivet: Готово › Blender вживую"
- },
  "En vivo": {
   "en": "Live",
   "pt": "Ao vivo",
@@ -1503,5 +1496,40 @@
   "fr": "Libre",
   "it": "Sciolto",
   "ru": "Свободный"
+ },
+ "Esta copia no es la oficial": {
+  "en": "This is not the official copy",
+  "pt": "Esta cópia não é a oficial",
+  "fr": "Cette copie n’est pas l’officielle",
+  "it": "Questa copia non è quella ufficiale",
+  "ru": "Это неофициальная копия"
+ },
+ "Ir a la página oficial": {
+  "en": "Go to the official page",
+  "pt": "Ir para a página oficial",
+  "fr": "Aller sur la page officielle",
+  "it": "Vai alla pagina ufficiale",
+  "ru": "Открыть официальную страницу"
+ },
+ "Alguien cambió sus archivos": {
+  "en": "Someone changed its files",
+  "pt": "Alguém alterou os arquivos",
+  "fr": "Ses fichiers ont été modifiés",
+  "it": "Qualcuno ha modificato i file",
+  "ru": "Кто-то изменил её файлы"
+ },
+ "o le falta la firma de rivet": {
+  "en": "or rivet's signature is missing",
+  "pt": "ou falta a assinatura do rivet",
+  "fr": "ou la signature de rivet manque",
+  "it": "o manca la firma di rivet",
+  "ru": "или нет подписи rivet"
+ },
+ "En rivet: Conexiones › Blender": {
+  "en": "In rivet: Connections › Blender",
+  "pt": "No rivet: Conexões › Blender",
+  "fr": "Dans rivet : Connexions › Blender",
+  "it": "In rivet: Connessioni › Blender",
+  "ru": "В rivet: Подключения › Blender"
  }
 }

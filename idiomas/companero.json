@@ -83,13 +83,6 @@
   "it": "Il tuo codice di abbinamento è:",
   "ru": "Ваш код сопряжения:"
  },
- "Escríbelo en rivet (Entregar › Respaldos en tu disco). Solo se pide una vez.": {
-  "en": "Type it in rivet (Deliver › Backups on your disk). You only need to do this once.",
-  "pt": "Digite no rivet (Entregar › Backups no seu disco). Só é pedido uma vez.",
-  "fr": "Saisis-le dans rivet (Livrer › Sauvegardes sur ton disque). Il n’est demandé qu’une fois.",
-  "it": "Scrivilo in rivet (Consegna › Backup sul tuo disco). Viene chiesto solo una volta.",
-  "ru": "Введите его в rivet (Готово › Резервные копии на диске). Это нужно сделать только один раз."
- },
  "El compañero vive en el iconito de arriba. Solo se conecta a tu propia compu (127.0.0.1), nunca a internet, y solo guarda en Documentos/rivet.": {
   "en": "The companion lives in the little icon at the top. It only connects to your own computer (127.0.0.1), never to the internet, and only saves in Documents/rivet.",
   "pt": "O companheiro fica no iconezinho lá em cima. Ele só se conecta ao seu próprio computador (127.0.0.1), nunca à internet, e só salva em Documentos/rivet.",
@@ -1335,5 +1328,54 @@
   "fr": "« {} » est dans la Corbeille. Si c'était une erreur, utilise « Restaurer » là-bas.",
   "it": "«{}» è nel Cestino. Se è stato un errore, usa «Ripristina» da lì.",
   "ru": "«{}» в корзине. Если это ошибка, нажмите там «Восстановить»."
+ },
+ "Esta copia no es la oficial": {
+  "en": "This is not the official copy",
+  "pt": "Esta cópia não é a oficial",
+  "fr": "Cette copie n’est pas l’officielle",
+  "it": "Questa copia non è quella ufficiale",
+  "ru": "Это неофициальная копия"
+ },
+ "Ir a la página oficial": {
+  "en": "Go to the official page",
+  "pt": "Ir para a página oficial",
+  "fr": "Aller sur la page officielle",
+  "it": "Vai alla pagina ufficiale",
+  "ru": "Открыть официальную страницу"
+ },
+ "Firma de rivet comprobada": {
+  "en": "rivet signature verified",
+  "pt": "Assinatura do rivet verificada",
+  "fr": "Signature de rivet vérifiée",
+  "it": "Firma di rivet verificata",
+  "ru": "Подпись rivet проверена"
+ },
+ "Abrir de todos modos": {
+  "en": "Open anyway",
+  "pt": "Abrir mesmo assim",
+  "fr": "Ouvrir quand même",
+  "it": "Apri comunque",
+  "ru": "Всё равно открыть"
+ },
+ "¿Abrirla de todos modos?": {
+  "en": "Open it anyway?",
+  "pt": "Abrir mesmo assim?",
+  "fr": "L’ouvrir quand même ?",
+  "it": "Aprirla comunque?",
+  "ru": "Всё равно открыть?"
+ },
+ "Le falta la firma de rivet o alguien cambió sus archivos. No le des permisos: ciérrala y bájala otra vez de la página oficial.": {
+  "en": "It lacks rivet's signature or someone changed its files. Don't give it permissions: close it and download it again from the official page.",
+  "pt": "Falta a assinatura do rivet ou alguém alterou os arquivos. Não dê permissões: feche e baixe de novo na página oficial.",
+  "fr": "Il lui manque la signature de rivet ou quelqu’un a modifié ses fichiers. Ne lui donne pas d’autorisations : ferme-la et télécharge-la à nouveau sur la page officielle.",
+  "it": "Manca la firma di rivet o qualcuno ha modificato i suoi file. Non darle permessi: chiudila e scaricala di nuovo dalla pagina ufficiale.",
+  "ru": "В ней нет подписи rivet или кто-то изменил её файлы. Не давайте ей разрешений: закройте и скачайте заново с официальной страницы."
+ },
+ "Escríbelo en rivet (Conexiones › rivet compañero). Solo se pide una vez.": {
+  "en": "Type it in rivet (Connections › rivet companion). You only need to do this once.",
+  "pt": "Digite no rivet (Conexões › Companheiro do rivet). Só é pedido uma vez.",
+  "fr": "Saisis-le dans rivet (Connexions › Compagnon de rivet). Il n’est demandé qu’une fois.",
+  "it": "Scrivilo in rivet (Connessioni › Compagno di rivet). Viene chiesto solo una volta.",
+  "ru": "Введите его в rivet (Подключения › Компаньон rivet). Это нужно сделать только один раз."
  }
 }

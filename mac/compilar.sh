@@ -12,8 +12,8 @@ for l in en es pt fr it ru; do
   mkdir -p "$APP/Contents/Resources/$l.lproj"
   printf '"CFBundleName" = "%s";\n"CFBundleDisplayName" = "%s";\n' "$n" "$n" > "$APP/Contents/Resources/$l.lproj/InfoPlist.strings"
 done
-swiftc -O -target arm64-apple-macos13.0 mac/main.swift mac/video.swift mac/recuperar.swift mac/trabajos.swift mac/idioma.swift -o compilado/arm64
-swiftc -O -target x86_64-apple-macos13.0 mac/main.swift mac/video.swift mac/recuperar.swift mac/trabajos.swift mac/idioma.swift -o compilado/x86_64
+swiftc -O -target arm64-apple-macos13.0 mac/main.swift mac/firma.swift mac/video.swift mac/recuperar.swift mac/trabajos.swift mac/idioma.swift -o compilado/arm64
+swiftc -O -target x86_64-apple-macos13.0 mac/main.swift mac/firma.swift mac/video.swift mac/recuperar.swift mac/trabajos.swift mac/idioma.swift -o compilado/x86_64
 lipo -create compilado/arm64 compilado/x86_64 -output "$APP/Contents/MacOS/rivet-companero"
 rm compilado/arm64 compilado/x86_64
 xattr -cr "$APP"
