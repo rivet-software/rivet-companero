@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 37, 6),
+    "version": (1, 37, 7),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -810,6 +810,11 @@ def _vigilar_play():
     if _repro.get("modo") is not None and modo != _repro["modo"]:
         ws.enviar({"tipo": "bucle", "si": modo in ("INFINITE", "BOUNCE")})
     _repro["modo"] = modo
+    # la auto-clave (el botón rojo de la línea de tiempo): rivet prende o apaga la suya
+    ak = bool(sc.tool_settings.use_keyframe_insert_auto)
+    if _repro.get("auto") is not None and ak != _repro["auto"]:
+        ws.enviar({"tipo": "autoclave", "si": ak})
+    _repro["auto"] = ak
     if si != _repro["si"]:
         if si and sc.sync_mode == "NONE":
             # "Play Every Frame": si la compu no alcanza los 60 fps, Blender se va atrasando y rivet (que va a
@@ -884,7 +889,17 @@ def _rivet_bucle(m):
     _repro["modo"] = sc.playback_loop_mode  # (que el vigilante no se lo regrese a rivet)
 
 
+def _rivet_autoclave(m):
+    """rivet prendió o apagó su Auto-clave (o empezó en vivo): Blender hace lo mismo."""
+    sc = bpy.context.scene
+    si = bool(m.get("si"))
+    if bool(sc.tool_settings.use_keyframe_insert_auto) != si:
+        sc.tool_settings.use_keyframe_insert_auto = si
+    _repro["auto"] = si  # (que el vigilante no se lo regrese a rivet)
+
+
 ws._al_mensaje["bucle"] = _rivet_bucle
+ws._al_mensaje["autoclave"] = _rivet_autoclave
 ws._al_mensaje["reproducir"] = _rivet_reproducir
 ws._al_mensaje["salto"] = _rivet_salto
 
