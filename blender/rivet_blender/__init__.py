@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 37, 5),
+    "version": (1, 37, 6),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -861,6 +861,8 @@ def _rivet_reproducir(m):
                 bpy.ops.screen.animation_cancel(restore_frame=False)
     # que el vigilante no lo regrese como si lo hubieras hecho tú
     _repro["si"], _repro["frame"] = si, sc.frame_current
+    # (y que no corrija el tiempo apenas arranca: al empezar Blender va un poco atrás)
+    _repro["sinc"] = time.monotonic()
 
 
 def _rivet_salto(m):
