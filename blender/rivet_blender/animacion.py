@@ -546,6 +546,12 @@ def _piezas(ob, a, col):
         if not c.get("g") and not c.get("f") and not c.get("tr"):
             poner_guia(cj)
         if c.get("tr"):
+            if c["tr"] >= 0.99:
+                # invisible en Studio (los huesos de rivet, el HumanoidRootPart): tampoco se ve aquí. El hueso del
+                # Armature ya lo dibuja; antes salía como una caja gris en el modo de color de material
+                cj["rivet_invisible"] = True
+                cj.hide_viewport = True
+                cj.hide_render = True
             cj.color[3] = 1 - c["tr"]
             for mt in cj.data.materials:
                 mt.diffuse_color[3] = 1 - c["tr"]
@@ -2503,6 +2509,12 @@ def _recibir(d):
                                 poner_guia(o)
                 except Exception as e:  # noqa: BLE001
                     print("rivet: formas", e)
+            # las piezas invisibles en Studio (huesos de rivet): escondidas también en un rig que ya tenías
+            for o in ob.children:
+                if o.get("rivet_pieza") and o.type == "MESH" and o.color[3] < 0.01 and not o.hide_viewport:
+                    o["rivet_invisible"] = True
+                    o.hide_viewport = True
+                    o.hide_render = True
             if d.get("rig") or any(h.get("vis") for h in a["huesos"]) or a.get("grupos") is not None:
                 try:
                     poner_vis(ob, a)
