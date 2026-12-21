@@ -82,6 +82,9 @@ def _recibir(f):
         if op != 0:
             op0 = op
         partes.append(d)
+        # (un mensaje en muchos pedazos tampoco puede pasar del tope)
+        if sum(len(x) for x in partes) > MAX:
+            raise ValueError("muy_grande")
         if fin:
             return op0, b"".join(partes)
 

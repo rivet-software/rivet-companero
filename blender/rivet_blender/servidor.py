@@ -100,7 +100,11 @@ class Manejador(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
     def permitido(self):
-        if self.headers.get("Origin"):
+        if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Mode"):
+            return "navegador"
+        # (una página que se disfraza de 127.0.0.1 con otro nombre no entra)
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        if host and host not in ("127.0.0.1", "localhost", "::1"):
             return "navegador"
         c = self.headers.get("X-Rivet-Codigo")
         if c is None:
@@ -137,13 +141,20 @@ class Manejador(BaseHTTPRequestHandler):
         self.atender(None)
 
     def do_POST(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_CUERPO:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self.responder(400, {"ok": False, "error": "largo"})
+        if n > MAX_CUERPO or n < 0:
             return self.responder(413, {"ok": False, "error": "muy_grande"})
+        # primero quién es (antes se leía y se armaba el JSON de cualquiera, también de una página web)
+        motivo = self.permitido()
+        if motivo:
+            return self.responder(403, {"ok": False, "error": motivo})
         crudo = self.rfile.read(n) if n > 0 else b""
         try:
             cuerpo = json.loads(crudo.decode("utf-8")) if crudo else {}
-        except ValueError:
+        except (ValueError, RecursionError):
             return self.responder(400, {"ok": False, "error": "json"})
         # Roblox manda una tabla vacía como []
         if cuerpo == []:
@@ -178,9 +189,9 @@ def codigo_nuevo():
 def prender(codigo):
     from . import ws
     ws.estado["codigo"] = codigo
+    estado["codigo"] = codigo
     if estado["servidor"]:
         return True
-    estado["codigo"] = codigo
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), Manejador)
     except OSError as e:

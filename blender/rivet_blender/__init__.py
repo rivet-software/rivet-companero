@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 37, 8),
+    "version": (1, 37, 9),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -455,6 +455,8 @@ class RIVET_OT_nuevo(bpy.types.Operator):
         guardar_codigo(c)
         S["codigo"] = c
         ws.estado["codigo"] = c
+        # (el viejo deja de servir ya: antes seguía valiendo hasta reiniciar Blender y el nuevo se rechazaba)
+        servidor.estado["codigo"] = c
         ws.apagar()
         return {"FINISHED"}
 
