@@ -687,17 +687,12 @@ def _placa_ik(cx, cy, cz, hx, hy, hz):
 
 
 def _lado(nombre, x=None):
-    """El color del control según su lado. Si el nombre no lo dice (Hueso_7), por dónde está: +X es la izquierda
-    del personaje (antes todo un rig con nombres propios salía de un solo color gris)."""
+    """El color del control según su lado (por su nombre, como en rivet)."""
     n = nombre.lower()
     if "left" in n or n.endswith(".l") or n.endswith("_l") or n.endswith(" l") or "izq" in n:
         return "THEME04"  # azul
     if "right" in n or n.endswith(".r") or n.endswith("_r") or n.endswith(" r") or "derech" in n or n.endswith(" der"):
         return "THEME01"  # rojo
-    if x is not None and x > 0.15:
-        return "THEME04"
-    if x is not None and x < -0.15:
-        return "THEME01"
     return "THEME13"  # el centro (torso, cabeza), como el rig R6 IK
 
 
@@ -762,6 +757,26 @@ def poner_formas(ob):
                 pb.custom_shape = None
             continue
         c = mejor[pb.name][1]
+        if c.get("n") and c["n"] != pb.name and not r15:
+            # el hueso es una parte invisible y lo que se ve son piezas pegadas a él: como en rivet, un cubito
+            # chico en su articulación (antes salía una barra del tamaño de la pieza)
+            nombre = "rivet forma · %s · %s" % (ob.name, pb.name)
+            me = bpy.data.meshes.get(nombre) or bpy.data.meshes.new(nombre)
+            me.clear_geometry()
+            t = 0.13
+            me.from_pydata([(x * t, y * t, z * t) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], [],
+                           [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+            me.update()
+            fo = bpy.data.objects.get(nombre) or bpy.data.objects.new(nombre, me)
+            fo.data = me
+            pb.custom_shape = fo
+            pb.use_custom_shape_bone_size = False
+            try:
+                pb.custom_shape_wire_width = _LINEA
+            except AttributeError:
+                pass
+            hechas += 1
+            continue
         P = de_roblox(c["cf"])  # la parte en el mundo de descanso; sus ejes: X ancho, Y fondo, Z alto
         ext = [c["t"][0] / 2, c["t"][2] / 2, c["t"][1] / 2]
         # dónde está la articulación, vista desde la parte
@@ -822,7 +837,7 @@ def poner_formas(ob):
     for b in ob.data.bones:
         if "rivet_vis" in b:
             del b["rivet_vis"]
-    ob["rivet_formas"] = 8  # sube este número si cambian las formas: los rigs viejos se ponen al día
+    ob["rivet_formas"] = 9  # sube este número si cambian las formas: los rigs viejos se ponen al día
     return hechas
 
 
@@ -2505,7 +2520,7 @@ def _recibir(d):
                     poner_piezas(ob, a, col)
                 except Exception as e:  # noqa: BLE001
                     print("rivet: mallas", e)
-            if ob.get("rivet_formas") != 8:
+            if ob.get("rivet_formas") != 9:
                 try:
                     poner_formas(ob)
                     for o in ob.children:
