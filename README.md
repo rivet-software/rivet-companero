@@ -25,11 +25,11 @@ rivet todavía no paga firma de Apple ni de Microsoft, así que tu compu te va a
 Si quieres asegurarte de que es el oficial, mira abajo en *Comprobar que es el oficial*.
 
 La primera vez te muestra un **código de 6 números**. Escríbelo en rivet: *Conexiones › rivet compañero* (en el menú de inicio, no necesitas abrir una toma).
-Studio te pedirá permiso para **127.0.0.1**: acepta solo si dice esa dirección.
+Studio te pedirá permiso para **localhost** (con un número de puerto): acepta solo si dice esa dirección. Es tu propia compu.
 
 ## Qué hace y qué no
 
-- Solo escucha en **127.0.0.1**: tu propia compu. Nadie de internet ni de tu red puede entrar.
+- Solo escucha en tu propia compu (**localhost**, 127.0.0.1). Nadie de internet ni de tu red puede entrar.
 - Solo hace caso a quien tenga tu código.
 - Rechaza a las páginas web aunque traigan el código.
 - Solo lee y escribe en **Documentos/rivet**. No corre comandos ni abre nada que le pidan.
@@ -60,7 +60,7 @@ pero el nombre y el logo de rivet no se pueden usar en copias. Lee [LICENSE.md](
 ---
 
 **English:** rivet's companion app saves dated backups of your Roblox Studio animations on your own computer.
-It only listens on 127.0.0.1, requires a 6-digit pairing code, rejects browser requests, and only touches
+It only listens on your own computer (localhost, 127.0.0.1); Studio asks permission for localhost. It requires a 6-digit pairing code, rejects browser requests, and only touches
 the Documents/rivet folder. Download it only from this repository's Releases. Every release includes SHA256SUMS.txt and a GitHub build
 attestation (`gh attestation verify <file> --repo rivet-software/rivet-companero`).
 Source-available: you may read, audit and build it, and use it for free, but not redistribute it or modified
@@ -71,7 +71,7 @@ language on their own and you can change it (companion: Language menu; add-on: i
 
 ## rivet · Blender (addon)
 
-`blender/rivet_blender.zip` es el addon que conecta Blender con rivet en tu propia compu (127.0.0.1, puerto 34875).
+`blender/rivet_blender.zip` es el addon que conecta Blender con rivet en tu propia compu (localhost, puerto 34875). Studio te pide permiso para localhost: acéptalo.
 Instálalo en Blender 4.2 o más nuevo: Edit › Preferences › Get Extensions › flechita de arriba › Install from Disk.
 El panel sale en la vista 3D › barra lateral (N) › pestaña rivet. En rivet: Conexiones › Blender.
 
