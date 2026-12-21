@@ -686,12 +686,18 @@ def _placa_ik(cx, cy, cz, hx, hy, hz):
     return v, [abajo, arriba] + lados
 
 
-def _lado(nombre):
+def _lado(nombre, x=None):
+    """El color del control según su lado. Si el nombre no lo dice (Hueso_7), por dónde está: +X es la izquierda
+    del personaje (antes todo un rig con nombres propios salía de un solo color gris)."""
     n = nombre.lower()
-    if "left" in n or n.endswith(".l") or n.endswith("_l") or "izq" in n:
+    if "left" in n or n.endswith(".l") or n.endswith("_l") or n.endswith(" l") or "izq" in n:
         return "THEME04"  # azul
-    if "right" in n or n.endswith(".r") or n.endswith("_r") or "der" in n:
+    if "right" in n or n.endswith(".r") or n.endswith("_r") or n.endswith(" r") or "derech" in n or n.endswith(" der"):
         return "THEME01"  # rojo
+    if x is not None and x > 0.15:
+        return "THEME04"
+    if x is not None and x < -0.15:
+        return "THEME01"
     return "THEME13"  # el centro (torso, cabeza), como el rig R6 IK
 
 
@@ -748,7 +754,7 @@ def poner_formas(ob):
         if pb.name == MAESTRO or es_control(pb.name):
             continue
         try:
-            pb.color.palette = _lado(pb.name)
+            pb.color.palette = _lado(pb.name, pb.bone.head_local.x)
         except AttributeError:
             pass
         if pb.name not in mejor:
@@ -816,7 +822,7 @@ def poner_formas(ob):
     for b in ob.data.bones:
         if "rivet_vis" in b:
             del b["rivet_vis"]
-    ob["rivet_formas"] = 7  # sube este número si cambian las formas: los rigs viejos se ponen al día
+    ob["rivet_formas"] = 8  # sube este número si cambian las formas: los rigs viejos se ponen al día
     return hechas
 
 
@@ -829,7 +835,7 @@ def _color_hueso(pb, col):
             pb.color.custom.select = [min(1.0, x * 1.3 + 0.1) for x in col]
             pb.color.custom.active = [min(1.0, x * 1.5 + 0.2) for x in col]
         else:
-            pb.color.palette = _lado(pb.name)
+            pb.color.palette = _lado(pb.name, pb.bone.head_local.x)
     except AttributeError:
         pass
 
@@ -1285,7 +1291,7 @@ def _forma_ctrl(ob, nombre, verts, aristas, caras=None):
     pb.use_custom_shape_bone_size = False
     try:
         pb.custom_shape_wire_width = _LINEA
-        pb.color.palette = _lado(nombre)
+        pb.color.palette = _lado(nombre, pb.bone.head_local.x)
     except AttributeError:
         pass
 
@@ -2499,7 +2505,7 @@ def _recibir(d):
                     poner_piezas(ob, a, col)
                 except Exception as e:  # noqa: BLE001
                     print("rivet: mallas", e)
-            if ob.get("rivet_formas") != 7:
+            if ob.get("rivet_formas") != 8:
                 try:
                     poner_formas(ob)
                     for o in ob.children:
