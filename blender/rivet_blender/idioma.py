@@ -101,6 +101,8 @@ def T(s, *v):
         x = tabla().get(s)
         if x and x.get(c):
             r = x[c]
+    if sys.platform != "darwin" and "Cmd+" in r:  # en Windows y Linux es Ctrl
+        r = r.replace("Cmd+", "Ctrl+")
     for a in v:
         i = r.find("{}")
         if i < 0:

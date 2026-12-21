@@ -187,6 +187,12 @@ def _a_un_lado(lugar, toma):
     return dest
 
 
+def _vacio():
+    """Un archivo vacío de verdad. app_template="": si Blender estaba en otra plantilla (Sculpting, 2D Animation…) sin esto
+    la toma nacía con su esfera y sin la pantalla normal de Blender."""
+    bpy.ops.wm.read_homefile(use_empty=True, app_template="")
+
+
 def asegurar(lugar, toma, antes=None, copiar_de=None, rid=None, nueva=None):
     """Que el .blend abierto sea el de esta toma. Regresa qué pasó (para avisar).
     antes = cómo se llamaba la toma (la renombraste en rivet): su .blend se renombra.
@@ -223,10 +229,10 @@ def asegurar(lugar, toma, antes=None, copiar_de=None, rid=None, nueva=None):
         nuevo = False
         if nueva and not seguido and bpy.context.scene.get("rivet_nueva") != str(nueva):
             _a_un_lado(lugar, toma)
-            bpy.ops.wm.read_homefile(use_empty=True)
+            _vacio()
             nuevo = True
     else:
-        bpy.ops.wm.read_homefile(use_empty=True)
+        _vacio()
         nuevo = True
     sc = bpy.context.scene
     # abriste el .blend con otro nombre de toma (se renombró o es copia): lo suyo pasa al nombre nuevo
@@ -304,7 +310,7 @@ def a_papelera(lugar, toma):
     if abierto:
         with callado():
             bpy.ops.wm.save_mainfile()
-        bpy.ops.wm.read_homefile(use_empty=True)
+        _vacio()
     dest_dir = os.path.join(carpeta(), "papelera", tomas.limpio(lugar))
     os.makedirs(dest_dir, exist_ok=True)
     dest = os.path.join(dest_dir, "%s %s.blend" % (tomas.limpio(toma), time.strftime("%Y-%m-%d %H.%M.%S")))

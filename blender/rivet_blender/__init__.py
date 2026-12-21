@@ -5,6 +5,7 @@
 #   · Exportar tu malla de verdad (.fbx) para el importador 3D de Studio: rivet la pega a ese rig.
 # El panel está en la vista 3D: barra lateral (N) › pestaña "rivet".
 import os
+import sys
 import time
 import zlib
 import bpy
@@ -26,7 +27,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 37, 10),
+    "version": (1, 37, 13),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -372,7 +373,9 @@ class RIVET_PT_panel(bpy.types.Panel):
 
     def draw(self, context):
         L = self.layout
-        if S["servidor"]:
+        unido = ws.conectado()
+        if S["servidor"] and not unido:
+            # (el código solo hace falta mientras no están conectados)
             L.label(text=T("Esperando a rivet"), icon="LINKED")
             caja = L.box()
             caja.label(text=T("Código para rivet:"))
@@ -386,18 +389,22 @@ class RIVET_PT_panel(bpy.types.Panel):
             if S.get("ultimo"):
                 L.label(text=S["ultimo"], icon="INFO")
             L.operator("rivet.apagar", icon="PAUSE")
-        else:
+        elif not S["servidor"]:
             if S.get("error"):
                 L.label(text=S["error"], icon="ERROR")
             L.operator("rivet.prender", icon="PLAY")
         sesion.dibujar(L)
-        if ws.conectado():
+        if unido:
             rv = ws.estado.get("rivet") or {}
             caja = L.box()
+            # renglones cortos: el panel es angosto y Blender corta lo que no cabe
+            caja.label(text=T("Conectado con rivet"), icon="LINKED")
             if rv.get("toma"):
-                caja.label(text=T("rivet: toma «{}» (sin guardar)", rv["toma"]) if rv.get("sucia") else T("rivet: toma «{}»", rv["toma"]), icon="LINKED")
+                caja.label(text=T("Toma: {}", rv["toma"]), icon="SEQUENCE")
+                if rv.get("sucia"):
+                    caja.label(text=T("Sin guardar en rivet"), icon="INFO")
             else:
-                caja.label(text=T("rivet conectado (sin toma abierta)"), icon="LINKED")
+                caja.label(text=T("Sin toma abierta"), icon="SEQUENCE")
             if rv.get("vivo"):
                 caja.label(text=T("En vivo"), icon="REC")
             elif rv.get("toma"):
@@ -408,15 +415,18 @@ class RIVET_PT_panel(bpy.types.Panel):
             if p is not None:
                 caja.prop(p, "camara_en", text=T("Cámara"))
                 caja.prop(p, "vivo_auto", text=T("Ofrecer en vivo al conectar"))
+            caja.operator("rivet.apagar", icon="PAUSE")
         p = _prefs()
         if p is not None and context.active_object is not None and context.active_object.get("rivet_actor"):
             L.prop(p, "jalar", text=T("Al mover, sigue unida"))
         L.separator()
-        L.label(text=T("Sin internet o sin Studio:"))
-        L.operator("rivet.abrir_toma", icon="FILE_FOLDER")
-        L.operator("rivet.nueva_toma", icon="ADD")
-        if context.scene.get("rivet_toma_vivo"):
-            L.label(text=T("Toma: {} (Cmd+S la deja para rivet)", context.scene["rivet_toma_vivo"]), icon="SEQUENCE")
+        if not unido:
+            L.label(text=T("Sin internet o sin Studio:"))
+            L.operator("rivet.abrir_toma", icon="FILE_FOLDER")
+            L.operator("rivet.nueva_toma", icon="ADD")
+            if context.scene.get("rivet_toma_vivo"):
+                L.label(text=T("Toma: {}", context.scene["rivet_toma_vivo"]), icon="SEQUENCE")
+                L.label(text=T("{} la deja para rivet", "Cmd+S" if sys.platform == "darwin" else "Ctrl+S"), icon="INFO")
         if blends.de_rivet():
             L.label(text=T("Este .blend es solo de esta toma"), icon="FILE_BLEND")
         ob = context.active_object
@@ -1540,7 +1550,7 @@ def _filas(L, nombres, buscar, de, icono):
     hay = [x for x in nombres if not b or b in x[0].lower()]
     col = L.column(align=True)
     for (n, i, ic) in hay[:MAX_FILAS]:
-        fila = col.row(align=True)
+        fila = col.split(factor=0.66, align=True)  # el nombre manda: es lo que buscas
         fila.label(text=n, icon=ic or icono)
         op = fila.operator("rivet.abrir_rig", text=T("Taller"), icon="TOOL_SETTINGS")
         op.nombre, op.id, op.de = n, i, de

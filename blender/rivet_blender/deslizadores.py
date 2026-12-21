@@ -124,7 +124,7 @@ class RIVET_PT_deslizadores(bpy.types.Panel):
         f = context.scene.frame_current
         obs = _armaduras(context)
         for ob in obs:
-            if len(obs) > 1:
+            if len(obs) > 1 or ob != context.active_object:  # (sin esto las barritas parecían del que tienes elegido)
                 L.label(text=ob.name, icon="ARMATURE_DATA")
             col = L.column(align=True)
             pbs = deslizadores(ob)
@@ -137,7 +137,7 @@ class RIVET_PT_deslizadores(bpy.types.Panel):
                 op = fila.operator("rivet.clave_deslizador", text="", emboss=False,
                                    icon="DECORATE_KEYFRAME" if f in fr else "DECORATE_ANIMATE" if fr else "DECORATE")
                 op.personaje, op.hueso = ob.name, pb.name
-        L.label(text=T("Arrastra: sus piezas se mueven con la barrita"), icon="INFO")
+        L.label(text=T("Arrastra: mueve sus piezas"), icon="INFO")
         try:
             L.prop(context.preferences.addons[__package__].preferences, "ver_desl", text=T("Verlos también en la vista"))
         except (KeyError, AttributeError):

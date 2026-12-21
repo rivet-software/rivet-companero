@@ -111,27 +111,6 @@
   "it": "In rivet: Consegna › Blender dal vivo",
   "ru": "В rivet: Готово › Blender вживую"
  },
- "rivet: toma «{}» (sin guardar)": {
-  "en": "rivet: take “{}” (unsaved)",
-  "pt": "rivet: take «{}» (não salvo)",
-  "fr": "rivet : prise « {} » (non enregistrée)",
-  "it": "rivet: ripresa «{}» (non salvata)",
-  "ru": "rivet: сцена «{}» (не сохранена)"
- },
- "rivet: toma «{}»": {
-  "en": "rivet: take “{}”",
-  "pt": "rivet: take «{}»",
-  "fr": "rivet : prise « {} »",
-  "it": "rivet: ripresa «{}»",
-  "ru": "rivet: сцена «{}»"
- },
- "rivet conectado (sin toma abierta)": {
-  "en": "rivet connected (no take open)",
-  "pt": "rivet conectado (sem take aberto)",
-  "fr": "rivet connecté (aucune prise ouverte)",
-  "it": "rivet collegato (nessuna ripresa aperta)",
-  "ru": "rivet подключён (сцена не открыта)"
- },
  "En vivo": {
   "en": "Live",
   "pt": "Ao vivo",
@@ -152,13 +131,6 @@
   "fr": "Sans internet ou sans Studio :",
   "it": "Senza internet o senza Studio:",
   "ru": "Без интернета или без Studio:"
- },
- "Toma: {} (Cmd+S la deja para rivet)": {
-  "en": "Take: {} (Cmd+S leaves it for rivet)",
-  "pt": "Take: {} (Cmd+S deixa para o rivet)",
-  "fr": "Prise : {} (Cmd+S la laisse pour rivet)",
-  "it": "Ripresa: {} (Cmd+S la lascia per rivet)",
-  "ru": "Сцена: {} (Cmd+S оставит её для rivet)"
  },
  "Este .blend es solo de esta toma": {
   "en": "This .blend is only for this take",
@@ -916,13 +888,6 @@
   "it": "Cursori",
   "ru": "Ползунки"
  },
- "Arrastra: sus piezas se mueven con la barrita": {
-  "en": "Drag: its parts move with the bar",
-  "pt": "Arraste: as peças se movem com a barra",
-  "fr": "Fais glisser : ses pièces bougent avec la barre",
-  "it": "Trascina: i suoi pezzi si muovono con la barra",
-  "ru": "Тяни: детали двигаются вместе с полоской"
- },
  "Deslizador": {
   "en": "Slider",
   "pt": "Controle deslizante",
@@ -985,5 +950,558 @@
   "fr": "{} : elle a plusieurs textures et l'une se répète. Pour la voir pareil, regroupez-les en une seule (Bake)",
   "it": "{}: usa più texture e una si ripete. Per vederla uguale, uniscile in una sola (Bake)",
   "ru": "{}: несколько текстур, и одна повторяется. Чтобы выглядело так же, запеките их в одну (Bake)"
+ },
+ "Conectado con rivet": {
+  "en": "Connected to rivet",
+  "pt": "Conectado ao rivet",
+  "fr": "Connecté à rivet",
+  "it": "Collegato a rivet",
+  "ru": "Подключено к rivet"
+ },
+ "Toma: {}": {
+  "en": "Take: {}",
+  "pt": "Take: {}",
+  "fr": "Prise : {}",
+  "it": "Ripresa: {}",
+  "ru": "Сцена: {}"
+ },
+ "Sin guardar en rivet": {
+  "en": "Not saved in rivet",
+  "pt": "Não salvo no rivet",
+  "fr": "Non enregistré dans rivet",
+  "it": "Non salvato in rivet",
+  "ru": "Не сохранено в rivet"
+ },
+ "Sin toma abierta": {
+  "en": "No take open",
+  "pt": "Nenhum take aberto",
+  "fr": "Aucune prise ouverte",
+  "it": "Nessuna ripresa aperta",
+  "ru": "Сцена не открыта"
+ },
+ "{} la deja para rivet": {
+  "en": "{} leaves it for rivet",
+  "pt": "{} deixa para o rivet",
+  "fr": "{} la laisse pour rivet",
+  "it": "{} la lascia per rivet",
+  "ru": "{} оставит её для rivet"
+ },
+ "Arrastra: mueve sus piezas": {
+  "en": "Drag to move its parts",
+  "pt": "Arraste: move as peças",
+  "fr": "Glissez : bouge ses pièces",
+  "it": "Trascina: muove i pezzi",
+  "ru": "Тяните: двигает части"
+ },
+ "En vivo con rivet": {
+  "en": "Live with rivet",
+  "pt": "Ao vivo com o rivet",
+  "fr": "En direct avec rivet",
+  "it": "Dal vivo con rivet",
+  "ru": "Вживую с rivet"
+ },
+ "Abre el .blend de lo que tienes abierto en rivet (la toma o el rig del taller) y entran los dos en vivo. Sirve si cerraste la pregunta sin querer": {
+  "en": "Opens the .blend of what you have open in rivet (the take or the workshop rig) and both go live. Handy if you closed the question by accident",
+  "pt": "Abre o .blend do que você tem aberto no rivet (o take ou o rig da oficina) e os dois entram ao vivo. Útil se você fechou a pergunta sem querer",
+  "fr": "Ouvre le .blend de ce qui est ouvert dans rivet (la prise ou le rig de l’atelier) et les deux passent en direct. Pratique si tu as fermé la question sans le vouloir",
+  "it": "Apre il .blend di ciò che hai aperto in rivet (la ripresa o il rig dell’officina) e i due vanno dal vivo. Utile se hai chiuso la domanda per sbaglio",
+  "ru": "Открывает .blend того, что открыто в rivet (сцена или риг из мастерской), и оба переходят в живой режим. Пригодится, если вы случайно закрыли вопрос"
+ },
+ "Qué es este hueso": {
+  "en": "What this bone is",
+  "pt": "O que é este osso",
+  "fr": "Ce qu’est cet os",
+  "it": "Cos’è questo osso",
+  "ru": "Что это за кость"
+ },
+ "Le dice a rivet qué es (como «¿Qué es?» del taller): a los huesos elegidos": {
+  "en": "Tells rivet what the selected bones are (like “What is it?” in the workshop)",
+  "pt": "Diz ao rivet o que são os ossos escolhidos (como «O que é?» da oficina)",
+  "fr": "Dit à rivet ce que sont les os choisis (comme « Qu’est-ce que c’est ? » dans l’atelier)",
+  "it": "Dice a rivet cosa sono le ossa scelte (come «Cos’è?» dell’officina)",
+  "ru": "Сообщает rivet, что это за выбранные кости (как «Что это?» в мастерской)"
+ },
+ "Qué es": {
+  "en": "What it is",
+  "pt": "O que é",
+  "fr": "Ce que c’est",
+  "it": "Cos’è",
+  "ru": "Что это"
+ },
+ "Volver a pedir la lista": {
+  "en": "Ask for the list again",
+  "pt": "Pedir a lista de novo",
+  "fr": "Redemander la liste",
+  "it": "Richiedi di nuovo l’elenco",
+  "ru": "Запросить список снова"
+ },
+ "Le pide a rivet otra vez los rigs de tu lugar": {
+  "en": "Asks rivet again for the rigs in your place",
+  "pt": "Pede de novo ao rivet os rigs do seu place",
+  "fr": "Redemande à rivet les rigs de ton place",
+  "it": "Chiede di nuovo a rivet i rig del tuo place",
+  "ru": "Снова запрашивает у rivet риги из вашего плейса"
+ },
+ "Taller": {
+  "en": "Workshop",
+  "pt": "Oficina",
+  "fr": "Atelier",
+  "it": "Officina",
+  "ru": "Открыть"
+ },
+ "Lo abre en el taller de rivet y aquí entran en vivo con su .blend (el tuyo se guarda antes). Lo que cambies en los dos lados se ve en el otro; en rivet, Guardar lo pasa a tu modelo": {
+  "en": "Opens it in rivet’s workshop and goes live here with its .blend (yours is saved first). Changes on either side show on the other; in rivet, Save applies them to your model",
+  "pt": "Abre na oficina do rivet e entra ao vivo aqui com o .blend dele (o seu é salvo antes). O que você mudar de um lado aparece no outro; no rivet, Salvar passa para o seu modelo",
+  "fr": "L’ouvre dans l’atelier de rivet et passe en direct ici avec son .blend (le tien est enregistré avant). Ce que tu changes d’un côté se voit de l’autre ; dans rivet, Enregistrer l’applique à ton modèle",
+  "it": "Lo apre nell’officina di rivet e qui va dal vivo con il suo .blend (il tuo viene salvato prima). Le modifiche di un lato si vedono nell’altro; in rivet, Salva le passa al tuo modello",
+  "ru": "Открывает его в мастерской rivet и здесь вживую со своим .blend (ваш сначала сохраняется). Изменения видны с обеих сторон; в rivet кнопка «Сохранить» переносит их в модель"
+ },
+ "Mandar a rivet como rig nuevo": {
+  "en": "Send to rivet as a new rig",
+  "pt": "Mandar ao rivet como rig novo",
+  "fr": "Envoyer à rivet comme nouveau rig",
+  "it": "Manda a rivet come nuovo rig",
+  "ru": "Отправить в rivet как новый риг"
+ },
+ "Arma en tu lugar de Roblox Studio el Armature elegido (huesos, controles y restricciones). Queda en rivet › Rigs › Editar un rig, y lo que le cambies aquí se pone al día allá": {
+  "en": "Builds the selected Armature in your Roblox Studio place (bones, controls and constraints). It appears in rivet › Rigs › Edit a rig, and what you change here updates there",
+  "pt": "Monta no seu place do Roblox Studio o Armature escolhido (ossos, controles e restrições). Fica em rivet › Rigs › Editar um rig, e o que você mudar aqui se atualiza lá",
+  "fr": "Monte dans ton place Roblox Studio l’Armature choisie (os, contrôles et contraintes). Elle est dans rivet › Rigs › Modifier un rig, et ce que tu changes ici se met à jour là-bas",
+  "it": "Monta nel tuo place di Roblox Studio l’Armature scelta (ossa, controlli e vincoli). La trovi in rivet › Rig › Modifica un rig, e ciò che cambi qui si aggiorna là",
+  "ru": "Собирает выбранную Armature в вашем плейсе Roblox Studio (кости, контроллеры и ограничения). Она будет в rivet › Риги › Изменить риг, и изменения отсюда обновляются там"
+ },
+ "Actualizar malla en rivet": {
+  "en": "Update mesh in rivet",
+  "pt": "Atualizar malha no rivet",
+  "fr": "Mettre à jour le maillage dans rivet",
+  "it": "Aggiorna la mesh in rivet",
+  "ru": "Обновить меш в rivet"
+ },
+ "Cambiaste la malla de este modelo: rivet pone la nueva en el mismo rig (sin copias). Tus tomas y claves no se tocan; luego te guía para subirla a Roblox": {
+  "en": "You changed this model’s mesh: rivet puts the new one on the same rig (no copies). Your takes and keys stay untouched; then it guides you to upload it to Roblox",
+  "pt": "Você mudou a malha deste modelo: o rivet põe a nova no mesmo rig (sem cópias). Seus takes e chaves não são tocados; depois ele guia você para enviá-la ao Roblox",
+  "fr": "Tu as changé le maillage de ce modèle : rivet met le nouveau sur le même rig (sans copies). Tes prises et tes clés ne bougent pas ; ensuite il te guide pour l’envoyer sur Roblox",
+  "it": "Hai cambiato la mesh di questo modello: rivet mette la nuova sullo stesso rig (senza copie). Riprese e chiavi non si toccano; poi ti guida per caricarla su Roblox",
+  "ru": "Вы изменили меш этой модели: rivet поставит новый на тот же риг (без копий). Сцены и ключи не меняются; затем он поможет загрузить меш в Roblox"
+ },
+ "Abrir": {
+  "en": "Open",
+  "pt": "Abrir",
+  "fr": "Ouvrir",
+  "it": "Apri",
+  "ru": "Открыть"
+ },
+ "Abre aquí el .blend de este rig (el tuyo se guarda antes). Al guardarlo con Cmd+S, rivet te pregunta si lo pone al día la próxima vez que se conecten": {
+  "en": "Opens this rig’s .blend here (yours is saved first). When you save it with Cmd+S, rivet asks whether to update it the next time they connect",
+  "pt": "Abre aqui o .blend deste rig (o seu é salvo antes). Ao salvar com Cmd+S, o rivet pergunta se atualiza na próxima vez que se conectarem",
+  "fr": "Ouvre ici le .blend de ce rig (le tien est enregistré avant). Quand tu l’enregistres avec Cmd+S, rivet te demande s’il le met à jour à la prochaine connexion",
+  "it": "Apre qui il .blend di questo rig (il tuo viene salvato prima). Quando lo salvi con Cmd+S, rivet ti chiede se aggiornarlo alla prossima connessione",
+  "ru": "Открывает здесь .blend этого рига (ваш сначала сохраняется). Когда вы сохраните его через Cmd+S, rivet при следующем подключении спросит, обновить ли его"
+ },
+ "Rigs": {
+  "en": "Rigs",
+  "pt": "Rigs",
+  "fr": "Rigs",
+  "it": "Rig",
+  "ru": "Риги"
+ },
+ "Ver como": {
+  "en": "View as",
+  "pt": "Ver como",
+  "fr": "Voir comme",
+  "it": "Vedi come",
+  "ru": "Вид"
+ },
+ "Cómo se ven los huesos del taller (se pone igual en rivet)": {
+  "en": "How the workshop’s bones look (rivet switches too)",
+  "pt": "Como aparecem os ossos da oficina (fica igual no rivet)",
+  "fr": "Comment s’affichent les os de l’atelier (rivet fait pareil)",
+  "it": "Come si vedono le ossa dell’officina (anche in rivet)",
+  "ru": "Как выглядят кости мастерской (в rivet меняется так же)"
+ },
+ "Huesos": {
+  "en": "Bones",
+  "pt": "Ossos",
+  "fr": "Os",
+  "it": "Ossa",
+  "ru": "Кости"
+ },
+ "Cada hueso como en Blender: de donde gira a su punta": {
+  "en": "Each bone as in Blender: from where it turns to its tip",
+  "pt": "Cada osso como no Blender: de onde gira até a ponta",
+  "fr": "Chaque os comme dans Blender : d’où il tourne jusqu’à sa pointe",
+  "it": "Ogni osso come in Blender: da dove ruota alla punta",
+  "ru": "Каждая кость как в Blender: от точки вращения до конца"
+ },
+ "Una bolita donde gira cada pieza y una rayita a la de arriba": {
+  "en": "A dot where each part turns and a line to its parent",
+  "pt": "Uma bolinha onde cada peça gira e um risco até a de cima",
+  "fr": "Un point là où chaque pièce tourne et un trait vers celle du dessus",
+  "it": "Un pallino dove ruota ogni pezzo e una linea verso quello sopra",
+  "ru": "Точка, где вращается каждая деталь, и линия к родителю"
+ },
+ "Muestra los controles de las barritas sobre el personaje: así los eliges y ves sus claves en la línea de tiempo": {
+  "en": "Shows the slider controls on the character, so you can select them and see their keys in the timeline",
+  "pt": "Mostra os controles das barrinhas sobre o personagem: assim você os escolhe e vê as chaves na linha do tempo",
+  "fr": "Affiche les contrôles des curseurs sur le personnage : tu peux les choisir et voir leurs clés dans la timeline",
+  "it": "Mostra i controlli dei cursori sul personaggio: così li scegli e vedi le loro chiavi nella timeline",
+  "ru": "Показывает контроллеры ползунков на персонаже: их можно выбрать и видеть ключи на шкале времени"
+ },
+ "Buscar": {
+  "en": "Search",
+  "pt": "Buscar",
+  "fr": "Chercher",
+  "it": "Cerca",
+  "ru": "Поиск"
+ },
+ "Busca un rig por su nombre": {
+  "en": "Finds a rig by name",
+  "pt": "Busca um rig pelo nome",
+  "fr": "Cherche un rig par son nom",
+  "it": "Cerca un rig per nome",
+  "ru": "Ищет риг по имени"
+ },
+ "rivet trajo la malla de {}": {
+  "en": "rivet brought in the mesh of {}",
+  "pt": "o rivet trouxe a malha de {}",
+  "fr": "rivet a récupéré le maillage de {}",
+  "it": "rivet ha preso la mesh di {}",
+  "ru": "rivet получил меш {}"
+ },
+ "malla para Studio en {}": {
+  "en": "mesh for Studio at {}",
+  "pt": "malha para o Studio em {}",
+  "fr": "maillage pour Studio dans {}",
+  "it": "mesh per Studio in {}",
+  "ru": "меш для Studio: {}"
+ },
+ "«{}» ya está en tu lugar de rivet con su malla: dale Subir en rivet para que se quede": {
+  "en": "“{}” is now in your place with its mesh: press Upload in rivet to keep it",
+  "pt": "«{}» já está no seu place com a malha: clique em Enviar no rivet para que fique",
+  "fr": "« {} » est dans ton place avec son maillage : clique sur Envoyer dans rivet pour le garder",
+  "it": "«{}» è già nel tuo place con la sua mesh: premi Carica in rivet per tenerla",
+  "ru": "«{}» уже в вашем плейсе вместе с мешем: нажмите «Загрузить» в rivet, чтобы он сохранился"
+ },
+ "«{}» ya está en tu lugar de rivet": {
+  "en": "“{}” is now in your place",
+  "pt": "«{}» já está no seu place",
+  "fr": "« {} » est dans ton place",
+  "it": "«{}» è già nel tuo place",
+  "ru": "«{}» уже в вашем плейсе"
+ },
+ "Armando «{}» en rivet…": {
+  "en": "Building “{}” in rivet…",
+  "pt": "Montando «{}» no rivet…",
+  "fr": "Montage de « {} » dans rivet…",
+  "it": "Monto «{}» in rivet…",
+  "ru": "Сборка «{}» в rivet…"
+ },
+ "Abriendo «{}» en el taller de rivet…": {
+  "en": "Opening “{}” in rivet’s workshop…",
+  "pt": "Abrindo «{}» na oficina do rivet…",
+  "fr": "Ouverture de « {} » dans l’atelier de rivet…",
+  "it": "Apro «{}» nell’officina di rivet…",
+  "ru": "Открываю «{}» в мастерской rivet…"
+ },
+ "Mandando la malla nueva de «{}» a rivet…": {
+  "en": "Sending the new mesh of “{}” to rivet…",
+  "pt": "Mandando a malha nova de «{}» ao rivet…",
+  "fr": "Envoi du nouveau maillage de « {} » à rivet…",
+  "it": "Mando la nuova mesh di «{}» a rivet…",
+  "ru": "Отправляю новый меш «{}» в rivet…"
+ },
+ "Rig «{}» abierto. Cmd+S lo deja para rivet": {
+  "en": "Rig “{}” open. Cmd+S leaves it for rivet",
+  "pt": "Rig «{}» aberto. Cmd+S deixa para o rivet",
+  "fr": "Rig « {} » ouvert. Cmd+S le laisse pour rivet",
+  "it": "Rig «{}» aperto. Cmd+S lo lascia per rivet",
+  "ru": "Риг «{}» открыт. Cmd+S оставит его для rivet"
+ },
+ "En rivet no hay nada abierto": {
+  "en": "Nothing is open in rivet",
+  "pt": "Não há nada aberto no rivet",
+  "fr": "Rien n’est ouvert dans rivet",
+  "it": "In rivet non c’è niente aperto",
+  "ru": "В rivet ничего не открыто"
+ },
+ "Elige un hueso": {
+  "en": "Select a bone",
+  "pt": "Escolha um osso",
+  "fr": "Choisis un os",
+  "it": "Scegli un osso",
+  "ru": "Выберите кость"
+ },
+ "Ese Armature no tiene huesos": {
+  "en": "That Armature has no bones",
+  "pt": "Esse Armature não tem ossos",
+  "fr": "Cette Armature n’a pas d’os",
+  "it": "Quell’Armature non ha ossa",
+  "ru": "В этой Armature нет костей"
+ },
+ "y {} más: búscalo arriba": {
+  "en": "and {} more: search above",
+  "pt": "e mais {}: busque acima",
+  "fr": "et {} de plus : cherche en haut",
+  "it": "e altri {}: cerca sopra",
+  "ru": "и ещё {}: ищите выше"
+ },
+ "Personaje: {}": {
+  "en": "Character: {}",
+  "pt": "Personagem: {}",
+  "fr": "Personnage : {}",
+  "it": "Personaggio: {}",
+  "ru": "Персонаж: {}"
+ },
+ "En rivet estás editando el rig «{}» en el taller.": {
+  "en": "In rivet you’re editing the rig “{}” in the workshop.",
+  "pt": "No rivet você está editando o rig «{}» na oficina.",
+  "fr": "Dans rivet, tu modifies le rig « {} » dans l’atelier.",
+  "it": "In rivet stai modificando il rig «{}» nell’officina.",
+  "ru": "В rivet вы редактируете риг «{}» в мастерской."
+ },
+ "¿Trabajarlo en vivo aquí?": {
+  "en": "Work on it live here?",
+  "pt": "Trabalhar nele ao vivo aqui?",
+  "fr": "Travailler dessus en direct ici ?",
+  "it": "Lavorarci dal vivo qui?",
+  "ru": "Работать с ним вживую здесь?"
+ },
+ "Elige un hueso (Pose o Edit Mode)": {
+  "en": "Select a bone (Pose or Edit Mode)",
+  "pt": "Escolha um osso (Pose ou Edit Mode)",
+  "fr": "Choisis un os (Pose ou Edit Mode)",
+  "it": "Scegli un osso (Pose o Edit Mode)",
+  "ru": "Выберите кость (Pose или Edit Mode)"
+ },
+ "{} y {} más": {
+  "en": "{} and {} more",
+  "pt": "{} e mais {}",
+  "fr": "{} et {} de plus",
+  "it": "{} e altri {}",
+  "ru": "{} и ещё {}"
+ },
+ "Quitar": {
+  "en": "Remove",
+  "pt": "Tirar",
+  "fr": "Retirer",
+  "it": "Togli",
+  "ru": "Убрать"
+ },
+ "Sin decir: rivet te lo pregunta": {
+  "en": "Not set: rivet will ask you",
+  "pt": "Sem dizer: o rivet pergunta",
+  "fr": "Non précisé : rivet te le demande",
+  "it": "Non detto: rivet te lo chiede",
+  "ru": "Не указано: rivet спросит"
+ },
+ "Conecta con rivet para ver los rigs de tu lugar": {
+  "en": "Connect to rivet to see your place’s rigs",
+  "pt": "Conecte ao rivet para ver os rigs do seu place",
+  "fr": "Connecte rivet pour voir les rigs de ton place",
+  "it": "Collega rivet per vedere i rig del tuo place",
+  "ru": "Подключите rivet, чтобы увидеть риги плейса"
+ },
+ "Elige tu personaje en la escena (su Armature o su malla)": {
+  "en": "Select your character in the scene (its Armature or mesh)",
+  "pt": "Escolha seu personagem na cena (o Armature ou a malha)",
+  "fr": "Choisis ton personnage dans la scène (son Armature ou son maillage)",
+  "it": "Scegli il tuo personaggio nella scena (l’Armature o la mesh)",
+  "ru": "Выберите персонажа в сцене (его Armature или меш)"
+ },
+ "Malla: {}": {
+  "en": "Mesh: {}",
+  "pt": "Malha: {}",
+  "fr": "Maillage : {}",
+  "it": "Mesh: {}",
+  "ru": "Меш: {}"
+ },
+ "No tiene malla pegada": {
+  "en": "No mesh attached",
+  "pt": "Não tem malha presa",
+  "fr": "Aucun maillage attaché",
+  "it": "Nessuna mesh attaccata",
+  "ru": "Меш не прикреплён"
+ },
+ "Sacar archivo para Studio": {
+  "en": "Export a file for Studio",
+  "pt": "Gerar arquivo para o Studio",
+  "fr": "Créer un fichier pour Studio",
+  "it": "Crea un file per Studio",
+  "ru": "Сделать файл для Studio"
+ },
+ "Blender guarda lo que tienes y abre el .blend de ese rig.": {
+  "en": "Blender saves what you have and opens that rig’s .blend.",
+  "pt": "O Blender salva o que você tem e abre o .blend desse rig.",
+  "fr": "Blender enregistre ton travail et ouvre le .blend de ce rig.",
+  "it": "Blender salva quello che hai e apre il .blend di quel rig.",
+  "ru": "Blender сохранит вашу работу и откроет .blend этого рига."
+ },
+ "En el taller de rivet: {}": {
+  "en": "In rivet’s workshop: {}",
+  "pt": "Na oficina do rivet: {}",
+  "fr": "Dans l’atelier de rivet : {}",
+  "it": "Nell’officina di rivet: {}",
+  "ru": "В мастерской rivet: {}"
+ },
+ "«{}» ya está en rivet": {
+  "en": "“{}” is already in rivet",
+  "pt": "«{}» já está no rivet",
+  "fr": "« {} » est déjà dans rivet",
+  "it": "«{}» è già in rivet",
+  "ru": "«{}» уже в rivet"
+ },
+ "Huesos y controles se ponen al día solos": {
+  "en": "Bones and controls update by themselves",
+  "pt": "Ossos e controles se atualizam sozinhos",
+  "fr": "Os et contrôles se mettent à jour seuls",
+  "it": "Ossa e controlli si aggiornano da soli",
+  "ru": "Кости и контроллеры обновляются сами"
+ },
+ "En tu lugar ({})": {
+  "en": "In your place ({})",
+  "pt": "No seu place ({})",
+  "fr": "Dans ton place ({})",
+  "it": "Nel tuo place ({})",
+  "ru": "В вашем плейсе ({})"
+ },
+ "En tu lugar": {
+  "en": "In your place",
+  "pt": "No seu place",
+  "fr": "Dans ton place",
+  "it": "Nel tuo place",
+  "ru": "В вашем плейсе"
+ },
+ "Abre la ventana de rivet para ver tus rigs": {
+  "en": "Open rivet’s window to see your rigs",
+  "pt": "Abra a janela do rivet para ver seus rigs",
+  "fr": "Ouvre la fenêtre de rivet pour voir tes rigs",
+  "it": "Apri la finestra di rivet per vedere i tuoi rig",
+  "ru": "Откройте окно rivet, чтобы увидеть риги"
+ },
+ "Tu biblioteca ({})": {
+  "en": "Your library ({})",
+  "pt": "Sua biblioteca ({})",
+  "fr": "Ta bibliothèque ({})",
+  "it": "La tua libreria ({})",
+  "ru": "Ваша библиотека ({})"
+ },
+ "Tus rigs en Blender (sin rivet):": {
+  "en": "Your rigs in Blender (without rivet):",
+  "pt": "Seus rigs no Blender (sem o rivet):",
+  "fr": "Tes rigs dans Blender (sans rivet) :",
+  "it": "I tuoi rig in Blender (senza rivet):",
+  "ru": "Ваши риги в Blender (без rivet):"
+ },
+ "Mandar otra copia a rivet": {
+  "en": "Send another copy to rivet",
+  "pt": "Mandar outra cópia ao rivet",
+  "fr": "Envoyer une autre copie à rivet",
+  "it": "Manda un’altra copia a rivet",
+  "ru": "Отправить ещё копию в rivet"
+ },
+ "Mandar «{}» a rivet": {
+  "en": "Send “{}” to rivet",
+  "pt": "Mandar «{}» ao rivet",
+  "fr": "Envoyer « {} » à rivet",
+  "it": "Manda «{}» a rivet",
+  "ru": "Отправить «{}» в rivet"
+ },
+ "Para mandar tu modelo a rivet, elígelo en la escena": {
+  "en": "To send your model to rivet, select it in the scene",
+  "pt": "Para mandar seu modelo ao rivet, escolha-o na cena",
+  "fr": "Pour envoyer ton modèle à rivet, choisis-le dans la scène",
+  "it": "Per mandare il modello a rivet, sceglilo nella scena",
+  "ru": "Чтобы отправить модель в rivet, выберите её в сцене"
+ },
+ "No hay modelos con rig en tu lugar": {
+  "en": "No rigged models in your place",
+  "pt": "Não há modelos com rig no seu place",
+  "fr": "Aucun modèle avec rig dans ton place",
+  "it": "Nessun modello con rig nel tuo place",
+  "ru": "В плейсе нет моделей с ригом"
+ },
+ "Ninguno se llama así": {
+  "en": "None with that name",
+  "pt": "Nenhum tem esse nome",
+  "fr": "Aucun ne porte ce nom",
+  "it": "Nessuno si chiama così",
+  "ru": "Ничего с таким именем"
+ },
+ "Ese Armature no mueve ninguna malla": {
+  "en": "That Armature doesn’t move any mesh",
+  "pt": "Esse Armature não move nenhuma malha",
+  "fr": "Cette Armature ne bouge aucun maillage",
+  "it": "Quell’Armature non muove nessuna mesh",
+  "ru": "Эта Armature не двигает ни одного меша"
+ },
+ "{}: {} triángulos (Roblox acepta hasta {}). Bájale con Decimate": {
+  "en": "{}: {} triangles (Roblox accepts up to {}). Reduce it with Decimate",
+  "pt": "{}: {} triângulos (o Roblox aceita até {}). Reduza com Decimate",
+  "fr": "{} : {} triangles (Roblox en accepte jusqu’à {}). Réduis avec Decimate",
+  "it": "{}: {} triangoli (Roblox ne accetta fino a {}). Riduci con Decimate",
+  "ru": "{}: {} треугольников (Roblox принимает до {}). Уменьшите через Decimate"
+ },
+ "Pierna": {
+  "en": "Leg",
+  "pt": "Perna",
+  "fr": "Jambe",
+  "it": "Gamba",
+  "ru": "Нога"
+ },
+ "Brazo": {
+  "en": "Arm",
+  "pt": "Braço",
+  "fr": "Bras",
+  "it": "Braccio",
+  "ru": "Рука"
+ },
+ "Torso": {
+  "en": "Torso",
+  "pt": "Torso",
+  "fr": "Torse",
+  "it": "Torso",
+  "ru": "Торс"
+ },
+ "Cabeza": {
+  "en": "Head",
+  "pt": "Cabeça",
+  "fr": "Tête",
+  "it": "Testa",
+  "ru": "Голова"
+ },
+ "Cola": {
+  "en": "Tail",
+  "pt": "Cauda",
+  "fr": "Queue",
+  "it": "Coda",
+  "ru": "Хвост"
+ },
+ "Ala": {
+  "en": "Wing",
+  "pt": "Asa",
+  "fr": "Aile",
+  "it": "Ala",
+  "ru": "Крыло"
+ },
+ "Mandíbula": {
+  "en": "Jaw",
+  "pt": "Mandíbula",
+  "fr": "Mâchoire",
+  "it": "Mandibola",
+  "ru": "Челюсть"
+ },
+ "Ojo": {
+  "en": "Eye",
+  "pt": "Olho",
+  "fr": "Œil",
+  "it": "Occhio",
+  "ru": "Глаз"
+ },
+ "Suelto": {
+  "en": "Loose",
+  "pt": "Solto",
+  "fr": "Libre",
+  "it": "Sciolto",
+  "ru": "Свободный"
  }
 }
