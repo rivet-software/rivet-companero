@@ -26,7 +26,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 37, 9),
+    "version": (1, 37, 10),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -1081,7 +1081,8 @@ def _ws_tick():
         jalar.tick()
     except Exception as e:  # noqa: BLE001
         print("rivet: ws", e)
-    return 0.03
+    # sin rivet conectado no hay nada que vigilar tan seguido: Blender descansa (antes 33 veces por segundo siempre)
+    return 0.03 if ws.conectado() else 0.1
 
 
 def _prefs():
