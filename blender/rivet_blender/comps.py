@@ -91,7 +91,7 @@ def quitar(ob):
 
 
 # al cambiar cómo se arma, sube: los personajes que ya estaban se vuelven a armar
-_VERSION = 5
+_VERSION = 6
 
 
 def _raiz(b):
@@ -388,7 +388,9 @@ def _a_python(txt, x):
         return None
     if pos[0] != len(toks):
         return None
-    return e
+    # sin paréntesis ni decimales de más: varias conexiones en un eje van en una sola fórmula, y Blender acepta 255 letras
+    e = re.sub(r"(?<![A-Za-z0-9_])\((\d+(?:\.\d+)?|[A-Za-z_]\w*)\)", r"\1", e)
+    return re.sub(r"(?<=\d)\.0(?!\d)", "", e)
 
 
 def _funcion(nombre, a):
@@ -928,37 +930,56 @@ def _hacer_formula(ob, it, ayuda, E, w):
     jh, sd0 = gira
     i_h, sgh = eh(E, h, jh)
     sd = sd0 * sgh
-    cuerpo = _a_python(it.get("expr"), "%s/%r" % (VAR, k))
+    pb = ob.pose.bones[ayuda]
+    ruta = 'pose.bones["%s"].rotation_euler' % pb.name
+    ad = ob.animation_data
+    fc = next((x for x in ad.drivers if x.data_path == ruta and x.array_index == i_h), None) if ad else None
+    variables = list(fc.driver.variables) if fc else []
+    transf = "%s_%s" % (tipo, "XYZ"[i_de])
+    # (si otra conexión de este eje ya lee lo mismo, se usa su variable)
+    va = next((v for v in variables if v.targets[0].bone_target == de and v.targets[0].transform_type == transf), None)
+    nombre = va.name if va else VAR + (str(len(variables)) if variables else "")
+    cuerpo = _a_python(it.get("expr"), nombre if k == 1.0 else "-" + nombre if k == -1.0 else "%s/%r" % (nombre, k))
     if cuerpo is None:
         print("rivet: fórmula que Blender no puede usar:", it.get("expr"))
         return False
-    pb = ob.pose.bones[ayuda]
-    # varias conexiones: cada una en su eje, y se aplican en el orden de rivet (la primera, primero)
-    ya = pb.get("rivet_orden") or ""
-    letra = "XYZ"[i_h]
-    if letra in ya:
-        print("rivet: dos conexiones giran el mismo eje de", h, "(solo vale la primera)")
-        return False
-    ya += letra
-    pb["rivet_orden"] = ya
-    pb.rotation_mode = ya + "".join(c for c in "XYZ" if c not in ya)
-    fc = pb.driver_add("rotation_euler", i_h)
+    # (rivet: grados, girando por su eje; Blender: radianes por el eje del hueso)
+    escala = ")*%.10g" % (w * 0.017453292519943295 / sd)
+    texto = "(" + cuerpo + escala
+    if fc:
+        # varias conexiones que giran el mismo eje (la barrita de todos y la de uno solo): se suman, como en rivet.
+        # Antes solo valía la primera y las demás barritas no hacían nada en Blender
+        antes = fc.driver.expression
+        if antes.endswith(escala) and antes.count(")*0.01745") + antes.count(")*-0.01745") == 1:
+            texto = antes[:-len(escala)] + "+" + cuerpo + escala  # misma escala: un solo factor al final
+        else:
+            texto = "%s+%s" % (antes, texto)
+        if len(texto.encode()) > 255:
+            print("rivet: demasiadas conexiones en el mismo eje de", h, "(Blender no acepta una fórmula tan larga)")
+            return False
+    else:
+        # cada eje en el orden de rivet (la primera conexión, primero)
+        letra = "XYZ"[i_h]
+        ya = (pb.get("rivet_orden") or "") + letra
+        pb["rivet_orden"] = ya
+        pb.rotation_mode = ya + "".join(c for c in "XYZ" if c not in ya)
+        fc = pb.driver_add("rotation_euler", i_h)
     dr = fc.driver
     dr.type = "SCRIPTED"
-    va = dr.variables.new()
-    va.name = VAR
-    va.type = "TRANSFORMS"
-    t = va.targets[0]
-    t.id = ob
-    t.bone_target = de
-    t.transform_type = "%s_%s" % (tipo, "XYZ"[i_de])
-    t.transform_space = "LOCAL_SPACE"
-    try:
-        t.rotation_mode = "AUTO"
-    except (AttributeError, TypeError):
-        pass
-    # (rivet: grados, girando por su eje; Blender: radianes por el eje del hueso)
-    dr.expression = "%s*%r" % (cuerpo, w * 0.017453292519943295 / sd)
+    if va is None:
+        va = dr.variables.new()
+        va.name = nombre
+        va.type = "TRANSFORMS"
+        t = va.targets[0]
+        t.id = ob
+        t.bone_target = de
+        t.transform_type = transf
+        t.transform_space = "LOCAL_SPACE"
+        try:
+            t.rotation_mode = "AUTO"
+        except (AttributeError, TypeError):
+            pass
+    dr.expression = texto
     return True
 
 
