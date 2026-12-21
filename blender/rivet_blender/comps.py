@@ -717,6 +717,13 @@ def poner(ob, items):
             de = it.get("de")
             if de not in pbs or de == h:
                 continue
+            # ya cuelga de `de` (es su papá o su abuelo): ya lo sigue; un Child Of encima lo movía dos veces
+            # (la antena salía de lado). En rivet tampoco cambia nada
+            x = pbs[h].parent
+            while x is not None and x.name != de:
+                x = x.parent
+            if x is not None:
+                continue
             k = pbs[h].constraints.new("CHILD_OF")
             k.name = RESTR + " agarrado"
             k.target = ob
