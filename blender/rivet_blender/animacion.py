@@ -2134,6 +2134,18 @@ def asegurar_curvas(ob):
     return n
 
 
+def _valores_en(ob, hueso):
+    """{frame: los números de todas sus curvas en ese frame, en texto} de un hueso con claves."""
+    d = {}
+    for fc in curvas_de(ob):
+        if _hueso_de(fc.data_path) != hueso:
+            continue
+        for kp in fc.keyframe_points:
+            d.setdefault(str(int(round(kp.co.x))), []).append(
+                "%s%d=%.4f%s" % (fc.data_path[-4:], fc.array_index, kp.co.y, kp.interpolation[:3]))
+    return {f: ",".join(sorted(x)) for f, x in d.items()}
+
+
 def _pose_sin_clave(ob, guardada):
     """Regresa la pose de antes a los huesos sin ninguna clave (los que en rivet están posados sin clave).
     Las curvas vacías (asegurar_curvas) no cuentan."""
@@ -2479,7 +2491,10 @@ def _recibir(d):
         # al agregar algo a la toma regresaba a su pose de descanso y luego rivet también
         guardada = None
         if vivo and ob is not None and not faltan:
-            guardada = {pb.name: pb.matrix_basis.copy() for pb in ob.pose.bones}
+            # (los que tenían claves y rivet ya no manda ninguna sí van a descanso, como en rivet: si no, al deshacer
+            # todo allá, aquí se quedaba la última pose)
+            tenian = {_hueso_de(fc.data_path) for fc in curvas_de(ob) if len(fc.keyframe_points)}
+            guardada = {pb.name: pb.matrix_basis.copy() for pb in ob.pose.bones if pb.name not in tenian}
         if ob is None or faltan:
             if ob is not None and d.get("rig") and ob.get("rivet_raiz0"):
                 quitar_armadura(ob)
@@ -2636,12 +2651,17 @@ def _recibir(d):
                     curv.setdefault(f, (ip, ea))
             for (f, *_r) in (a.get("raiz") or []):
                 fr.add(f)
+            reales = set(fr)
             if fr:
                 # la placa en cada frame (lineal): el IK entre dos placas no dobla la pata como las claves de
                 # rivet (que van número por número); así la pata queda igual que en rivet en todos los frames
                 fr |= set(range(int(min(fr)), int(max(fr)) + 1))
             try:
                 pies_a_claves(ob, sorted(fr), curv, pl)
+                # esos frames de en medio no son claves tuyas: al regresar a rivet no cuentan mientras no los toques (si
+                # no, cualquier cambio aquí llenaba las piernas de rivet con una clave en cada frame)
+                ob["rivet_pl_hz"] = json.dumps({_pie(n): {f: x for f, x in _valores_en(ob, _pie(n)).items() if int(f) not in reales}
+                                                for n in placas_de(ob)})
             except Exception as e:  # noqa: BLE001
                 print("rivet: pies", e)
         if vivo and d.get("rig") and not sin_rehacer:
@@ -2970,7 +2990,7 @@ def huella_accion(ob):
     return h.hexdigest()
 
 
-def traer_r6(rig, hornear=False):
+def traer_r6(rig, hornear=False, quitadas=False):
     """La acción del rig R6 IK como claves de rivet: en cada frame con clave de algún control, dónde quedó cada
     malla dice el giro de cada articulación."""
     fcs = curvas_de(rig)
@@ -2988,7 +3008,7 @@ def traer_r6(rig, hornear=False):
             if c[0] is None or (p, f) not in curva:
                 curva[(p, f)] = c
     if not porParte:
-        raise ValueError("sin_animacion")
+        return _traer_vacio(rig, False, quitadas)
     for p in ("Left Leg", "Right Leg"):
         if "Torso" in porParte:
             porParte.setdefault(p, set()).update(porParte["Torso"])
@@ -3034,7 +3054,8 @@ def traer_r6(rig, hornear=False):
     raiz = salida.pop("raiz", None)
     fu = fuente_de(rig.get("rivet_actor"))
     act = rig.animation_data.action if rig.animation_data else None
-    return {"raiz": raiz, "armadura": rig.name, "actor": rig.get("rivet_actor") or rig.name,
+    q, qr = _quitadas(rig, salida, raiz)
+    return {"quitadas": q, "quitadas_raiz": qr, "raiz": raiz, "armadura": rig.name, "actor": rig.get("rivet_actor") or rig.name,
             "accion": act.name if act else "", "fps": sc.render.fps, "inicio": todos[0], "fin": todos[-1],
             "huesos": {p: v for p, v in salida.items() if v}, "c1": c1_guardados(fu) if fu else {},
             "placas": placas}
@@ -3077,25 +3098,123 @@ def crc_huesos(ob):
     return d
 
 
-def anotar_huesos():
-    """Lo que hay ahora en cada personaje ya lo tiene rivet: se anota la huella de cada hueso. Al traer, rivet sabe
-    qué huesos cambiaste aquí desde entonces (si en rivet cambiaste otros, no se los pisa)."""
+# lo que rivet tiene de cada personaje: {nombre del objeto: {"crc": por hueso, "fr": {hueso: frames con clave}}}. También
+# va guardado en el objeto (para otra sesión), pero aquí manda esto: Ctrl+Z en Blender regresa también lo guardado en
+# el objeto, y entonces parecía que no habías cambiado nada (rivet se quedaba con las claves que deshiciste)
+_SINC = {}
+
+
+@bpy.app.handlers.persistent
+def olvidar_sinc(*_a):
+    """Se abrió otro archivo: lo que se sabía era del de antes."""
+    _SINC.clear()
+
+
+def _sinc(ob, cual):
+    m = _SINC.get(ob.name)
+    if m is not None and cual in m:
+        return m[cual]
+    try:
+        x = json.loads(ob.get("rivet_%s_huesos" % cual) or "")
+    except ValueError:
+        return None
+    return x if isinstance(x, dict) else None
+
+
+def _poner_sinc(ob, cual, x):
+    _SINC.setdefault(ob.name, {})[cual] = x
+    ob["rivet_%s_huesos" % cual] = json.dumps(x)
+
+
+def anotar_huesos(solo=None):
+    """Lo que hay ahora en cada personaje (o solo en ese objeto) ya lo tiene rivet: se anota la huella de cada hueso. Al
+    traer, rivet sabe qué huesos cambiaste aquí desde entonces (si en rivet cambiaste otros, no se los pisa)."""
     for ob in bpy.data.objects:
-        if ob.type == "ARMATURE" and ob.get("rivet_actor"):
+        if ob.type == "ARMATURE" and ob.get("rivet_actor") and (solo is None or ob.name == solo):
             try:
-                ob["rivet_crc_huesos"] = json.dumps({k: v for k, v in crc_huesos(ob).items()})
+                _poner_sinc(ob, "crc", crc_huesos(ob))
             except Exception as e:  # noqa: BLE001
                 print("rivet: huella por hueso", e)
+
+
+def anotar_toma(d):
+    """Los frames con clave que rivet acaba de mandar (sin los horneados): así se sabe cuáles borras aquí después."""
+    for a in d.get("actores", []):
+        ob = r6ik.rig_de(a.get("nombre")) or armadura_de(a.get("nombre"))
+        if ob is None:
+            continue
+        fr = {}
+        for h in a.get("huesos", []):
+            hz = set(h.get("hz") or ())
+            fs = sorted({int(round(k[0])) for k in h.get("k") or [] if k[0] not in hz})
+            if fs:
+                fr[h["n"]] = fs
+        if a.get("raiz"):
+            fr[""] = sorted({int(round(k[0])) for k in a["raiz"]})
+        _poner_sinc(ob, "fr", fr)
+        _SINC[ob.name].pop("previo", None)
+
+
+def anotar_traido(r, rev=None):
+    """rivet ya tiene lo que se llevó de este personaje (rev = la huella que lleva; lo de antes se guarda por si no llegó)."""
+    ob = bpy.data.objects.get(r.get("armadura") or "")
+    if ob is not None:
+        fr = {h: [k[0] for k in ks] for h, ks in (r.get("huesos") or {}).items() if ks}
+        if r.get("raiz"):
+            fr[""] = [k[0] for k in r["raiz"]]
+        previo = _sinc(ob, "fr") or {}
+        _poner_sinc(ob, "fr", fr)
+        _SINC[ob.name]["previo"] = (str(rev), previo)
+
+
+def no_llego(nombre, tengo):
+    """rivet dice con qué huella se quedó de este personaje. Si no es la última que se le dio (la respuesta se perdió en
+    el camino), se vuelve a contar desde lo de antes: si no, las claves borradas en esa vuelta nunca se quitaban allá."""
+    ob = armadura_de(nombre) if nombre else None
+    m = _SINC.get(ob.name) if ob is not None else None
+    if not m or "previo" not in m or m["previo"][0] == str(tengo):
+        return
+    fr = dict(_sinc(ob, "fr") or {})
+    for h, fs in m["previo"][1].items():
+        fr[h] = sorted(set(fs) | set(fr.get(h) or ()))
+    _poner_sinc(ob, "fr", fr)
+
+
+def _quitadas(ob, huesos, raiz):
+    """Las claves que rivet tiene y aquí ya no están (las borraste o las deshiciste): ({hueso: frames}, frames de la raíz)."""
+    antes = _sinc(ob, "fr") or {}
+    r6 = r6ik.es_rig(ob)
+    q = {}
+    for h, fs in antes.items():
+        # (el rig R6 IK solo tiene las seis partes: la espada, la cola… no están aquí, nadie las borró)
+        if h == "" or h not in (r6ik.PARTES if r6 else ob.pose.bones):
+            continue
+        falta = sorted(set(fs) - {k[0] for k in huesos.get(h) or ()})
+        if falta:
+            q[h] = falta
+    return q, sorted(set(antes.get("") or ()) - {k[0] for k in raiz or ()})
+
+
+def _traer_vacio(ob, propia, quitadas):
+    """El personaje no tiene ninguna clave. Si rivet sí tiene, se le dice cuáles quitar."""
+    q, qr = _quitadas(ob, {}, None)
+    if not quitadas or not (q or qr):
+        raise ValueError("sin_animacion")
+    sc = bpy.context.scene
+    r6 = r6ik.es_rig(ob)
+    fu = fuente_de(ob.get("rivet_actor")) if r6 else ob
+    act = ob.animation_data.action if ob.animation_data else None
+    return {"raiz": None, "armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
+            "fps": sc.render.fps, "inicio": 0, "fin": 0, "huesos": {}, "c1": c1_guardados(fu) if fu else {}, "placas": {},
+            "ids": {} if r6 else ids_de(ob), "actor_id": ob.get("rivet_actor_id"), "cambiados": None, "propia": bool(propia),
+            "quitadas": q, "quitadas_raiz": qr}
 
 
 def huesos_cambiados(ob):
     """Los huesos que cambiaste aquí desde que rivet los tiene; None si no se sabe (o cambió algo que no es de un
     hueso, como un control o la raíz: entonces cuenta todo como cambiado)."""
-    try:
-        antes = json.loads(ob.get("rivet_crc_huesos") or "")
-    except ValueError:
-        return None
-    if not isinstance(antes, dict):
+    antes = _sinc(ob, "crc")
+    if antes is None:
         return None
     ahora = crc_huesos(ob)
     cambiados = []
@@ -3107,10 +3226,11 @@ def huesos_cambiados(ob):
     return cambiados
 
 
-def traer(nombre=None, hornear=False, propia=False):
+def traer(nombre=None, hornear=False, propia=False, quitadas=False):
     """La acción de un Armature como claves de rivet. nombre = el personaje de rivet (o el del objeto).
     propia=True (rivet 0.773+): cada clave es la pose propia del hueso, sin lo que le suman los comportamientos de rivet
-    (mirar, recetas, IK...): rivet los calcula encima, y con ellos puestos los sumaba dos veces."""
+    (mirar, recetas, IK...): rivet los calcula encima, y con ellos puestos los sumaba dos veces.
+    quitadas=True (rivet 0.864+): sin ninguna clave no es un error; se dice cuáles borraste para que rivet las quite."""
     ob = armadura_de(nombre) if nombre else None
     if ob is None and nombre:
         x = bpy.data.objects.get(nombre)
@@ -3121,10 +3241,10 @@ def traer(nombre=None, hornear=False, propia=False):
     if ob is None:
         raise ValueError("no_armadura")
     if r6ik.es_rig(ob):
-        return traer_r6(ob, hornear)
+        return traer_r6(ob, hornear, quitadas)
     fcs = curvas_de(ob)
     if not fcs:
-        raise ValueError("sin_animacion")
+        return _traer_vacio(ob, propia, quitadas)
     # frames con clave de cada hueso, y cómo es la curva que sale de cada una
     porHueso = {}
     curva = {}
@@ -3150,7 +3270,20 @@ def traer(nombre=None, hornear=False, propia=False):
             elif curva[(h, f)][0] is not None and (fc.data_path.endswith("rotation_quaternion") or fc.data_path.endswith("rotation_euler")):
                 curva[(h, f)] = c
     if not porHueso:
-        raise ValueError("sin_animacion")
+        return _traer_vacio(ob, propia, quitadas)
+    # los frames de en medio de las placas de los pies, puestos al mandar y que no tocaste: no son claves
+    try:
+        plhz = json.loads(ob.get("rivet_pl_hz") or "{}")
+    except ValueError:
+        plhz = {}
+    for h, fs in plhz.items():
+        if h in porHueso and fs:
+            ahora = _valores_en(ob, h)
+            porHueso[h] -= {int(f) for f, x in fs.items() if ahora.get(f) == x}
+            if not porHueso[h]:
+                del porHueso[h]
+    if not porHueso:
+        return _traer_vacio(ob, propia, quitadas)
     # frames que rivet horneó al mandar (no son claves de verdad): si en ese frame solo hay claves horneadas,
     # no regresa a rivet como clave (los ayudantes del IK tampoco)
     try:
@@ -3170,7 +3303,7 @@ def traer(nombre=None, hornear=False, propia=False):
                 if not porHueso[h]:
                     del porHueso[h]
             if not porHueso:
-                raise ValueError("sin_animacion")
+                return _traer_vacio(ob, propia, quitadas)
     a = min(min(s) for s in porHueso.values())
     b = max(max(s) for s in porHueso.values())
     sc = bpy.context.scene
@@ -3224,13 +3357,10 @@ def traer(nombre=None, hornear=False, propia=False):
     sc.frame_set(f0)
     raiz = salida.pop(RAIZ, None)
     act = ob.animation_data.action
-    # lo que cambiaste aquí desde la última vez; desde ahora rivet ya lo tiene
+    # lo que cambiaste aquí desde la última vez (se anota como ya entregado hasta que rivet se lo lleva: ver /traer)
     cambiados = huesos_cambiados(ob)
-    try:
-        ob["rivet_crc_huesos"] = json.dumps(crc_huesos(ob))
-    except Exception:  # noqa: BLE001
-        pass
-    return {"raiz": raiz,"armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
+    q, qr = _quitadas(ob, salida, raiz)
+    return {"quitadas": q, "quitadas_raiz": qr, "raiz": raiz, "armadura": ob.name, "actor": ob.get("rivet_actor") or ob.name, "accion": act.name if act else "",
             "fps": sc.render.fps, "inicio": a, "fin": b, "huesos": salida, "c1": c1_guardados(ob), "placas": placas,
             "ids": ids_de(ob), "actor_id": ob.get("rivet_actor_id"), "cambiados": cambiados, "propia": bool(propia)}
 

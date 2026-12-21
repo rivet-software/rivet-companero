@@ -27,7 +27,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 38, 1),
+    "version": (1, 38, 2),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -187,6 +187,7 @@ def _toma(args, cuerpo):
                 and str(huella(None)) != str(sc["rivet_huella_rivet"]):
             return {"conflicto": True, "blend": b, "nuevos": [], "emparejados": [], "claves": 0, "sueltos": 0}
         r = animacion.recibir(cuerpo)
+        animacion.anotar_toma(cuerpo)
         tomas.anotar_rivet(huella(None))
         r["blend"] = b
         if b.get("nuevo"):
@@ -216,8 +217,16 @@ def _blend(args, cuerpo):
 @servidor.ruta("/traer")
 def _traer(args, cuerpo):
     def traer():
-        r = animacion.traer(args.get("actor") or None, args.get("hornear") == "1", args.get("propia") == "1")
-        tomas.anotar_rivet(huella(None))
+        if args.get("quitadas") == "1":
+            # (rivet 0.864+: sabe quitar las claves que borras aquí)
+            if not bpy.context.scene.get("rivet_sabe_quitar"):
+                bpy.context.scene["rivet_sabe_quitar"] = 1
+            animacion.no_llego(args.get("actor"), args.get("tengo") or "")
+        r = animacion.traer(args.get("actor") or None, args.get("hornear") == "1", args.get("propia") == "1",
+                            args.get("quitadas") == "1")
+        # (solo este personaje: los demás todavía no se los lleva rivet)
+        animacion.anotar_traido(r, huella(None))
+        tomas.anotar_rivet(huella(None), r.get("armadura"))
         return r
     r = servidor.en_blender(traer)
     servidor.anotar(T("rivet trajo {}", r.get("armadura", "")))
@@ -1717,13 +1726,18 @@ def register():
         bpy.app.timers.register(servidor.atender_cola, persistent=True)
     if _al_guardar not in bpy.app.handlers.save_post:
         bpy.app.handlers.save_post.append(_al_guardar)
+    for lista in (bpy.app.handlers.load_post, bpy.app.handlers.load_factory_startup_post):
+        if animacion.olvidar_sinc not in lista:
+            lista.append(animacion.olvidar_sinc)
     if not bpy.app.timers.is_registered(_revisar):
         bpy.app.timers.register(_revisar, first_interval=2.0, persistent=True)
     if not bpy.app.timers.is_registered(_ws_tick):
         bpy.app.timers.register(_ws_tick, persistent=True)
     if not bpy.app.timers.is_registered(fisica.revisar):
         bpy.app.timers.register(fisica.revisar, first_interval=1.5, persistent=True)
-    for lista in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post):
+    # (deshacer y rehacer también son cambios: se avisan al instante)
+    for lista in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post,
+                  bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
         if _al_cambiar not in lista:
             lista.append(_al_cambiar)
     # se conecta solo al abrir Blender (sin internet: solo 127.0.0.1)
@@ -1754,7 +1768,11 @@ def unregister():
         bpy.app.timers.unregister(_ws_tick)
     if bpy.app.timers.is_registered(fisica.revisar):
         bpy.app.timers.unregister(fisica.revisar)
-    for lista in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post):
+    for lista in (bpy.app.handlers.load_post, bpy.app.handlers.load_factory_startup_post):
+        if animacion.olvidar_sinc in lista:
+            lista.remove(animacion.olvidar_sinc)
+    for lista in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.frame_change_post,
+                  bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
         for h in list(lista):
             if getattr(h, "__name__", "") == "_al_cambiar" and getattr(h, "__module__", "") == __name__:
                 lista.remove(h)

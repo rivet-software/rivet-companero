@@ -124,8 +124,8 @@ def limpio(nombre, maximo=80):
     return (n or "sin_nombre")[:maximo]
 
 
-def anotar_rivet(huella_actual):
-    """Lo que hay ahora en Blender ya lo tiene rivet (llegó de rivet o rivet lo trajo)."""
+def anotar_rivet(huella_actual, solo=None):
+    """Lo que hay ahora en Blender ya lo tiene rivet (llegó de rivet o rivet lo trajo; solo = nada más ese Armature)."""
     sc = bpy.context.scene
     h = str(huella_actual)
     # cuándo cambió por última vez lo que los dos tienen igual: si rivet abre una toma guardada antes de esto, la de
@@ -139,7 +139,7 @@ def anotar_rivet(huella_actual):
         # rivet mandó o trajo la toma con el .blend todavía «cerrado»: ya son iguales. Sin esto, al entrar en vivo
         # avisaba de cambios «hechos sin rivet» que no existían y no se juntaba nada
         sc["rivet_huella_cierre"] = h
-    animacion.anotar_huesos()
+    animacion.anotar_huesos(solo)
 
 
 def guardar_para_rivet(huella_fn, forzar=False, motivo=None):
@@ -162,7 +162,7 @@ def guardar_para_rivet(huella_fn, forzar=False, motivo=None):
             if ob.type != "ARMATURE" or not a or str(a).endswith("(viejo)") or ob.get("rivet_toma") != toma:
                 continue
             try:
-                actores[a] = animacion.traer(a, propia=True)
+                actores[a] = animacion.traer(a, propia=True, quitadas=bool(sc.get("rivet_sabe_quitar")))
             except ValueError:
                 pass  # sin claves
     finally:
