@@ -285,6 +285,43 @@ def hornear(ob, forzar=False):
     return True
 
 
+def rango():
+    """Como rivet: se reproduce (y da la vuelta en bucle) hasta tu ÚLTIMA clave, no hasta el final de la toma. Se
+    pone el rango de vista previa de Blender (el naranja de la línea de tiempo) de 0 a esa clave."""
+    sc = bpy.context.scene
+    if not sc.get("rivet_toma_vivo"):
+        return
+    if sc.use_preview_range and not sc.get("rivet_rango"):
+        return  # un rango que pusiste tú: se respeta
+    ult = None
+    for ob in sc.objects:
+        ad = ob.animation_data
+        if not ad or not ad.action:
+            continue
+        try:
+            fcs = _curvas(ob) if ob.type == "ARMATURE" else list(getattr(ad.action, "fcurves", []) or [])
+        except Exception:  # noqa: BLE001
+            continue
+        for fc in fcs:
+            if _mia(fc) or not len(fc.keyframe_points):
+                continue
+            x = fc.keyframe_points[-1].co.x
+            if ult is None or x > ult:
+                ult = x
+    a = sc.frame_start
+    if ult is None or int(round(ult)) <= a:
+        if sc.get("rivet_rango"):
+            sc.use_preview_range = False
+            del sc["rivet_rango"]
+        return
+    b = int(round(ult))
+    if not sc.use_preview_range or sc.frame_preview_start != a or sc.frame_preview_end != b:
+        sc.use_preview_range = True
+        sc.frame_preview_start = a
+        sc.frame_preview_end = b
+        sc["rivet_rango"] = True
+
+
 def revisar():
     """Cada segundo: si cambiaste claves en Blender (o llegaron de rivet), recalcula lo que cambió."""
     try:
@@ -296,6 +333,10 @@ def revisar():
             return 1.0
         if bpy.context.object is not None and bpy.context.object.mode == "EDIT":
             return 1.0
+        try:
+            rango()
+        except Exception as e:  # noqa: BLE001
+            print("rivet: rango", e)
         for ob in bpy.data.objects:
             if ob.type == "ARMATURE" and ob.get("rivet_fisica") and ob.name in bpy.context.view_layer.objects:
                 try:
