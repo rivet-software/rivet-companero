@@ -59,6 +59,10 @@ def atender_cola():
         except queue.Empty:
             break
         fn, args, listo, caja = trabajo
+        if caja.get("cancelado"):
+            # rivet ya se cansó de esperar este pedido: no se aplica tarde (cambiaba la escena sin que nadie lo viera)
+            listo.set()
+            continue
         try:
             estado["aplicando"] = True
             caja["r"] = con_ventana(fn, *args)
@@ -79,6 +83,7 @@ def en_blender(fn, *args, espera=120):
     caja = {}
     _cola.put((fn, args, listo, caja))
     if not listo.wait(espera):
+        caja["cancelado"] = True
         raise TimeoutError("Blender está ocupado")
     if "e" in caja:
         raise RuntimeError(caja["e"])

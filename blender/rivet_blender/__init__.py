@@ -27,7 +27,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 38, 3),
+    "version": (1, 38, 4),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -62,8 +62,15 @@ def leer_codigo():
 
 def guardar_codigo(c):
     try:
-        with open(os.path.join(_carpeta(), "codigo.txt"), "w", encoding="utf-8") as f:
+        # (solo tú lo puedes leer: otro usuario de la compu no se entera del código)
+        ruta = os.path.join(_carpeta(), "codigo.txt")
+        fd = os.open(ruta, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(c)
+        try:
+            os.chmod(ruta, 0o600)
+        except OSError:
+            pass
     except OSError:
         pass
 
