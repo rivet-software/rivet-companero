@@ -93,6 +93,8 @@ MALOS = {"n": 0, "hasta": 0.0}
 
 class Manejador(BaseHTTPRequestHandler):
     server_version = "rivet-companero"
+    # una conexión que no termina de mandar su pedido se corta a los 30 s (no se queda esperando para siempre)
+    timeout = 30
 
     def log_message(self, fmt, *args):
         pass

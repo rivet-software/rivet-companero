@@ -379,6 +379,9 @@ func atender(_ p: Peticion, _ c: NWConnection) {
 
 let cola = DispatchQueue(label: "rivet.companero")
 
+// los cortes por tiempo de las conexiones que todavía no mandan su pedido completo (solo se tocan en `cola`)
+var pendientes: [ObjectIdentifier: DispatchWorkItem] = [:]
+
 func leer(_ c: NWConnection, _ acumulado: Data) {
     c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { datos, _, fin, error in
         var buf = acumulado
@@ -408,6 +411,8 @@ func leer(_ c: NWConnection, _ acumulado: Data) {
             return
         }
         p.cuerpo = buf.subdata(in: inicio..<(inicio + largo))
+        // el pedido llegó completo: ya no se corta por tiempo
+        pendientes.removeValue(forKey: ObjectIdentifier(c))?.cancel()
         atender(p, c)
     }
 }
@@ -425,6 +430,11 @@ func empezarServidor() -> String? {
                 c.cancel(); return
             }
             c.start(queue: cola)
+            // una conexión que no termina de mandar su pedido se corta a los 30 s (no se queda esperando para siempre)
+            let id = ObjectIdentifier(c)
+            let corte = DispatchWorkItem { pendientes.removeValue(forKey: id); c.cancel() }
+            pendientes[id] = corte
+            cola.asyncAfter(deadline: .now() + 30, execute: corte)
             leer(c, Data())
         }
         // si el puerto ya está ocupado (otro compañero abierto), NWListener no falla aquí sino después: se avisa y se cierra
