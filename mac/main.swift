@@ -12,6 +12,8 @@ import Foundation
 import Network
 import ServiceManagement
 
+// la versión publicada (la de la página oficial): rivet la compara con la más nueva para avisarte si hay una nueva
+let LANZAMIENTO = "1.4"
 let VERSION = "7" // 7: ventana Trabajos (Tomas, Rigs, Recetas) y /studio
 // las pruebas pueden usar otro puerto (RIVET_PRUEBA + RIVET_PRUEBA_PUERTO) para no chocar con el compañero abierto
 let PUERTO: UInt16 = ProcessInfo.processInfo.environment["RIVET_PRUEBA"] != nil
@@ -157,7 +159,7 @@ func atender(_ p: Peticion, _ c: NWConnection) {
     if let por = permitido(p) { return responder(c, 403, ["ok": false, "error": por]) }
     if p.metodo == "GET" {
         if p.ruta == "/hola" {
-            return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA.path, "app": "mac", "oficial": Firma.oficial,
+            return responder(c, 200, ["ok": true, "nombre": "rivet-companero", "version": VERSION, "lanzamiento": LANZAMIENTO, "carpeta": CARPETA.path, "app": "mac", "oficial": Firma.oficial,
                                        "funciones": (Video.disponible ? ["video"] : [String]()) + ["biblioteca", "recetas", "studio"]])
         }
         return responder(c, 404, ["ok": false, "error": "no existe"])

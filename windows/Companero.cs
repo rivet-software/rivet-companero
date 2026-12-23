@@ -33,6 +33,8 @@ using Microsoft.Win32;
 
 static partial class Companero
 {
+    // la versión publicada (la de la página oficial): rivet la compara con la más nueva para avisarte si hay una nueva
+    const string LANZAMIENTO = "1.4";
     const string VERSION = "7"; // 4: ventana Recuperar trabajo y /pedido · 5: /biblioteca · 6: /recetas · 7: ventana Trabajos y /studio
     const int PUERTO = 34873;
     const int MAX_CUERPO = 64 * 1024 * 1024;
@@ -214,7 +216,7 @@ static partial class Companero
         if (por != null) { Responder(s, 403, R("ok", false, "error", por)); return; }
         if (p.Metodo == "GET")
         {
-            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "carpeta", CARPETA, "app", "windows", "oficial", Firma.Oficial, "funciones", new object[] { "biblioteca", "recetas", "studio" }));
+            if (p.Ruta == "/hola") Responder(s, 200, R("ok", true, "nombre", "rivet-companero", "version", VERSION, "lanzamiento", LANZAMIENTO, "carpeta", CARPETA, "app", "windows", "oficial", Firma.Oficial, "funciones", new object[] { "biblioteca", "recetas", "studio" }));
             else Responder(s, 404, R("ok", false, "error", "no existe"));
             return;
         }

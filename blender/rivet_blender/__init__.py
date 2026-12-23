@@ -27,7 +27,7 @@ from . import conversion  # noqa: E402
 bl_info = {
     "name": "rivet · Blender",
     "author": "rivet",
-    "version": (1, 38, 4),
+    "version": (1, 38, 5),
     "blender": (4, 2, 0),
     "location": "3D Viewport › Sidebar (N) › rivet",
     "description": "Connects Blender with rivet, the Roblox Studio animator",
@@ -91,7 +91,8 @@ def _hola(args, cuerpo):
     datos = servidor.en_blender(lambda: {"armaduras": _armaduras(), "escena": bpy.context.scene.name,
                                          "fps": bpy.context.scene.render.fps})
     servidor.anotar(T("rivet se conectó"))
-    datos.update(nombre="rivet-blender", oficial=firma.oficial(), version=servidor.VERSION, blender=bpy.app.version_string)
+    datos.update(nombre="rivet-blender", oficial=firma.oficial(), version=servidor.VERSION, blender=bpy.app.version_string,
+                 lanzamiento=".".join(str(n) for n in bl_info["version"]))
     return datos
 
 

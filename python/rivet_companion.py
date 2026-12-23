@@ -13,6 +13,8 @@ import base64, hashlib, json, os, re, secrets, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VERSION = "7"
+# la versión publicada (la de la página oficial): rivet la compara con la más nueva para avisarte si hay una nueva
+LANZAMIENTO = "1.4"
 PUERTO = 34873
 MAX_CUERPO = 64 * 1024 * 1024
 CARPETA = os.path.join(os.path.expanduser("~"), "Documents", "rivet")
@@ -151,7 +153,7 @@ class Manejador(BaseHTTPRequestHandler):
             return self.responder(403, {"ok": False, "error": por})
         ruta = self.path.split("?", 1)[0]
         if ruta == "/hola":
-            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "carpeta": CARPETA, "oficial": OFICIAL, "funciones": ["biblioteca", "recetas", "studio"]})
+            return self.responder(200, {"ok": True, "nombre": "rivet-companero", "version": VERSION, "lanzamiento": LANZAMIENTO, "carpeta": CARPETA, "oficial": OFICIAL, "funciones": ["biblioteca", "recetas", "studio"]})
         return self.responder(404, {"ok": False, "error": "no existe"})
 
     def do_POST(self):
